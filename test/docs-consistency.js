@@ -38,6 +38,7 @@ const DOC_FILES = [
   'README.md',
   'README.zh-CN.md',
   'docs/RELEASE-PLAYBOOK.md',
+  'docs/COMPETITIVE-ANALYSIS-2026-11-12.md',
   'skills/release-sop/SKILL.md',
   'skills/gui-development/SKILL.md',
 ];
@@ -94,7 +95,9 @@ for (const c of toolClaims) {
 }
 
 // README 里列举的工具名必须与真实注册名一一对应（列错/漏列/多列都失败）
-const listedTools = Array.from(README.matchAll(/`(disk_[a-z]+)`/g)).map((m) => m[1]);
+// 注意 `[a-z_]+` 而非 `[a-z]+`：工具名现在有多段下划线（disk_explain_usage / disk_safety_check），
+// 旧正则会把它截成 disk_explain，于是"漏列"断言误报——门禁的正则本身也要跟着命名规则演进。
+const listedTools = Array.from(README.matchAll(/`(disk_[a-z_]+)`/g)).map((m) => m[1]);
 const listedUnique = Array.from(new Set(listedTools)).sort();
 if (listedUnique.length) {
   const missingTools = toolNames.filter((n) => listedUnique.indexOf(n) < 0).sort();
@@ -358,8 +361,49 @@ for (const t of mcpToolDescs) {
   }
 }
 
+// ---------------------------------------------------------------- H. 活跃文档的真死链
+// 棱镜 finding b3cea688485b 报「611 个路径引用里 118 个指向不存在的文件」。实测复查后
+// 结论不同：那 118 里绝大多数是两类**误报**，不是缺陷：
+//   1) 正文叙述里提到的裸文件名（`guard.js`、`checksums.txt`、`report.json`）——
+//      它们在说"某个模块/产物叫什么"，不是可点击路径。README 的全部 13 处都是这类。
+//   2) 已明确标注为"历史计划归档"的文档（docs/OPTIMIZATION-PLAN.md 开篇就写明
+//      plugin/、plugins/dsk-helper.js 等已随 v0.5.0 删除）。历史快照引用当时的路径是
+//      正确的，要求它随代码一起改反而是错的。
+//
+// 所以本项只查**活跃文档里的多段路径引用**（含 '/' 的代码式路径），并显式跳过
+// 归档文档。裸文件名一律不算 —— 不这样做的话，docs 门禁会变成"发文越多、红灯越多"，
+// 最终没人看它，等于没有门禁。
+const ARCHIVED_DOCS = [
+  'docs/OPTIMIZATION-PLAN.md',   // 文件内已标注「历史计划归档，不是当前待办」
+  'CHANGELOG.md',                // 逐版本历史记录，引用当时存在的文件是正确写法
+];
+const REF_RE = /`([A-Za-z0-9_.\-]+(?:\/[A-Za-z0-9_.\-]+)+\.[A-Za-z0-9]+)`/g;
+// 明确的示例占位符：文档在讲"npm 会怎么规范化路径"时用 `./x.js` 作演示，
+// 它不是仓库里的文件，也不该被要求存在。
+const PLACEHOLDER_REFS = /^(?:\.\/)?x\.[a-z]+$/;
+const deadRefs = [];
+for (const rel of DOC_FILES) {
+  if (ARCHIVED_DOCS.indexOf(rel) >= 0) continue;
+  const src = read(rel);
+  let m;
+  while ((m = REF_RE.exec(src)) !== null) {
+    const ref = m[1];
+    if (PLACEHOLDER_REFS.test(ref)) continue;
+    if (exists(ref)) continue;
+    if (exists('docs/' + ref)) continue;
+    if (exists(path.posix.join(path.posix.dirname(rel), ref))) continue;
+    deadRefs.push(rel + ':' + src.slice(0, m.index).split('\n').length + ' ' + ref);
+  }
+}
+assert(deadRefs.length === 0,
+  '活跃文档里有 ' + deadRefs.length + ' 处路径引用指向不存在的文件（归档文档已排除）：\n  ' +
+  deadRefs.join('\n  ') +
+  '\n修法二选一：① 文件确实存在 → 修正路径；② 文件已删除 → 把反引号去掉或标注（已删除）。' +
+  '若整篇已是历史快照，请在该文档开头显式标注「历史归档」并加进本测试的 ARCHIVED_DOCS。');
+
 // ---------------------------------------------------------------- 结果
 console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注册；' +
   toolNames.length + ' 个 MCP 工具、' + segs.length + ' 个受保护段、' +
   documentedCmds.length + ' 个文档命令、' + scriptRefs.size + ' 个脚本引用与实现一致；' +
-  leaves.length + ' 个配置项中 ' + dead.length + ' 个已登记为未实现（无静默死配置）');
+  leaves.length + ' 个配置项中 ' + dead.length + ' 个已登记为未实现（无静默死配置）；' +
+  '活跃文档 0 处死链');

@@ -194,6 +194,15 @@ async function main() {
   assert(byName.disk_organize.annotations.destructiveHint === true, 'A3 disk_organize 破坏性');
   assert(byName.disk_dedup.annotations.destructiveHint === true, 'A3 disk_dedup 破坏性');
   assert(byName.disk_health.annotations.readOnlyHint === true, 'A3 disk_health 只读');
+  // 决策级只读工具（v0.7.3）：必须严格只读——它们的定位是"帮 AI 判断"，
+  // 一旦变成可写就失去"可以随便调"的前提，AI 会不敢用。
+  assert(byName.disk_explain_usage, 'A3 存在 disk_explain_usage');
+  assert(byName.disk_explain_usage.annotations.readOnlyHint === true, 'A3 disk_explain_usage 只读');
+  assert(byName.disk_explain_usage.annotations.destructiveHint === false, 'A3 disk_explain_usage 非破坏');
+  assert(byName.disk_explain_usage.annotations.idempotentHint === true, 'A3 disk_explain_usage 幂等');
+  assert(byName.disk_safety_check, 'A3 存在 disk_safety_check');
+  assert(byName.disk_safety_check.annotations.readOnlyHint === true, 'A3 disk_safety_check 只读');
+  assert(byName.disk_safety_check.annotations.destructiveHint === false, 'A3 disk_safety_check 非破坏');
 
   // A4. 错误码
   const unknown = await h.rpc('tools/call', { name: 'nope_tool', arguments: {} });
@@ -278,6 +287,34 @@ async function main() {
   assert(/缺少 items/.test(orgBad.error), 'A11 apply 缺 items 拒绝');
   const orgUnknown = toolError(await h.rpc('tools/call', { name: 'disk_organize', arguments: { cmd: 'nuke' } }));
   assert(/未知命令/.test(orgUnknown.error), 'A11 未知 cmd 拒绝');
+
+  // A11b. disk_safety_check（v0.7.3 决策级只读工具）
+  // 关键断言：它必须与 lib/guard.js 的判定**完全一致**——它存在的意义就是
+  // "删之前先问闸门会不会拦"，如果这里的结果和实际执行时不一致，比没有这个工具更危险。
+  const safety = toolOk(await h.rpc('tools/call', {
+    name: 'disk_safety_check',
+    arguments: { paths: ['C:\\Windows\\System32', 'C:\\Users\\x\\AppData\\Local\\Temp', 'C:\\Users\\x\\Desktop'] },
+  }));
+  assert(safety.ok === true && safety.checked === 3, 'A11b safety_check 检查 3 条');
+  assert(safety.allSafe === false, 'A11b 含受保护路径时 allSafe 应为 false');
+  const sr = safety.results;
+  assert(sr[0].protected === true && sr[0].verdict === 'blocked', 'A11b Windows 路径判定 blocked');
+  assert(/windows/.test(sr[0].reason || ''), 'A11b 给出命中段名而非空原因');
+  assert(sr[1].tempLike === true && sr[1].verdict === 'temp-reseedable', 'A11b Temp 判定可重建');
+  assert(sr[2].safe === true && sr[2].verdict === 'allowed', 'A11b 普通用户目录判定 allowed');
+  // 与 guard 直连对照：工具结论必须与闸门一致
+  const guardLib = require('../lib/guard.js');
+  assert(sr[0].protected === guardLib.isProtectedPath('c:\\windows\\system32'),
+    'A11b 判定必须与 lib/guard.js 一致（这是本工具的全部价值）');
+  const safetyEmpty = toolError(await h.rpc('tools/call', { name: 'disk_safety_check', arguments: { paths: [] } }));
+  assert(/paths/.test(safetyEmpty.error), 'A11b 空 paths 明确报错');
+
+  // A11c. disk_explain_usage 依赖报告：无报告时必须给"下一步"而不是空结果
+  const explainNoRep = await h.rpc('tools/call', { name: 'disk_explain_usage', arguments: {} });
+  assert(explainNoRep.result, 'A11c explain_usage 有响应');
+  const exText = JSON.stringify(explainNoRep.result);
+  assert(explainNoRep.result.isError === true || /disk_scan/.test(exText),
+    'A11c 无报告时应报错并指引先 disk_scan，实际：' + exText.slice(0, 200));
 
   // A12. 非法枚举值
   const badType = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'everything' } }));

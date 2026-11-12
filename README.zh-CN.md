@@ -58,8 +58,8 @@
 
 ## v0.5.0 更新内容
 
-- **AI 接入方式改为 MCP**：新增内置 [MCP](https://modelcontextprotocol.io) server（`disk-clean mcp`，stdio，**零依赖**），把 12 个磁盘工具暴露给任意 MCP 客户端 —— DeepSeek Harness、Claude Desktop、Cursor 等都能直接调用。原先的 DSH 专有插件形态（约 3400 行 DSH 专属代码、无法在出货形态提供图表面板）已整体删除。
-- **12 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。
+- **AI 接入方式改为 MCP**：新增内置 [MCP](https://modelcontextprotocol.io) server（`disk-clean mcp`，stdio，**零依赖**），把磁盘工具暴露给任意 MCP 客户端 —— DeepSeek Harness、Claude Desktop、Cursor 等都能直接调用。原先的 DSH 专有插件形态（约 3400 行 DSH 专属代码、无法在出货形态提供图表面板）已整体删除。
+- **14 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。其中两个决策级只读工具（`disk_explain_usage` 回答"这 47GB 是什么、能不能释放"；`disk_safety_check` 回答"删这个路径闸门会不会拦"）专为 AI 判断设计，让模型不必猜。
 - **安全闸门单源化**：新增 `lib/guard.js` 作为唯一事实源（受保护路径 / OneDrive 云同步 / 扫描根归属），`clean.js`、`organize.js`、`serve.js` 不再各写一份。受保护段扩充到 16 个（新增 `Windows.old`、`$Windows.~BT`、`Recovery`、`PerfLogs`、`MSOCache`、`Config.Msi`、`Boot`、`EFI`）。
 - **版本单一事实源**：新增 `lib/version.js`。此前版本号散落在 6 处，现在只有一处可写、其余派生，`bump-version.js` 改完立即自校验，`test/version-consistency.js` 守住漂移。
 - **修复的实际缺陷**：清理 0 项时不再误报成功；清空回收站回报真实条目数并标注不可恢复；硬链接回滚改为原子序列（不再整文件读进内存、不再"先删后写"）；静态托管越界判定改用 `path.relative`；query 里的 token 默认不再接受；临时目录判定改精确段匹配（`temporary-report` 不再被误判）。
@@ -71,6 +71,16 @@
 - **健康趋势**：`/api/health-check` 返回 `trend` 迷你趋势线（最近 20 点，60s 节流 + 30s 缓存），UI 展示温度/寿命/错误趋势。
 - **回收站恢复（仅本工具项）**：`GET /api/recycle/list` / `POST /api/recycle/restore` + 清理中心“回收站恢复”入口（审计匹配 scope A）。
 - **引擎核心单源**：`lib/engine-core.js` 为唯一可编辑核心，`lib/engine.js` 为薄壳，插件侧混合引用 + 生成产物校验。
+
+## 界面截图
+
+> GUI 是原生 WebView2 窗口。下面三个界面最值得先看；截图不进仓库（体积原因），跑一次 `disk-clean doctor` 把环境准备好即可直接看到实际界面。
+
+| 界面 | 回答什么 |
+|---|---|
+| **扫描结果** | 空间去哪了：类别占比、大目录、大文件、垃圾点，以及每条建议附带的风险等级。 |
+| **整理计划** | 哪些散落目录会被移到 `<盘>:\整理区\<分类>\`、各自能腾出多少、以及要执行的命令（默认 dry-run、可回滚）。 |
+| **磁盘健康** | SMART/SSD 状态：温度、磨损、通电小时、不可纠正读写错误计数，逐盘给出评级。 |
 
 ## 为什么选 disk-clean？
 
@@ -115,7 +125,7 @@ disk-clean scan D:\
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 
-`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 12 个磁盘工具暴露给 AI 客户端。零依赖、不需要额外的 SDK。
+`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 14 个磁盘工具暴露给 AI 客户端。零依赖、不需要额外的 SDK。
 
 ```jsonc
 // DeepSeek Harness / Claude Desktop / Cursor —— 通用配置
@@ -300,7 +310,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（19 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
+npm test          # 全量测试（24 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
 npm run mcp       # 本地起一个 MCP server
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）
 ```

@@ -34,6 +34,8 @@
 | 报告渲染与读取 | `report` | `disk_report` | `/api/report` |
 | 报告溯源（生成时间与范围） | `report`、`scan` | `disk_report` | `/api/report` |
 | 报告历史（归档清单） | `report`（--history） | `disk_report`（section=history） | `/api/reports` |
+| 占用解释与可释放量（决策级） | — | `disk_explain_usage` | — |
+| 路径安全自检（删除前判定） | — | `disk_safety_check` | — |
 | 盘符与真实容量 | `drives` | `disk_drives` | `/api/drives` |
 | 清理（垃圾/空目录/重复/回收站） | `clean` | `disk_clean` | `/api/clean` |
 | 目录整理（计划/执行/回滚） | `organize` | `disk_organize` | `/api/organize` |
