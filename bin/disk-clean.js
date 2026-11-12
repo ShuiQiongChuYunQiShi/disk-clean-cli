@@ -639,8 +639,15 @@ async function cmdHealth() {
       (d.temp !== null ? '  温度: ' + d.temp + '°C' : '') +
       (d.wear !== null ? '  寿命已用: ' + d.wear + '%' : '') +
       (d.poh !== null ? '  通电: ' + d.poh + 'h' : ''));
-    if (d.readErr !== null || d.writeErr !== null) {
-      console.log('    读错误: ' + (d.readErr === null ? 'N/A' : d.readErr) + '  写错误: ' + (d.writeErr === null ? 'N/A' : d.writeErr));
+    // 字段名对齐 lib/health.js:137-138 的实际产出（readErrCorr/readErrUncorr/writeErrCorr/writeErrUncorr）。
+    // 旧代码读 d.readErr / d.writeErr —— 这两个字段从来不存在，于是 `!== null` 恒真、
+    // 打印出 `读错误: undefined 写错误: undefined`，真正的不可纠正错误计数被吞掉。
+    const numOrNA = function(v) { return typeof v === 'number' ? v : 'N/A'; };
+    const hasErrData = [d.readErrCorr, d.readErrUncorr, d.writeErrCorr, d.writeErrUncorr]
+      .some(function(v) { return typeof v === 'number'; });
+    if (hasErrData) {
+      console.log('    读错误: ' + numOrNA(d.readErrCorr) + '(可纠正) / ' + numOrNA(d.readErrUncorr) + '(不可纠正)' +
+        '  写错误: ' + numOrNA(d.writeErrCorr) + '(可纠正) / ' + numOrNA(d.writeErrUncorr) + '(不可纠正)');
     }
     for (const iss of d.issues) console.log('    ' + col(C.yellow, '⚠ ' + iss));
   }
@@ -794,10 +801,8 @@ async function cmdDoctor() {
     writable ? null : '检查目录权限；扫描/清理/审计都依赖它');
 
   // 3) 管理员权限：只有 mftscan / quota / health 需要，常规扫描不需要
-  let admin = false;
-  try {
-    admin = require('child_process').spawnSync('net', ['session'], { windowsHide: true }).status === 0;
-  } catch (e) { admin = false; }
+  // 探测统一走 lib/win.js（与 serve / MFT 预扫同一实现），避免各处结论不一致。
+  const admin = require('../lib/win.js').isAdmin();
   add(admin ? 'ok' : 'warn', '管理员权限',
     admin ? '已提权' : '未提权（常规扫描不需要，mftscan / quota / health 需要）',
     admin ? null : '需要时用管理员身份重开终端；scan / report / clean 不需要');

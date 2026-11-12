@@ -24,6 +24,7 @@
     "smoke": "node test/engine-smoke.js",
     "e2e:mcp": "node scripts/mcp-e2e.js",
     "test": "node test/all.js",
+    "coverage": "node scripts/coverage.js",
     "prepublishOnly": "node test/all.js"
   },
   "engines": {
@@ -46,6 +47,6 @@
   ],
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "postject": "^1.0.0-alpha.6"
+    "postject": "1.0.0-alpha.6"
   }
 }

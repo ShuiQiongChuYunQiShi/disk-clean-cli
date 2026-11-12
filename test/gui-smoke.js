@@ -1,0 +1,170 @@
+// test/gui-smoke.js — GUI 前端最小冒烟（v0.7.3）
+//
+// 为什么需要这个文件（棱镜 finding 0d15f7db7fa1）：
+//   gui/ 目录有 24 个文件，但 test/ 下没有任何 GUI 专项测试。后果在 v0.7.0~v0.7.2
+//   真实发生过：`organize plan` 后端一直崩（BS is not defined），而 GUI 的"整理"按钮
+//   会调它 —— 前端能点、后端那行跑不了，中间没有任何测试把两边连起来。
+//
+// 本测试守三件事，都是 cheapest-first 的机器可判定事实：
+//   A. 静态资源真的能通过 serve 取到（index.html / app.js / style.css / ui-kit.js）
+//   B. index.html 里存在前端逻辑依赖的关键元素 id（改 id 会静默让 JS 失效）
+//   C. app.js 里调用的每个 /api/* 路径，后端都真的有对应路由
+//      —— 这条直接对应上面那个真实缺陷：前端调了、后端崩了。
+//
+// 不做的：不跑真浏览器、不点按钮（那需要 WebView2/Playwright，超出"零依赖"边界）。
+// 但 C 项能抓住绝大多数"前后端契约断裂"，代价只有几毫秒。
+'use strict';
+require('./_isolate.js');
+
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const { spawn } = require('child_process');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+const repo = path.join(__dirname, '..');
+const PORT = 19800 + Math.floor(Math.random() * 150);
+const TOKEN = 'guitoken123';
+
+function get(pathname) {
+  return new Promise(function (resolve, reject) {
+    const r = http.request({
+      host: '127.0.0.1', port: PORT, path: pathname, method: 'GET',
+      headers: { Authorization: 'Bearer ' + TOKEN },
+    }, function (res) {
+      const chunks = [];
+      res.on('data', function (c) { chunks.push(c); });
+      res.on('end', function () {
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+      });
+    });
+    r.on('error', reject);
+    r.end();
+  });
+}
+
+// 前端逻辑依赖的元素 id。取值来自 gui/web/app.js 里的 getElementById / querySelector('#…')。
+// 少一个，对应的功能就会在运行时静默失效（不是报错，是"点了没反应"）。
+const REQUIRED_IDS = [
+  'app', 'sidebar', 'nav', 'content', 'view-home',
+  'driveGrid', 'scanBtn', 'scanProgress', 'cancelScanBtn',
+];
+
+// app.js 里被调用的 API 路径必须在后端存在。这里列的是**必须存在**的，
+// 与 lib/serve.js 的 ROUTES 表对应（新增端点时两边都要改）。
+const REQUIRED_APIS = [
+  '/api/health', '/api/drives', '/api/report', '/api/reports',
+  '/api/audit', '/api/config', '/api/clean', '/api/organize', '/api/dedup',
+];
+
+(async function () {
+  const webDir = path.join(repo, 'gui', 'web');
+  const proc = spawn(process.execPath, [
+    path.join(repo, 'bin', 'disk-clean.js'),
+    'serve', '--port', String(PORT), '--token', TOKEN, '--web', webDir,
+  ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+
+  try {
+    // 等服务就绪
+    await new Promise(function (resolve, reject) {
+      const deadline = Date.now() + 20000;
+      (function poll() {
+        get('/api/health').then(function (r) {
+          if (r.status === 200) resolve();
+          else retry();
+        }).catch(retry);
+        function retry() {
+          if (Date.now() > deadline) reject(new Error('serve not ready'));
+          else setTimeout(poll, 300);
+        }
+      })();
+    });
+
+    // ---- A. 静态资源可加载 ----
+    const assets = ['/', '/app.js', '/style.css', '/ui-kit.js'];
+    for (const a of assets) {
+      const r = await get(a);
+      assert(r.status === 200, '静态资源 ' + a + ' 应返回 200，实际 ' + r.status);
+      assert(r.body.length > 0, '静态资源 ' + a + ' 不应为空');
+    }
+
+    // 关键：index.html 必须引用 app.js，否则页面白屏但服务仍 200
+    const index = await get('/');
+    assert(/app\.js/.test(index.body), 'index.html 必须引用 app.js');
+
+    // ---- B. 关键元素 id 存在 ----
+    for (const id of REQUIRED_IDS) {
+      assert(new RegExp('id="' + id + '"').test(index.body),
+        'index.html 缺少关键元素 id="' + id + '" —— 前端 JS 会静默失效');
+    }
+
+    // ---- C. 前端调用的 API 后端都存在 ----
+    // 用 404 + "未知 API" 判定：路由不存在时 handleApi 落到 `未知 API: <path>`。
+    for (const api of REQUIRED_APIS) {
+      const r = await get(api);
+      const isUnknown = r.body.indexOf('未知 API') >= 0;
+      assert(!isUnknown,
+        'app.js 调用了 ' + api + '，但后端没有这个路由（会得到「未知 API」）');
+      // 状态码可以是 200/400/403/404（业务语义），但不能是 500 —— 那是未捕获异常。
+      assert(r.status < 500,
+        'API ' + api + ' 返回 ' + r.status + '（服务端异常），响应：' + r.body.slice(0, 160));
+    }
+
+    // ---- D. 整理入口的端到端连通性 ----
+    // 这正是 v0.7.0~v0.7.2 的缺陷点：GUI 整理调用 organize plan，后端崩了（BS is not defined）。
+    //
+    // 关键：必须喂一份**含散落候选**的报告，否则 plan() 会在构造计划前就 return，
+    // 永远走不到出问题的那一行。第一版本测试就是空报告，注入回归 bug 后仍然 PASS ——
+    // 一个抓不到目标缺陷的回归测试等于没有。这里显式把带候选的报告写进隔离的状态目录。
+    const auditLib = require('../lib/audit.js');
+    fs.mkdirSync(path.dirname(auditLib.reportFile()), { recursive: true });
+    fs.writeFileSync(auditLib.reportFile(), JSON.stringify({
+      summary: { roots: ['C:\\__gui_smoke_fake__'], totalFiles: 1, totalDirs: 1, totalBytes: 1024 },
+      organizeCandidates: [
+        { path: 'C:\\__gui_smoke_fake__\\loose-dir', bytes: 1024, cat: '其他' },
+      ],
+      suggestions: [],
+    }), 'utf8');
+
+    const org = await new Promise(function (resolve, reject) {
+      const body = JSON.stringify({ cmd: 'plan' });
+      const r = http.request({
+        host: '127.0.0.1', port: PORT, path: '/api/organize', method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + TOKEN,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+        },
+      }, function (res) {
+        const chunks = [];
+        res.on('data', function (c) { chunks.push(c); });
+        res.on('end', function () { resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }); });
+      });
+      r.on('error', reject);
+      r.write(body);
+      r.end();
+    });
+    assert(org.status < 500, '/api/organize plan 返回 ' + org.status + '，响应：' + org.body.slice(0, 200));
+    let parsed = null;
+    try { parsed = JSON.parse(org.body); } catch (e) { /* 下面断言会报 */ }
+    assert(parsed && typeof parsed.ok === 'boolean',
+      '/api/organize plan 响应缺少布尔 ok 字段：' + org.body.slice(0, 200));
+    // 非空报告的强断言：计划必须真的生成出条目。
+    // 后端在拼接 dst 时崩掉的话，这里拿到的是 400/500 或 items 为空 —— 两种都会失败。
+    assert(parsed.ok === true,
+      '/api/organize plan 应成功，实际 ok=' + parsed.ok + '，error=' + (parsed.error || ''));
+    assert(Array.isArray(parsed.items) && parsed.items.length === 1,
+      '非空报告应生成 1 条整理计划，实际 ' + (Array.isArray(parsed.items) ? parsed.items.length : parsed.items));
+    assert(typeof parsed.items[0].dst === 'string' && parsed.items[0].dst.indexOf('整理区') >= 0,
+      '计划项的 dst 形态异常：' + JSON.stringify(parsed.items[0]).slice(0, 200));
+
+    console.log('PASS gui-smoke.js（' + assets.length + ' 个资源可加载，' +
+      REQUIRED_IDS.length + ' 个关键元素存在，' + REQUIRED_APIS.length + ' 个 API 路由连通，organize 入口无 5xx）');
+  } finally {
+    try { proc.kill(); } catch (e) { /* ignore */ }
+  }
+})().catch(function (e) {
+  console.error('FAIL gui-smoke.js — ' + (e && e.message ? e.message : e));
+  process.exit(1);
+});

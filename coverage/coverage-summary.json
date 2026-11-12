@@ -1,0 +1,253 @@
+{
+  "total": {
+    "lines": {
+      "total": 5796,
+      "covered": 4846,
+      "skipped": 0,
+      "pct": 83.61
+    },
+    "statements": {
+      "total": 5796,
+      "covered": 4846,
+      "skipped": 0,
+      "pct": 83.61
+    },
+    "branches": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 0,
+      "note": "未统计分支覆盖率：V8 range 无法直接映射到分支"
+    },
+    "functions": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 0,
+      "note": "未统计函数覆盖率：见 files[] 里的逐文件行覆盖"
+    }
+  },
+  "generatedAt": "2026-11-12T14:46:21.464Z",
+  "tool": "scripts/coverage.js (NODE_V8_COVERAGE)",
+  "note": "行覆盖率的近似值：按 V8 range 映射到行，跳过空行与纯注释行。只统计 lib/ bin/ scripts/。",
+  "tests": {
+    "evaluated": 26,
+    "blockers": 0,
+    "elapsedMs": 33751
+  },
+  "lines": {
+    "total": 5796,
+    "covered": 4846,
+    "pct": 83.61
+  },
+  "files": [
+    {
+      "file": "bin/disk-clean-mcp.js",
+      "total": 14,
+      "hit": 10,
+      "pct": 71.42857142857143
+    },
+    {
+      "file": "bin/disk-clean.js",
+      "total": 847,
+      "hit": 730,
+      "pct": 86.18654073199528
+    },
+    {
+      "file": "lib/audit.js",
+      "total": 84,
+      "hit": 68,
+      "pct": 80.95238095238095
+    },
+    {
+      "file": "lib/clean.js",
+      "total": 189,
+      "hit": 161,
+      "pct": 85.18518518518519
+    },
+    {
+      "file": "lib/config.js",
+      "total": 59,
+      "hit": 54,
+      "pct": 91.52542372881356
+    },
+    {
+      "file": "lib/dedup.js",
+      "total": 303,
+      "hit": 251,
+      "pct": 82.83828382838284
+    },
+    {
+      "file": "lib/drives.js",
+      "total": 43,
+      "hit": 22,
+      "pct": 51.162790697674424
+    },
+    {
+      "file": "lib/engine-core.js",
+      "total": 1014,
+      "hit": 909,
+      "pct": 89.64497041420118
+    },
+    {
+      "file": "lib/engine.js",
+      "total": 15,
+      "hit": 14,
+      "pct": 93.33333333333333
+    },
+    {
+      "file": "lib/guard.js",
+      "total": 134,
+      "hit": 97,
+      "pct": 72.38805970149254
+    },
+    {
+      "file": "lib/health.js",
+      "total": 143,
+      "hit": 133,
+      "pct": 93.00699300699301
+    },
+    {
+      "file": "lib/i18n.js",
+      "total": 63,
+      "hit": 55,
+      "pct": 87.3015873015873
+    },
+    {
+      "file": "lib/mcp/server.js",
+      "total": 131,
+      "hit": 118,
+      "pct": 90.07633587786259
+    },
+    {
+      "file": "lib/mcp/tools.js",
+      "total": 771,
+      "hit": 617,
+      "pct": 80.02594033722438
+    },
+    {
+      "file": "lib/mftscan.js",
+      "total": 310,
+      "hit": 288,
+      "pct": 92.90322580645162
+    },
+    {
+      "file": "lib/organize.js",
+      "total": 162,
+      "hit": 146,
+      "pct": 90.12345679012346
+    },
+    {
+      "file": "lib/quota.js",
+      "total": 48,
+      "hit": 44,
+      "pct": 91.66666666666666
+    },
+    {
+      "file": "lib/recyclebin.js",
+      "total": 139,
+      "hit": 139,
+      "pct": 100
+    },
+    {
+      "file": "lib/report.js",
+      "total": 141,
+      "hit": 95,
+      "pct": 67.37588652482269
+    },
+    {
+      "file": "lib/reporthtml.js",
+      "total": 107,
+      "hit": 87,
+      "pct": 81.30841121495327
+    },
+    {
+      "file": "lib/restore.js",
+      "total": 50,
+      "hit": 41,
+      "pct": 82
+    },
+    {
+      "file": "lib/rules.js",
+      "total": 108,
+      "hit": 70,
+      "pct": 64.81481481481481
+    },
+    {
+      "file": "lib/schedule.js",
+      "total": 159,
+      "hit": 145,
+      "pct": 91.19496855345912
+    },
+    {
+      "file": "lib/suggest.js",
+      "total": 45,
+      "hit": 34,
+      "pct": 75.55555555555556
+    },
+    {
+      "file": "lib/version.js",
+      "total": 82,
+      "hit": 53,
+      "pct": 64.63414634146342
+    },
+    {
+      "file": "lib/win.js",
+      "total": 17,
+      "hit": 5,
+      "pct": 29.411764705882355
+    },
+    {
+      "file": "scripts/approval.js",
+      "total": 286,
+      "hit": 202,
+      "pct": 70.62937062937063
+    },
+    {
+      "file": "scripts/build-bundle.js",
+      "total": 48,
+      "hit": 35,
+      "pct": 72.91666666666666
+    },
+    {
+      "file": "scripts/credentials.js",
+      "total": 83,
+      "hit": 61,
+      "pct": 73.49397590361446
+    },
+    {
+      "file": "scripts/fingerprint.js",
+      "total": 147,
+      "hit": 119,
+      "pct": 80.95238095238095
+    },
+    {
+      "file": "scripts/manifest.js",
+      "total": 54,
+      "hit": 43,
+      "pct": 79.62962962962963
+    }
+  ],
+  "notMeasured": [
+    {
+      "file": "lib/serve.js",
+      "total": 513
+    },
+    {
+      "file": "scripts/bump-version.js",
+      "total": 86
+    },
+    {
+      "file": "scripts/coverage.js",
+      "total": 193
+    },
+    {
+      "file": "scripts/dev.js",
+      "total": 710
+    },
+    {
+      "file": "scripts/mcp-e2e.js",
+      "total": 172
+    }
+  ]
+}

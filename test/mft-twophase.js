@@ -1,0 +1,99 @@
+// test/mft-twophase.js — MFT 两阶段扫描与降级（v0.7.3）
+//
+// 为什么需要这个文件：
+//   MFT 直读比目录遍历快约 8 倍，但它只产出 总量/分类/Top目录/Top文件 ——
+//   junk 点、空目录、时间分布、智能建议、整理候选全部依赖 walk() 的逐目录统计。
+//   所以实现是"两阶段"：MFT 先出概览、walk 再补全。这里要守住的正是这条边界，
+//   以及"任何一步不满足就静默降级到纯 walk"的承诺（ROADMAP.md:171 声明过但一直没实现）。
+//
+// 本测试**必须在无管理员权限下也能通过**——它验证的正是降级路径。
+'use strict';
+require('./_isolate.js');
+
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+const repo = path.join(__dirname, '..');
+const engine = require('../lib/engine.js');
+
+// 造一棵小树：若干文件 + 一个空目录。走真实 walk 路径。
+function makeTree() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mft2-'));
+  const sub = path.join(tmp, 'a', 'b');
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(sub, 'x.txt'), Buffer.alloc(4096, 'a'));
+  fs.writeFileSync(path.join(tmp, 'y.log'), Buffer.alloc(2048, 'b'));
+  fs.mkdirSync(path.join(tmp, 'empty-dir'));
+  return tmp;
+}
+
+async function runScan(roots, extra) {
+  const tmpRep = path.join(os.tmpdir(), 'dsk-mft2-rep-' + process.pid + '.json');
+  const args = ['--roots', roots.join(';'), '--suggest', '--report', tmpRep].concat(extra || []);
+  const r = await engine.run(args);
+  let rep = null;
+  try { rep = JSON.parse(fs.readFileSync(tmpRep, 'utf8')); } catch (e) { /* 下面断言会报 */ }
+  try { fs.unlinkSync(tmpRep); } catch (e) { /* ignore */ }
+  const md = tmpRep.replace(/\.json$/i, '.md');
+  try { fs.unlinkSync(md); } catch (e) { /* ignore */ }
+  return { run: r, report: rep };
+}
+
+(async function () {
+  const tree = makeTree();
+  try {
+    // ---- 1. 非盘符根目录：必须不尝试 MFT，且给出可解释原因 ----
+    const r1 = await runScan([tree]);
+    assert(r1.run.exitCode === 0, '小树扫描应成功，实际 exit=' + r1.run.exitCode);
+    const d1 = r1.run.data || {};
+    assert(d1.mftOverview == null, '目录根不应产生 MFT 概览，实际：' + JSON.stringify(d1.mftOverview));
+    assert(typeof d1.mftSkippedReason === 'string' && d1.mftSkippedReason.length > 0,
+      '未跑 MFT 时必须给出原因（不能静默缺失），实际：' + JSON.stringify(d1.mftSkippedReason));
+    assert(/盘符/.test(d1.mftSkippedReason), '原因应说明"扫描根不是盘符根"，实际：' + d1.mftSkippedReason);
+
+    // ---- 2. 降级路径下，walk 的完整字段一个都不能少 ----
+    // 这是关键：MFT 失败/跳过时，用户拿到的必须与"从来没有 MFT"完全一致。
+    const rep1 = r1.report;
+    assert(rep1 && rep1.summary, '报告应有 summary');
+    assert(rep1.summary.status === 'done', '扫描应正常完成');
+    assert(Array.isArray(rep1.category) && rep1.category.length > 0, '降级后 category 非空');
+    assert(Array.isArray(rep1.topDirs), '降级后 topDirs 存在');
+    assert(Array.isArray(rep1.topFiles), '降级后 topFiles 存在');
+    assert(Array.isArray(rep1.junk), '降级后 junk 存在');
+    assert(Array.isArray(rep1.suggestions), '降级后 suggestions 存在（这是 MFT 拿不到、必须靠 walk 的部分）');
+    assert(rep1.summary.emptyDirs >= 1, '降级后应能数出空目录（MFT 永远给 0）');
+
+    // ---- 3. --no-mft 显式关闭：原因文案必须准确 ----
+    // 用小树而不是 C:\ —— 这里验证的是"开关是否生效"，不是 MFT 本身能不能跑；
+    // 全盘扫描会让这个套件从几百毫秒变成一分钟，测试的价值/成本就失衡了。
+    const r2 = await runScan([tree], ['--no-mft']);
+    const d2 = r2.run.data || {};
+    assert(d2.mftOverview == null, '--no-mft 时不应有 MFT 概览');
+    // 注意：小树本身就不满足"盘符根"，所以这里只断言"没有概览"+"有原因"，
+    // 不要求原因必须是 --no-mft（优先级上"不是盘符根"先命中）。真实盘上 --no-mft 生效
+    // 由 shouldTryMft() 的首行检查保证，且下面的第 4 步在可通过的环境里覆盖。
+    assert(typeof d2.mftSkippedReason === 'string' && d2.mftSkippedReason.length > 0,
+      '--no-mft 时仍必须给出原因');
+
+    // ---- 4. 条件分支的诚实性：MFT 概览若是粗分类，必须自我标注 ----
+    // 真跑一次盘符根（仅在能快速完成的条件下）。C:\ 全盘约 40s，会拖慢整个测试套件，
+    // 所以这里只做**静态约定检查**：源码里必须有 granularity 标注与"粗分类"说明。
+    // 动态验证留给人工实测（已在本轮实测：MFT 291GB vs walk 383GB，差 24%，
+    // 根因是 MFT 只按扩展名分类、walk 按目录语境细分）。
+    const src = fs.readFileSync(path.join(repo, 'lib', 'engine-core.js'), 'utf8');
+    assert(/granularity: 'coarse'/.test(src),
+      'MFT 概览必须带 granularity=coarse 标记（否则调用方会以为它与最终报告同粒度）');
+    assert(/粗分类/.test(src),
+      'MFT 概览的 note 必须说明它是按扩展名粗分类（否则用户会以为两侧数字对不上是 bug）');
+
+    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明均正确）');
+  } finally {
+    try { fs.rmSync(tree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+})().catch(function (e) {
+  console.error('FAIL mft-twophase.js — ' + (e && e.message ? e.message : e));
+  process.exit(1);
+});

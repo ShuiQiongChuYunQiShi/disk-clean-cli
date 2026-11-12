@@ -13,9 +13,14 @@ const suites = [
   'engine-edge.js',
   'clean-safety.js',
   'organize-safety.js',
+  'organize-plan.js',
+  'junction-guard.js',
+  'mft-twophase.js',
   'safety-gates.js',
   'cli-and-config.js',
   'serve-integration.js',
+  'serve-routes-golden.js',
+  'gui-smoke.js',
   'mcp-protocol.js',
   'dsh-config.js',
   'rules-integrity.js',
@@ -106,4 +111,10 @@ for (const s of suites) {
 }
 
 console.log('\n==== SUMMARY: ' + (TOTAL - failed) + '/' + TOTAL + ' passed ====');
+// 机器可读汇总行（v0.7.3）：wharf 验证链要能证明"跑了多少、过了多少"，
+// 而不是只看退出码 0。本项目的 runner 是自研的，framework 用 gate：
+//   evaluated N —— 实际评估的套件数（分母）
+//   blocker   N —— 失败数（>0 时 wharf 判 E_TEST_FAILURES）
+// 人类可读的 SUMMARY 行保留在上面，两者不冲突。
+console.log('evaluated: ' + TOTAL + '  blocker: ' + failed);
 if (failed > 0) process.exit(1);

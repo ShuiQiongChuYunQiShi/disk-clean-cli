@@ -16,3 +16,15 @@ gui/shell/bin/
 gui/shell/obj/
 gui/publish/
 gui/stage/
+
+# 一次性研究与迭代计划（2026-09-12 产出，未入库）。
+# 它们引用了当时存在、如今已删除的路径，留在工作区会被 docs 死链检查计为噪音，
+# 拉低门禁的信噪比。需要长期保留的内容应整理进 docs/ 并去掉失效引用后再入库。
+DEEP-RESEARCH-REPORT-2026-09-12.md
+ITERATION-PLAN-2026-09-12.md
+
+# 码头（wharf）写入的项目记忆契约与清单备份
+wharf.project.json.bak-*
+
+# 客户端（ZCode 等）的会话计划产物，属本地工作状态，不入库
+.zcode/

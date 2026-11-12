@@ -1,0 +1,72 @@
+// test/organize-plan.js — organize plan 的非空计划回归（v0.7.3）
+//
+// 为什么需要这个文件：
+//   v0.7.0 的 f4e7ef3 删掉了 lib/organize.js 里的 `const BS`，但 plan() 里两处 dst 拼接
+//   仍在引用它。结果是 `organize plan` 只要走到**非空计划**分支就抛
+//   `ReferenceError: BS is not defined`，而该缺陷随 v0.7.0 / v0.7.1 / v0.7.2 三个版本发布。
+//
+//   两个既有套件都没抓到，原因各自不同：
+//     · test/mcp-protocol.js 的 A11 用的是"无散落目录"的合成报告 → plan() 在构造 items
+//       之前就 return，永远执行不到那一行；
+//     · test/organize-safety.js 只测引擎层 `--organize`，完全绕过 lib/organize.js 的 plan()。
+//
+//   所以本文件专门构造一份**含散落候选**的报告，强制 plan() 走完整路径。
+'use strict';
+require('./_isolate.js');   // T1：状态目录隔离（必须早于任何 require lib）
+
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-orgplan-'));
+  try {
+    const organize = require('../lib/organize.js');
+
+    // ---- 1. 非空计划必须能跑通，且 dst 形态正确 ----
+    // 直接喂一份最小报告：organize.plan 只依赖 organizeCandidates 字段。
+    const reportFile = path.join(tmp, 'report.json');
+    fs.writeFileSync(reportFile, JSON.stringify({
+      organizeCandidates: [
+        { path: 'C:\\Soft', bytes: 1024 * 1024 * 200, cat: '安装包' },
+        { path: 'C:\\图吧工具箱', bytes: 1024 * 1024 * 100, cat: '其他' },
+      ],
+    }), 'utf8');
+
+    const plan = await organize.plan({ reportFile: reportFile });
+    assert(plan.ok === true, 'plan 应返回 ok，实际：' + JSON.stringify(plan));
+    assert(Array.isArray(plan.items), 'plan.items 应是数组');
+    assert(plan.items.length === 2, '应生成 2 项计划，实际 ' + plan.items.length);
+    assert(plan.dirCount === 2, 'dirCount 应为 2，实际 ' + plan.dirCount);
+
+    // 关键断言：dst 必须拼出 <盘>:\整理区\<分类>\<名称>。
+    // BS 未定义时这里根本到不了（上面 plan() 就抛了），所以这条同时也是回归锁。
+    const first = plan.items[0];
+    assert(first.dst === 'C:\\整理区\\安装包\\Soft',
+      'dst 应为 C:\\整理区\\安装包\\Soft，实际：' + first.dst);
+    const second = plan.items[1];
+    assert(second.dst === 'C:\\整理区\\其他\\图吧工具箱',
+      'dst 应为 C:\\整理区\\其他\\图吧工具箱，实际：' + second.dst);
+
+    // ---- 2. 空计划仍应正常返回（保留原 A11 覆盖的路径）----
+    const emptyFile = path.join(tmp, 'empty.json');
+    fs.writeFileSync(emptyFile, JSON.stringify({ organizeCandidates: [] }), 'utf8');
+    const emptyPlan = await organize.plan({ reportFile: emptyFile });
+    assert(emptyPlan.ok === true, '空计划应返回 ok');
+    assert(emptyPlan.items.length === 0, '空计划 items 应为空');
+
+    // ---- 3. 报告缺失时给出可执行的错误（不是抛异常）----
+    const missing = await organize.plan({ reportFile: path.join(tmp, 'nope.json') });
+    assert(missing.ok === false, '缺失报告应返回 ok:false');
+    assert(/未找到扫描报告/.test(missing.error), '错误应说明报告未找到，实际：' + missing.error);
+
+    console.log('PASS organize-plan.js');
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+})().catch(function (e) {
+  console.error('FAIL organize-plan.js — ' + (e && e.message ? e.message : e));
+  process.exit(1);
+});

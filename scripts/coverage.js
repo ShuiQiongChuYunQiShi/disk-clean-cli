@@ -1,0 +1,266 @@
+// scripts/coverage.js — 零依赖的覆盖率基线（v0.7.3）
+//
+// 为什么不用 `node --experimental-test-coverage`：本项目 runner 是自研的，
+// test/all.js 用 execFileSync 起**子进程**跑每个套件，主进程内置的覆盖率收不到子进程。
+//
+// 为什么不用 c8/nyc：本项目宣称「零运行期依赖」，devDependency 也要克制
+// （当前只有 esbuild + postject 两个构建必需项）。加一个覆盖率框架不划算。
+//
+// 做法：用 Node 内置的 NODE_V8_COVERAGE 环境变量（Node 12+ 自带）。
+// 它会让**每个** node 进程在退出时把 V8 原始覆盖率写到指定目录 —— 环境变量天然
+// 继承给子进程，正好覆盖 execFileSync 的场景。本脚本负责：
+//   1) 以 NODE_V8_COVERAGE 指向临时目录，跑 test/all.js
+//   2) 把各进程的 V8 range 数据按文件合并（同一文件的多个进程副本取并集）
+//   3) 用 V8 的 range 语义把「已执行字节区间」映射回行，算每文件的行覆盖率
+//   4) 输出人类可读摘要 + 机器可读的 coverage-summary.json
+//
+// 用法：
+//   node scripts/coverage.js            # 跑全量测试并出覆盖率
+//   node scripts/coverage.js --quiet    # 只输出汇总
+//
+// 基线策略（与棱镜 finding 19ced0713448 对齐）：**先记录数字，暂不设硬门槛**。
+// 设门槛需要先有几轮真实数据看清波动，否则会让 CI 变成随机红灯。
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const repo = path.join(__dirname, '..');
+const quiet = process.argv.indexOf('--quiet') >= 0;
+
+// 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
+// 把 Node 标准库算进覆盖率的分母只会得到一个漂亮但无意义的数字。
+const INCLUDE_PREFIX = ['lib', 'bin', 'scripts'];
+
+function isProjectFile(url) {
+  if (!url || url.indexOf('file://') !== 0) return false;
+  let p;
+  try { p = decodeURIComponent(url.replace(/^file:\/\//, '')); } catch (e) { return false; }
+  // Windows 上是 /D:/path 形态
+  p = p.replace(/^\//, '').replace(/\//g, path.sep);
+  const rel = path.relative(repo, p);
+  if (!rel || rel.startsWith('..')) return false;
+  if (rel.indexOf('node_modules') >= 0) return false;
+  const top = rel.split(path.sep)[0];
+  return INCLUDE_PREFIX.indexOf(top) >= 0;
+}
+
+// 把 V8 的 functions[].ranges 展开成「字节偏移 → 是否执行」的区间集合。
+// V8 的语义是嵌套的：外层 range count=0 表示整段没跑，内层 range count>0 表示其中某段跑了。
+// 所以按 startOffset 排序后取最内层（最小范围）为准。
+function executedRanges(funcs) {
+  const spans = [];
+  for (const fn of funcs) {
+    if (!fn.ranges || fn.ranges.length === 0) continue;
+    // 每个函数内，ranges 已按嵌套层次排列；取所有 count>0 的区间
+    for (const r of fn.ranges) {
+      if (r.count > 0) spans.push([r.startOffset, r.endOffset]);
+    }
+  }
+  return spans;
+}
+
+// 把「已执行区间」映射到源码行：一行只要有任意字节被执行，就算该行覆盖。
+function lineCoverage(src, spans) {
+  const lines = src.split(/\r?\n/);
+  const covered = new Array(lines.length).fill(false);
+  // 预先算每行的字节起止
+  let off = 0;
+  const lineStart = [];
+  for (let i = 0; i < lines.length; i++) {
+    lineStart.push(off);
+    off += Buffer.byteLength(lines[i], 'utf8') + 1; // +1 为换行
+  }
+  for (const [s, e] of spans) {
+    // 二分找到 s 所在行，逐行标记到 e
+    let lo = 0, hi = lineStart.length - 1, idx = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (lineStart[mid] <= s) { idx = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    for (let i = idx; i < lines.length && lineStart[i] < e; i++) covered[i] = true;
+  }
+  // 只统计「有效行」：跳过空行与纯注释行，否则分母被注释拉低、数字没有指导意义
+  let total = 0, hit = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t) continue;
+    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) continue;
+    total++;
+    if (covered[i]) hit++;
+  }
+  return { total: total, hit: hit };
+}
+
+function main() {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-cov-'));
+  const childEnv = Object.assign({}, process.env, { NODE_V8_COVERAGE: outDir });
+  // 清掉可能干扰的既有设置
+  delete childEnv.NODE_OPTIONS;
+
+  if (!quiet) console.log('▶ 以 NODE_V8_COVERAGE 运行全量测试…');
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [path.join(repo, 'test', 'all.js')], {
+    cwd: repo, env: childEnv, encoding: 'utf8', timeout: 15 * 60 * 1000,
+    windowsHide: true,
+  });
+  const elapsed = Date.now() - t0;
+
+  // 从子进程输出里取用例数，让覆盖率与"跑了多少用例"能对上
+  const out = String(r.stdout || '') + '\n' + String(r.stderr || '');
+  const m = /evaluated:\s*(\d+)\s+blocker:\s*(\d+)/.exec(out);
+  const evaluated = m ? Number(m[1]) : null;
+  const blockers = m ? Number(m[2]) : null;
+
+  if (r.status !== 0) {
+    console.error('✗ 测试未全部通过（exit=' + r.status + '），覆盖率数字不可信，已中止。');
+    console.error('  先修测试再统计覆盖率 —— 在红灯状态下报覆盖率会掩盖真正的问题。');
+    try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    return 1;
+  }
+
+  // 合并所有进程的覆盖率：同一文件取已执行区间的并集
+  const perFile = new Map();   // absPath -> { spans: [], src: string }
+  const files = fs.readdirSync(outDir).filter(function (f) { return /\.json$/.test(f); });
+  for (const f of files) {
+    let d;
+    try { d = JSON.parse(fs.readFileSync(path.join(outDir, f), 'utf8')); } catch (e) { continue; }
+    for (const res of (d.result || [])) {
+      if (!isProjectFile(res.url)) continue;
+      const p = decodeURIComponent(res.url.replace(/^file:\/\//, ''))
+        .replace(/^\//, '').replace(/\//g, path.sep);
+      if (!perFile.has(p)) perFile.set(p, { spans: [] });
+      for (const s of executedRanges(res.functions)) perFile.get(p).spans.push(s);
+    }
+  }
+
+  // 算每文件行覆盖率
+  const rows = [];
+  let totalLines = 0, totalHit = 0;
+  for (const [p, v] of perFile) {
+    let src;
+    try { src = fs.readFileSync(p, 'utf8'); } catch (e) { continue; }
+    const c = lineCoverage(src, v.spans);
+    if (c.total === 0) continue;
+    totalLines += c.total; totalHit += c.hit;
+    rows.push({ file: path.relative(repo, p).replace(/\\/g, '/'), total: c.total, hit: c.hit, pct: c.hit / c.total * 100 });
+  }
+  rows.sort(function (a, b) { return a.pct - b.pct; });
+
+  const pct = totalLines ? (totalHit / totalLines * 100) : 0;
+
+  // ---- 覆盖缺口披露 ----
+  // 被 proc.kill() 强制终止的子进程写不出覆盖率：Windows 上 Node 的 SIGTERM 实际走
+  // TerminateProcess（实测：优雅首选 SIGTERM 与默认 kill 都是 0 个文件），进程没有机会
+  // 在退出前 flush。lib/serve.js 正是这样一个文件 —— 它只在 serve 子进程里被 require，
+  // 而那个进程由测试 kill 掉。
+  //
+  // 这里不假装统计不到的文件"未覆盖"（那会把 83% 拉成假的更低值），也不假装"覆盖了"。
+  // 做法：把「仓库里存在、但本次完全没有覆盖率数据」的项目文件单独列出，
+  // 明确标注为"未采集"并从分母剔除，与棱镜框架的 unavailable→不记 0 分 同理。
+  const seen = new Set(rows.map(function (r) { return r.file; }));
+  const untracked = [];
+  (function walkDir(rel) {
+    const abs = path.join(repo, rel);
+    let ents;
+    try { ents = fs.readdirSync(abs, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of ents) {
+      if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      const childRel = rel + '/' + e.name;
+      if (e.isDirectory()) { walkDir(childRel); continue; }
+      if (!/\.js$/.test(e.name)) continue;
+      if (seen.has(childRel)) continue;
+      let lines = 0;
+      try {
+        lines = fs.readFileSync(path.join(repo, childRel), 'utf8')
+          .split(/\r?\n/)
+          .filter(function (l) { const t = l.trim(); return t && !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*'); })
+          .length;
+      } catch (e2) { /* ignore */ }
+      untracked.push({ file: childRel, total: lines });
+    }
+  })('lib');
+  (function () {
+    for (const dir of ['bin', 'scripts']) {
+      let ents;
+      try { ents = fs.readdirSync(path.join(repo, dir), { withFileTypes: true }); } catch (e) { continue; }
+      for (const e of ents) {
+        if (!e.isFile() || !/\.js$/.test(e.name)) continue;
+        const rel = dir + '/' + e.name;
+        if (seen.has(rel)) continue;
+        let lines = 0;
+        try {
+          lines = fs.readFileSync(path.join(repo, rel), 'utf8')
+            .split(/\r?\n/)
+            .filter(function (l) { const t = l.trim(); return t && !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*'); })
+            .length;
+        } catch (e2) { /* ignore */ }
+        untracked.push({ file: rel, total: lines });
+      }
+    }
+  })();
+  untracked.sort(function (a, b) { return a.file < b.file ? -1 : 1; });
+
+  // 机器可读汇总。
+  // 输出到 coverage/coverage-summary.json 并采用 **istanbul-summary 兼容形状**，
+  // 这样棱镜（wharf prism prepare）的覆盖率采集器能直接读到 —— 它只认
+  // `coverage/coverage-summary.json` 且按 `total.lines.pct` 取值。
+  // 我们额外保留了 files/notMeasured/tests 等自有字段；对 istanbul 消费者而言多出的键无害。
+  const covDir = path.join(repo, 'coverage');
+  try { fs.mkdirSync(covDir, { recursive: true }); } catch (e) { /* ignore */ }
+  const baseline = path.join(covDir, 'coverage-summary.json');
+  const emptyMetric = { total: 0, covered: 0, skipped: 0, pct: 0 };
+  const linesMetric = { total: totalLines, covered: totalHit, skipped: 0, pct: Number(pct.toFixed(2)) };
+  const summary = {
+    // ---- istanbul 兼容段（棱镜/CI 消费者读这里）----
+    total: {
+      lines: linesMetric,
+      statements: Object.assign({}, linesMetric),
+      branches: Object.assign({}, emptyMetric, { note: '未统计分支覆盖率：V8 range 无法直接映射到分支' }),
+      functions: Object.assign({}, emptyMetric, { note: '未统计函数覆盖率：见 files[] 里的逐文件行覆盖' }),
+    },
+    // ---- 本工具自有段 ----
+    generatedAt: new Date().toISOString(),
+    tool: 'scripts/coverage.js (NODE_V8_COVERAGE)',
+    note: '行覆盖率的近似值：按 V8 range 映射到行，跳过空行与纯注释行。只统计 lib/ bin/ scripts/。',
+    tests: { evaluated: evaluated, blockers: blockers, elapsedMs: elapsed },
+    lines: { total: totalLines, covered: totalHit, pct: Number(pct.toFixed(2)) },
+    files: rows.slice().sort(function (a, b) { return a.file < b.file ? -1 : 1 }),
+    // 仓库里存在、但本次没有覆盖率数据的文件（多为被 kill 掉的长驻子进程）。
+    // 不记入分母、不记 0 分 —— 让「没测量」与「测量了但没覆盖」可以区分。
+    notMeasured: untracked,
+  };
+  fs.writeFileSync(baseline, JSON.stringify(summary, null, 2), 'utf8');
+
+  try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+
+  if (!quiet) {
+    console.log('');
+    console.log('── 覆盖率（行）──');
+    console.log('  总行数 ' + totalLines + '，已覆盖 ' + totalHit + '，合计 ' + pct.toFixed(1) + '%');
+    console.log('  用例 ' + (evaluated === null ? '?' : evaluated) + '（失败 ' + (blockers === null ? '?' : blockers) + '），耗时 ' + (elapsed / 1000).toFixed(1) + 's');
+    console.log('');
+    console.log('  最低的 10 个文件：');
+    for (const row of rows.slice(0, 10)) {
+      console.log('    ' + row.pct.toFixed(1).padStart(5) + '%  ' + String(row.hit).padStart(4) + '/' + String(row.total).padEnd(4) + '  ' + row.file);
+    }
+    console.log('');
+    console.log('  基线已写入 coverage-summary.json（当前**不设门槛**：先看几轮真实波动再决定阈值）');
+    if (untracked.length > 0) {
+      console.log('');
+      console.log('  ⚠ 以下 ' + untracked.length + ' 个文件本次**没有覆盖率数据**（不计入分母，不记 0 分）：');
+      for (const u of untracked.slice(0, 8)) {
+        console.log('      ' + u.file + '（' + u.total + ' 行）');
+      }
+      if (untracked.length > 8) console.log('      …共 ' + untracked.length + ' 个，见 coverage-summary.json 的 notMeasured');
+      console.log('    原因：这些文件只被长驻子进程 require，而测试用 proc.kill() 结束它们。');
+      console.log('    Windows 上 Node 的 SIGTERM 实际走 TerminateProcess，进程来不及 flush 覆盖率。');
+      console.log('    这不是"未覆盖"，是"未采集"——两者不应混为一谈。');
+    }
+  }
+  return 0;
+}
+
+process.exit(main());
