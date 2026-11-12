@@ -48,6 +48,31 @@ jobs:
       - name: Install build deps (from lockfile)
         run: npm ci
 
+      - name: Dependency vulnerability audit
+        # 棱镜 finding ff2855730965：此前 CI 只有测试与构建指纹校验，没有依赖漏洞门禁。
+        # 当前只有 2 个 devDependency、风险面小，但新增依赖后缺扫描就会失明。
+        # --audit-level=high：low/moderate 不阻断（devDependency 的传递依赖噪声太大），
+        # high/critical 一律红。
+        run: npm audit --audit-level=high
+
+      - name: Assert zero runtime dependencies
+        # 这是产品契约而不只是卫生检查：README 与 package.json 都宣称
+        # "Zero runtime dependencies"，用户据此判断要不要装它、会不会把依赖树带进系统。
+        # 没有断言的话，某次 `npm install <pkg>` 就会静默违约。
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $runtime = @()
+          foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
+            $v = $pkg.$field
+            if ($null -ne $v) { $runtime += $v.PSObject.Properties.Name }
+          }
+          if ($runtime.Count -gt 0) {
+            Write-Error "零运行期依赖契约被破坏：$($runtime -join ', ')。若确实需要新增，请同时更新 README 的声明与 docs/CAPABILITY-MATRIX.md。"
+            exit 1
+          }
+          Write-Host "OK: dependencies/peerDependencies/optionalDependencies 均为空（零运行期依赖契约成立）"
+
       - name: Test suite
         # The authoritative list is test/all.js, not this comment; the
         # docs-consistency suite fails the build if a test file is not registered

@@ -1,0 +1,58 @@
+name: codeql
+
+# 代码静态分析（GitHub 原生 code scanning）。
+#
+# 为什么本项目特别需要它：这是一个**会删除用户文件**的工具，最危险的缺陷类型是
+# "路径拼接 / 参数注入导致删错东西"或"安全闸门被绕过"。这类问题不是靠单元测试
+# 能覆盖的——它们往往在看起来正常的分支里，只有数据流分析能发现。
+# CI 里的 npm audit 只管依赖漏洞，管不到自己的代码。
+#
+# 对比：BleachBit 有 CodeQL + zizmor（GitHub Actions 供应链安全）共 8 个 workflow；
+# 本项目此前只有 1 个 build.yml，且没有 code scanning。
+#
+# 成本：public repo 的 CodeQL 免费；私有 repo 会消耗 Actions 分钟数。
+on:
+  push:
+    branches: ['master']
+  pull_request:
+    branches: ['master']
+  schedule:
+    # 每周一 03:17 UTC 跑一次：即使代码没变，查询包也会更新，
+    # 能在"没人改代码"的情况下发现新类型的缺陷。
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze (javascript-typescript)
+    runs-on: windows-latest
+
+    # code scanning 需要写 security-events 才能上传结果；
+    # 顶层保持 contents: read，只在这个 job 上放宽，遵循最小权限。
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          # 本项目是纯 JS（无 TS），javascript-typescript 这一条即可覆盖。
+          languages: javascript-typescript
+          # security-extended 比默认 security 多一批查询。对会删除文件的工具，
+          # 多出来的路径/注入类查询值得那点额外分析时间。
+          queries: security-extended
+
+      # 本项目零依赖、无编译步骤，跳过 autobuild 直接分析源码。
+      # （CodeQL 对解释型语言不需要构建产物。）
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript

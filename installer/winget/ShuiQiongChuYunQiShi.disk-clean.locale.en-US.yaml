@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: ShuiQiongChuYunQiShi.disk-clean
+PackageVersion: 0.7.2
+PackageLocale: en-US
+Publisher: ShuiQiongChuYunQiShi
+PublisherUrl: https://github.com/ShuiQiongChuYunQiShi
+PublisherSupportUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues
+PackageName: disk-clean
+PackageUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli
+License: MIT
+LicenseUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/blob/master/LICENSE
+ShortDescription: Windows disk cleanup and analysis CLI + GUI + MCP server. Zero runtime dependencies.
+Description: Scans a drive, classifies what occupies the space, and suggests actions with a risk level on each. Cleaning, directory organizing and duplicate merging all go through a single safety gate (16 protected segments, OneDrive excluded), default to dry-run, and are rollback-able. Exposes 14 MCP tools so an AI agent can answer "what is this 47 GB and is it safe to free". Native NTFS MFT scanning is roughly 8x faster than directory traversal when run as administrator.
+Moniker: disk-clean
+Tags:
+  - disk
+  - cleanup
+  - disk-analyzer
+  - disk-space
+  - duplicate-files
+  - mcp
+  - cli
+  - windows
+ReleaseNotesUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/blob/master/CHANGELOG.md
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
