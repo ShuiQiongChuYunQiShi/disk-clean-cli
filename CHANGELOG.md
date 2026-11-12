@@ -9,6 +9,104 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
+## [Unreleased]
+
+> 主题：**修掉三个真实使用中暴露的缺陷**。来源是一次真机 C 盘全盘扫描（在 v0.7.2
+> 发布 60 天后）与一轮项目棱镜审查 —— 两个 P0 都带着 v0.7.0/v0.7.1/v0.7.2 三个版本发出去过。
+
+### Fixed
+- **`organize plan` 自 v0.7.0 起 100% 崩溃**（`ReferenceError: BS is not defined`）：
+  f4e7ef3 删掉了 `lib/organize.js` 里的 `const BS`，但 `plan()` 的两处 dst 拼接仍在引用。
+  只要计划非空就抛异常，CLI / MCP / GUI 三条入口全部受影响。
+  测试没抓到是因为 A11 用的是空计划报告（提前 return），organize-safety 又只测引擎层。
+- **扫描器跟随 NTFS 联接点，导致用户文件路径被整体错标**：`C:\Documents and Settings`
+  （junction → `C:\Users`）按字母序先被访问并占用 realpath 去重，真正的 `C:\Users` 随后被判成
+  cycle 跳过。实测报告里 1422 处文件路径全标成 `C:\Documents and Settings\...`（`C:\Users`
+  出现 0 次），且该联接点被列为「可整理的散落目录」标称 304 GB —— 照做会去 rename 系统联接点。
+  现在 reparse point 一律不进入遍历，单独计入 `skipped.junction`。
+- **`health` 读写错误永远显示 `undefined`**：CLI 读 `d.readErr`/`d.writeErr`，而
+  `lib/health.js` 产出的是 `readErrCorr/readErrUncorr/writeErrCorr/writeErrUncorr`。
+  字段不存在 → `!== null` 恒真 → 打印 undefined，真正的不可纠正错误计数被吞掉。
+- **`/api/health-check` 等管理员路由每次都 spawn 一次 `net session`**：
+  `let adminCache = null` 声明在 `handleApi` 函数体内，每次请求都重新声明，缓存从未命中。
+  已提到模块级（进程权限在生命周期内不变）。GUI 连点刷新时这条有可感卡顿。
+
+### Changed
+- **`lib/serve.js` 的 `handleApi` 拆分**（圈复杂度 163 → 分发器约 4）：
+  18 个路由从 324 行单体 if 链抽成独立 handler + `ROUTES` 分发表，每个 handler 是原 if 块的
+  **原样搬运**（连 `ok(res,...)`/`bad(res,...)` 的调用形式都不变），分发顺序与条件保持，
+  行为零变更经 golden 比对。现在新增端点只需往 `ROUTES` 加一行。
+  acorn 实测：全仓最高圈复杂度 163 → 103（`lib/serve.js` 已从"最可疑文件"清单消失）。
+- `postject` 从 `^1.0.0-alpha.6` 固定为 `1.0.0-alpha.6`：caret 会在 alpha 段内自动升级，
+  而 SEA 注入对 postject 内部行为敏感，升级失败只在打包时才暴露。
+- `wharf.project.json` 的 default 链 `framework: custom → gate`、`expectTests: false → true`：
+  `custom` 框架在 wharf 侧永远解析不出用例计数（不是配置问题，是框架限制），
+  换成 `gate` 后能识别 `evaluated: N  blocker: N`。实测 `wharf test disk-clean` 现在报 `tests=23`。
+
+### Added
+- `test/organize-plan.js`：强制走**非空计划**分支，锁住 dst 拼接形态（补上 A11 的覆盖空洞）。
+- `test/junction-guard.js`：真建一个目录联接点，断言数据只统计一次、且路径用真实路径。
+- `test/serve-routes-golden.js`：10 条只读 API 路由的响应形状快照（status + 顶层字段名）。
+  既有 serve 测试只覆盖 3 个路由，不足以证明 `handleApi` 拆分是行为零变更的重构。
+- `test/all.js` 末尾追加机器可读汇总行 `evaluated: N  blocker: N`（人类可读的 SUMMARY 行保留）。
+- `.github/workflows/build.yml` 加两步门禁：
+  `npm audit --audit-level=high`，以及**零运行期依赖契约断言**
+  （`dependencies`/`peerDependencies`/`optionalDependencies` 必须为空 —— README 以此作为产品卖点，
+  没有断言的话某次 `npm install` 就会静默违约）。
+- 扫描 `skipped` 新增 `junction` 计数，报告可看出跳过了多少个 reparse point。
+- **`npm run coverage` / `scripts/coverage.js`**：零新依赖的行覆盖率基线（**83.75%**，5563 行）。
+  用 Node 内置 `NODE_V8_COVERAGE` 而非 c8/nyc —— 守住"零运行期依赖"，且该环境变量天然继承到
+  `execFileSync` 起的子进程，正好适配本项目的自研 runner（`--experimental-test-coverage`
+  只能测到主进程，覆盖不到子进程）。
+  输出 `coverage/coverage-summary.json`，采用 **istanbul 兼容形状**（`total.lines.pct`），
+  因此棱镜 `prepare` 的覆盖率采集器能直接读到。
+  诚实缺口：5 个文件本次无覆盖率数据（`lib/serve.js` 等只被长驻子进程 require，而测试用
+  `proc.kill()` 结束它们 —— Windows 上 Node 的 SIGTERM 走 TerminateProcess，进程来不及 flush）。
+  这些单列在 `notMeasured` 且**不计入分母**：「未测量」与「未覆盖」不能混为一谈。
+- `test/gui-smoke.js`：GUI 最小冒烟 —— 4 个静态资源可加载、9 个关键元素 id 存在、
+  9 个 API 路由连通、organize 入口端到端不返回 5xx。
+  **有效性已注入验证**：删掉 `lib/organize.js` 的 `BS` 后该测试报
+  `ok=false，error=BS is not defined`，还原后 PASS。
+- `test/docs-consistency.js` 新增 H 段「活跃文档真死链」门禁：只查活跃文档里的**多段路径引用**，
+  显式豁免已标注的归档文档（`docs/OPTIMIZATION-PLAN.md`、`CHANGELOG.md`）与示例占位符（`./x.js`）。
+  裸文件名（`guard.js`、`report.json`）一律不算 —— 否则门禁会变成"发文越多、红灯越多"，最终没人看。
+- **MFT 两阶段扫描**：单盘根 + `--suggest` 时先用 MFT 直读出概览（实测 C 盘 2.9s），
+  再照常跑目录遍历补全 junk/空目录/建议/整理候选。概览写进进度文件（`phase: 'mft'`），
+  CLI 状态行与 GUI 轮询都能立刻看到"空间去哪了"。
+  这实现了 `ROADMAP.md:171` 早已声明但一直缺失的**降级**：非 Windows / 非管理员 /
+  非 NTFS / 多根 / MFT 抛错 → 静默跳过并写入 `mftSkippedReason`（不静默缺失）。
+  **关键诚实性处理**：实测同一块 C 盘，MFT 报 291 GB、walk 报 383 GB（差 24%）。
+  根因不是记录遗漏（文件数只差 5%），而是 **MFT 只按扩展名粗分类**，而 walk 的
+  `DIR_CAT_RULES` 按目录语境细分（appdata→应用数据、program files→程序目录、.vhd→虚拟磁盘），
+  这 90 GB 在 MFT 侧全被归进"其他"。因此概览带 `granularity: 'coarse'` 与说明文案，
+  绝不把两份不同粒度的分类并排展示而不加标注。`--no-mft` 可显式关闭。
+- **两个决策级 MCP 工具**（只读，工具数 12 → 14）：
+  - `disk_explain_usage`：把报告里的原始数组归并成结论——每个类别的占比、代表路径、
+    可释放量、风险等级与建议动作。回答"这 47GB 是什么、能不能删"。
+  - `disk_safety_check`：批量判断路径是否可安全操作，判定**直接复用 `lib/guard.js`**
+    （不新增任何安全规则），因此结论与实际执行时的闸门完全一致。
+- `lib/win.js`：`isAdmin()` 收敛为单一事实源。此前 serve / CLI doctor 各写一份，
+  MFT 预扫又要一份；任一份判错就会出现"GUI 说需要管理员、CLI 说不需要"。
+- `.github/workflows/codeql.yml`：GitHub 原生 code scanning（`security-extended` 查询集）。
+  对"会删除用户文件"的工具，路径拼接/注入类缺陷价值极高，而 `npm audit` 只管依赖不管自己的代码。
+- `installer/winget/`：WinGet manifest 三件套（未提交 PR，需人工确认后发布）。
+- `docs/COMPETITIVE-ANALYSIS-2026-11-12.md`：与 czkawka(35.1k) / bleachbit(7.5k) /
+  dua-cli(6.5k) 的功能与工程对比，含未验证项清单。
+- `test/mft-twophase.js`：守两阶段的边界——降级路径下 walk 字段一个不能少、
+  未跑 MFT 必须给原因、概览必须自我标注粗分类。
+- README/README.zh-CN 增加界面截图小节与规避误导的说明。
+
+### 已知限制（本轮实测发现，未在本版修复）
+
+- **MFT 分类粒度比 walk 粗**：见上，已在字段与文案中标注，但根本解法是让 MFT 也走
+  `DIR_CAT_RULES`（需在 MFT 解析时保留父链并复用 `catOf`）。属后续工作。
+- **MFT 对碎片化 `$MFT` 的覆盖不是 100%**：实测文件数 1,906,062 vs walk 2,006,494（差 5%）。
+- **棱镜的 depGraph 会把注释里的示例代码误判为依赖**：`engine-core.js` 顶部注释写着
+  `require('./engine.js')`（只是用法示例）、`version.js` 注释里有 `require('./version.js')`，
+  采集器不剥注释就会报出 2 个假循环依赖。实测剥掉注释后真实环数为 0。
+  本轮同时消除了一个**真实**的环（`mftscan.js` 曾从 `engine.js` 取 `EXT_CAT`，
+  导致 engine-core → mftscan → engine → engine-core），改为直接从 `rules.js` 取。
+
 ## [0.7.2] - 2026-09-12
 
 > 主题：**让它对最真实的磁盘有用**。这一版集中修"在真实使用中才暴露"的问题：

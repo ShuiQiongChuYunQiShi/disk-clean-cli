@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "disk-clean",
+  "kind": "job",
+  "label": "disk-clean",
+  "root": ".",
+  "tool": {
+    "cmd": "node",
+    "args": [
+      "bin/disk-clean.js"
+    ],
+    "cwd": ".",
+    "timeoutSec": 300
+  },
+  "capabilities": {
+    "status": null,
+    "health": null,
+    "services": null,
+    "logs": null,
+    "tasks": null,
+    "artifacts": null
+  },
+  "ports": {
+    "declared": []
+  },
+  "resources": {
+    "memBudgetMb": 1024,
+    "gpu": null,
+    "diskWarnMb": 2000
+  },
+  "state": null,
+  "test": {
+    "chains": {
+      "check": [
+        {
+          "name": "npm run check",
+          "cmd": "npm",
+          "args": [
+            "run",
+            "check"
+          ],
+          "framework": "gate",
+          "expectTests": false,
+          "timeoutSec": 600
+        }
+      ],
+      "default": [
+        {
+          "name": "node test/all.js",
+          "cmd": "node",
+          "args": [
+            "test/all.js"
+          ],
+          "framework": "gate",
+          "expectTests": true,
+          "timeoutSec": 900
+        }
+      ]
+    }
+  },
+  "notes": [
+    "主栈判定为 Node（package.json 的 bin 指向真实文件）；.NET 项目（1 个 csproj）视为 GUI 壳/辅助，未纳入构建链",
+    "测试用项目自己的 runner（test/all.js），framework=gate + expectTests=true —— 末尾输出 evaluated:N / blocker:N，wharf 可判定实际评估数与失败数",
+    "检测到 MCP server：disk-clean-mcp（shareMode=shared；若是有状态 server 请改 per-client）",
+    "根目录没有 *.log：不绑定日志能力（不做假绑定）",
+    "检测到 sea-config.json：SEA 打包未接管，需要时用 wharf release 包装项目自己的打包脚本"
+  ],
+  "caps": {
+    "agent-worktree": {
+      "scope": [
+        "lib/**",
+        "bin/**"
+      ],
+      "accept": []
+    }
+  }
+}
