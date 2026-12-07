@@ -244,7 +244,7 @@ disk-clean mcp
 | `quota [drive]` | Per-user quota analysis via MFT (needs admin): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
-| `mcp` | Start the **MCP server** (stdio, 12 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
+| `mcp` | Start the **MCP server** (stdio, 14 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
 | `doctor` | Environment self-check and first-run guidance: Node version, writable state dir, admin rights, whether the latest report is stale, recycle-bin access - each with the command to run next. Run this first. |
 | `build-info` | Print this build's identity as JSON (`version` / `commit` / `dirty` / `builtAt`). Use it to prove a downloaded exe is the published build: the published `checksums.txt` carries the same commit. |
 | `--restore-point` | Add to `clean` / `organize apply` to create a system restore point first (fails gracefully if protection is off). |
@@ -317,7 +317,7 @@ powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fi
 
 - Engine: `lib/engine-core.js` (the only editable core) → `lib/engine.js` (thin wrapper) — zero-dependency Node (native `fs`), PowerShell used only for COM shortcut fixing.
 - Safety gate: `lib/guard.js` (single source). Version: `lib/version.js` (single source).
-- MCP: `lib/mcp/server.js` (protocol core, zero-dependency) + `lib/mcp/tools.js` (12 tools, all thin wrappers over `lib/*`).
+- MCP: `lib/mcp/server.js` (protocol core, zero-dependency) + `lib/mcp/tools.js` (14 tools, all thin wrappers over `lib/*`).
 - The CLI and the MCP server are both thin shells — there is no second copy of the business logic.
 
 ## Reusable process

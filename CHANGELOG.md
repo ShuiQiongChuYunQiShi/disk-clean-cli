@@ -9,10 +9,12 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
-## [Unreleased]
+## [0.8.0] - 2026-12-07
 
-> 主题：**修掉三个真实使用中暴露的缺陷**。来源是一次真机 C 盘全盘扫描（在 v0.7.2
-> 发布 60 天后）与一轮项目棱镜审查 —— 两个 P0 都带着 v0.7.0/v0.7.1/v0.7.2 三个版本发出去过。
+> 主题：**修掉三个真实使用中暴露的缺陷，并把 GUI 前端拆成可维护的模块**。缺陷来源是一次
+> 真机 C 盘全盘扫描（在 v0.7.2 发布 60 天后）与一轮项目棱镜审查 —— 两个 P0 都带着
+> v0.7.0/v0.7.1/v0.7.2 三个版本发出去过。本版同时完成 `PLAN-v0.7.md` §3 登记过的
+> `gui/web/app.js` 拆分。
 
 ### Fixed
 - **`organize plan` 自 v0.7.0 起 100% 崩溃**（`ReferenceError: BS is not defined`）：
@@ -32,6 +34,15 @@
   已提到模块级（进程权限在生命周期内不变）。GUI 连点刷新时这条有可感卡顿。
 
 ### Changed
+- **`gui/web/app.js` 拆分**（1155 行单文件 → 13 个模块）：`core.js`（共享状态 `DC.state`、
+  工具、i18n、导航）、`home-scan.js`、`home-report.js`、8 个 `view-*.js`、`boot.js`。
+  沿用 `ui-kit.js` 的 IIFE 范式，每个文件只挂 `window.DC.*`；共享状态只有一份
+  （`lastScanRoots` / `lastDrives` / `selectedDrives` / `modalCb` 此前分散在 5 处读写，
+  拆成多份副本会让跨 Tab 功能静默失效）。`index.html` 按依赖顺序引入，
+  `package.json` 的 `check` 与 `test/gui-smoke.js` 的静态资源列表同步覆盖全部新文件。
+  浏览器逐 Tab 冒烟（8 个高级页 + 4 个报告子 Tab + 中英切换 + 全选）无运行时错误。
+- **MCP 工具数文档修正**：`README.md`、`README.zh-CN.md`、`docs/CAPABILITY-MATRIX.md`
+  仍写「12 个工具」，实际在两个决策级只读工具加入后已是 14。
 - **`lib/serve.js` 的 `handleApi` 拆分**（圈复杂度 163 → 分发器约 4）：
   18 个路由从 324 行单体 if 链抽成独立 handler + `ROUTES` 分发表，每个 handler 是原 if 块的
   **原样搬运**（连 `ok(res,...)`/`bad(res,...)` 的调用形式都不变），分发顺序与条件保持，

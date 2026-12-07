@@ -145,7 +145,8 @@ const DAY = 24 * HOUR;
     assert(/report\.js/.test(src),
       pair[1] + '（' + pair[0] + '）没有使用 lib/report.js —— 报告出处必须只有一个实现');
   }
-  const app = fs.readFileSync(path.join(ROOT, 'gui', 'web', 'app.js'), 'utf8');
+  // v0.8：前端拆成多个模块后，报告头渲染在 home-scan.js（原 app.js）。
+  const app = fs.readFileSync(path.join(ROOT, 'gui', 'web', 'home-scan.js'), 'utf8');
   assert(/prov\.generatedLocal/.test(app), 'GUI 前端没有渲染报告生成时间');
 }
 
