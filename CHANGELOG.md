@@ -9,6 +9,27 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
+## [0.8.1] - 2026-12-07
+
+> 主题：**发布审批接入码头看板**。原来只能命令行手工签发，现在看板「通过并执行」
+> 也能驱动同一个发布脚本；两层门禁都保留。
+
+### Added
+- `scripts/approval.js check --wharf-approval <path>`：接受码头（wharf）看板签发的审批。
+  校验版本一致（`v` 前缀归一）、`confirmed:true`、批准人、30 分钟 TTL、**commit == 当前 HEAD**；
+  码头审批若带 `artifacts` 则逐件比对 sha256。**强度差异如实标注**：码头 release 审批通常
+  不带 artifacts，因此是 commit 级绑定，字节级由 `scripts/fingerprint.js` 补上。
+- `wharf.project.json` 的 `providers.release`：看板/CLI 可调用 `publish-release.ps1`
+  （`{version}` 位置参数 + `-ApprovalFile {approvalFile}`）。
+- `wharf.project.json` 的 `commands[]` 风险分级：只读命令不再按 write 处理
+  （`scan`/`health`/`doctor` 等为 read，`clean` 等为 destructive）。
+- `docs/WHARF-APPROVAL.md`：两种签发方式各自证明什么。
+
+### Changed
+- `scripts/publish-release.ps1` 新增 `-ApprovalFile <path>` 参数并转交给第 0 步门禁；
+  门禁本身不变（仍无 `--yes` / `--force` / `--skip-approval`）。版本参数接受 `v` 前缀。
+- `test/approval-gate.js` 增加 6 项码头审批断言（共 27 项）。
+
 ## [0.8.0] - 2026-12-07
 
 > 主题：**修掉三个真实使用中暴露的缺陷，并把 GUI 前端拆成可维护的模块**。缺陷来源是一次
