@@ -179,6 +179,80 @@ it('拦截：TTL 收紧后同一份审批失效（有效期由清单声明，不
   assert(!validate(d, { ttlMinutes: 5 }).ok, 'TTL=5 时 10 分钟前的批准应失效');
 });
 
+// ---------------------------------------------------------------- 码头看板审批
+// 码头审批是 commit 级绑定（通常没有 artifacts），本项目再用 fingerprint 补字节级。
+// 这些用例验证"哪种码头审批才该放行"，与 wharf 的实际文件形状一致。
+const HEAD = '4454ae4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+function wharfDoc(over) {
+  return Object.assign({
+    kind: 'release',
+    version: VERSION,
+    service: ['disk-clean'],
+    confirmed: true,
+    confirmedAt: NOW - 5 * 60000,
+    confirmedBy: '杜泽军',
+    method: 'ui-click',
+    channel: 'ui',
+    commit: HEAD,
+  }, over || {});
+}
+function validateWharf(doc, over) {
+  const o = Object.assign({
+    version: VERSION,
+    ttlMinutes: TTL,
+    commit: HEAD,
+    primary: PRIMARY,
+    hashOf: (p) => HASH[p],
+    exists: (p) => Object.prototype.hasOwnProperty.call(FILES, p),
+    now: NOW,
+  }, over || {});
+  return approval.validateWharfDoc(doc, o);
+}
+
+it('码头审批：合法（commit 匹配、无 artifacts → commit 级绑定）', () => {
+  const r = validateWharf(wharfDoc());
+  assert(r.ok, '应当放行，实际被拦：' + r.reason + ' / ' + (r.detail || ''));
+  assert(r.channel === 'wharf', '渠道应标为 wharf');
+  assert(r.artifactMode === 'commit', '没有 artifacts 时是 commit 级，实际：' + r.artifactMode);
+});
+
+it('码头审批：version 的 v 前缀与 x.y.z 等价', () => {
+  const r = validateWharf(wharfDoc({ version: 'v' + VERSION }));
+  assert(r.ok, 'v 前缀应等价，实际被拦：' + r.reason);
+});
+
+it('码头审批：带 artifacts 且哈希一致 → 字节级绑定', () => {
+  const r = validateWharf(wharfDoc({ artifacts: {
+    'disk-clean-win-x64.exe': { sha256: HASH['C:/fake/disk-clean-win-x64.exe'], size: 12 },
+    'disk-clean-setup-0.7.1.exe': { sha256: HASH['C:/fake/disk-clean-setup-0.7.1.exe'], size: 15 },
+  } }));
+  assert(r.ok, '应当放行，实际被拦：' + r.reason);
+  assert(r.artifactMode === 'bytes', '应识别为字节级绑定');
+});
+
+it('码头审批：拦截未确认 / 无批准人 / 过期 / 版本不符', () => {
+  assert(!validateWharf(wharfDoc({ confirmed: false })).ok, 'confirmed:false 竟然放行');
+  assert(!validateWharf(wharfDoc({ confirmedBy: '' })).ok, '无批准人竟然放行');
+  assert(!validateWharf(wharfDoc({ confirmedAt: NOW - 31 * 60000 })).ok, '过期竟然放行');
+  assert(!validateWharf(wharfDoc({ version: '0.0.1' })).ok, '版本不符竟然放行');
+});
+
+it('码头审批：拦截 commit 不匹配（批准后源码又变了）', () => {
+  const r = validateWharf(wharfDoc({ commit: 'deadbee' + '0'.repeat(33) }));
+  assert(!r.ok, 'commit 不匹配竟然放行');
+  assert(r.reason.indexOf('commit') >= 0, '理由应提到 commit，实际：' + r.reason);
+  assert(!validateWharf(wharfDoc({ commit: '' })).ok, '没有 commit 竟然放行');
+});
+
+it('码头审批：带 artifacts 但产物被换掉 → 拦截', () => {
+  const r = validateWharf(wharfDoc({ artifacts: {
+    'disk-clean-win-x64.exe': { sha256: sha('SOMETHING-ELSE') },
+    'disk-clean-setup-0.7.1.exe': { sha256: HASH['C:/fake/disk-clean-setup-0.7.1.exe'] },
+  } }));
+  assert(!r.ok, '产物哈希不一致竟然放行');
+  assert(r.reason === '产物在批准后被改动', '实际：' + r.reason);
+});
+
 // ---------------------------------------------------------------- 参数层
 it('拒绝 --yes / --force 之类的旁路开关', () => {
   const { execFileSync } = require('child_process');

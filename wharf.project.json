@@ -73,5 +73,50 @@
       ],
       "accept": []
     }
-  }
+  },
+  "providers": {
+    "release": {
+      "cmd": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "scripts/publish-release.ps1",
+        "{version}",
+        "-ApprovalFile",
+        "{approvalFile}"
+      ],
+      "timeoutSec": 1800
+    }
+  },
+  "commands": [
+    { "argv": ["bin/disk-clean.js", "scan"], "risk": "read", "summary": "扫描磁盘（只读，写报告）" },
+    { "argv": ["bin/disk-clean.js", "report"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "drives"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "health"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "audit"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "doctor"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "build-info"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "mftscan"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "quota"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "organize", "plan"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "schedule", "list"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "config", "show"], "risk": "read" },
+    { "argv": ["scripts/approval.js", "check"], "risk": "read" },
+    { "argv": ["scripts/approval.js", "request"], "risk": "read" },
+    { "argv": ["scripts/approval.js", "list"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "dedup"], "risk": "write", "summary": "查重；加 --hardlink 或 rollback 时为破坏性" },
+    { "argv": ["bin/disk-clean.js", "dedup", "--hardlink"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "dedup", "rollback"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "organize", "apply"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "organize", "rollback"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "clean"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "fix-shortcuts"], "risk": "destructive" },
+    { "argv": ["bin/disk-clean.js", "schedule"], "risk": "write" },
+    { "argv": ["bin/disk-clean.js", "config"], "risk": "write" },
+    { "argv": ["bin/disk-clean.js", "serve"], "risk": "write" },
+    { "argv": ["bin/disk-clean.js", "mcp"], "risk": "write" },
+    { "argv": ["scripts/approval.js", "confirm"], "risk": "destructive" },
+    { "argv": ["scripts/approval.js", "revoke"], "risk": "destructive" }
+  ]
 }

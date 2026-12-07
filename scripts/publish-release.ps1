@@ -20,7 +20,7 @@
 #
 # IRON RULE: this file is ALL ASCII. PowerShell 5.1 reads a BOM-less UTF-8 file
 # as ANSI/GBK, which corrupts non-ASCII text into parser errors (issue G46).
-param([string]$ver, [switch]$PublishNpm)
+param([string]$ver, [switch]$PublishNpm, [string]$ApprovalFile)
 $ErrorActionPreference = 'Continue'   # native stderr noise must not become a terminating error
 
 # Fail writes to stderr directly instead of using Write-Error. PowerShell 5.1 turns
@@ -31,6 +31,8 @@ $ErrorActionPreference = 'Continue'   # native stderr noise must not become a te
 function Fail($msg) { [Console]::Error.WriteLine($msg); exit 1 }
 
 if (-not $ver) { Fail "Usage: publish-release.ps1 <ver>  e.g. 0.5.0" }
+# wharf stores versions with a leading v (v0.8.0); the release tooling uses x.y.z.
+if ($ver) { $ver = $ver -replace '^[vV]', '' }
 if ($ver -notmatch '^\d+\.\d+\.\d+$') { Fail "Version must be x.y.z" }
 
 $root = Split-Path $PSScriptRoot -Parent
@@ -94,11 +96,18 @@ function GetRelease($tagName) {
 # Nothing else in this script may run first: no tag, no release, no upload.
 # This is the only step whose failure means "a human has not agreed to this".
 Write-Output "==> 0/7 release approval gate..."
-$gate = RunNative 'node' @('scripts\approval.js', 'check', '--version', $ver)
+$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
+# Two signing sources, both validated by approval.js:
+#   - local CLI approval (byte-level: sha256 of every artifact)
+#   - wharf board approval (commit-level: version + commit + confirmed)
+# The gate is the same either way; this only selects which approval document is read.
+if ($ApprovalFile) { $gateArgs += @('--wharf-approval', $ApprovalFile) }
+$gate = RunNative 'node' $gateArgs
 Write-Output $gate.out.Trim()
 if ($gate.code -ne 0) {
   Fail ("Release blocked: no valid human approval for v$ver.`n" +
         "  A human runs: node scripts\approval.js confirm --version $ver --by `"<name>`"`n" +
+        "  Or approves on the wharf board and passes -ApprovalFile <path>." + "`n" +
         "  There is no --yes / --force for this gate, by design.")
 }
 

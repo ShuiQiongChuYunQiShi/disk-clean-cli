@@ -20,12 +20,23 @@
 //
 // 所以本门禁的定位是：**把发布从"默认动作"变成"一个刻意、留痕、与具体字节绑定的动作"**。
 // 定位写在这里、也写在 docs/RELEASE-PLAYBOOK.md，两处必须一致。
+//
+// 两种签发来源（v0.8.1 起）：
+//   1. 本机命令行：node scripts/approval.js confirm --version <v> --by "<名字>"
+//      → 审批文件封存每个产物的 sha256（字节级绑定）。
+//   2. 码头看板：wharf 的审批记录（--wharf-approval <path>）
+//      → 人点了"通过并执行"，码头审批绑定 version + commit；
+//        disk-clean 再校验 commit == HEAD、版本一致、confirmed:true、TTL，
+//        并在码头审批带 artifacts 时逐件比对 sha256。
+//        **强度差异必须说清**：码头审批是 commit 级绑定，不是字节级；字节级由
+//        scripts/fingerprint.js（产物 build-info 的 commit == HEAD）补上。
+//        码头管"人点没点"，本脚本管"批的是不是这份字节"。
 // ==========================================================================
 //
 // 用法：
 //   node scripts/approval.js request [--version <v>]              打印待批准内容 + 批准命令
 //   node scripts/approval.js confirm [--version <v>] [--by <who>] 人：交互确认并落盘
-//   node scripts/approval.js check   [--version <v>] [--ttl <min>] 门禁：退出码 0/1
+//   node scripts/approval.js check   [--version <v>] [--ttl <min>] [--wharf-approval <path>] 门禁：退出码 0/1
 //   node scripts/approval.js list                                 列出审批文件与是否仍有效
 //   node scripts/approval.js revoke  --version <v>                撤销
 'use strict';
@@ -169,11 +180,42 @@ function cmdConfirm(version) {
 // 在**没有真实产物、也不碰真实审批目录**的前提下，逐条验证"什么该放行、什么该拦"。
 // 门禁这种东西如果只能靠手工点一次来确认，它对将来的改动就没有约束力。
 //
+// 产物字节绑定：审批里封存的 sha256 必须与当前磁盘上的每一件产物一致。
+// 本机审批与码头审批共用这一段（码头审批带 artifacts 时同样逐件比对）。
+// 返回 null 表示一致；否则返回拒绝结构。
+function checkArtifactBinding(entries, o) {
+  const artifactHash = o.hashOf;
+  const fileExists = o.exists;
+  const declared = {};
+  for (const a of o.primary) declared[a.name] = a;
+  for (const name of Object.keys(entries)) {
+    if (!declared[name]) {
+      return { ok: false, reason: '审批里有清单外的产物', detail: name,
+        hint: '清单（disk-clean.config.json）与审批内容不一致，请重新批准' };
+    }
+  }
+  for (const a of o.primary) {
+    const entry = entries[a.name];
+    if (!entry) {
+      return { ok: false, reason: '审批漏了产物', detail: a.name + ' 未被批准',
+        hint: '重新批准：node scripts/approval.js confirm --version ' + o.version + ' --by "<名字>"' };
+    }
+    if (!fileExists(a.path)) {
+      return { ok: false, reason: '产物缺失', detail: a.path, hint: '先构建：' + a.producer };
+    }
+    const actual = artifactHash(a.path);
+    if (entry.sha256 !== actual) {
+      return { ok: false, reason: '产物在批准后被改动',
+        detail: a.name + '\n      批准时: ' + entry.sha256 + '\n      现在  : ' + actual,
+        hint: '审批封存的是字节哈希，重新构建后必须重新批准（这正是本门禁的价值所在）' };
+    }
+  }
+  return null;
+}
+
 // 返回 { ok, reason, detail, hint } —— 所有分支都必须给出显式结论，
 // 绝不允许"读不出来就放行"（参考项目曾因 catch 后未置失败位而假绿）。
 function validateDoc(doc, o) {
-  const artifactHash = o.hashOf;      // (path) -> sha256 hex
-  const fileExists = o.exists;        // (path) -> bool
   const now = o.now;                  // ms
 
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
@@ -211,36 +253,116 @@ function validateDoc(doc, o) {
   }
 
   // 逐件核对：批准的是"这些字节"，不是"这个版本号"
-  const declared = {};
-  for (const a of o.primary) declared[a.name] = a;
-  for (const name of Object.keys(doc.artifacts)) {
-    if (!declared[name]) {
-      return { ok: false, reason: '审批里有清单外的产物', detail: name,
-        hint: '清单（disk-clean.config.json）与审批内容不一致，请重新批准' };
-    }
-  }
-  for (const a of o.primary) {
-    const entry = doc.artifacts[a.name];
-    if (!entry) {
-      return { ok: false, reason: '审批漏了产物', detail: a.name + ' 未被批准',
-        hint: '重新批准：node scripts/approval.js confirm --version ' + o.version + ' --by "<名字>"' };
-    }
-    if (!fileExists(a.path)) {
-      return { ok: false, reason: '产物缺失', detail: a.path, hint: '先构建：' + a.producer };
-    }
-    const actual = artifactHash(a.path);
-    if (entry.sha256 !== actual) {
-      return { ok: false, reason: '产物在批准后被改动',
-        detail: a.name + '\n      批准时: ' + entry.sha256 + '\n      现在  : ' + actual,
-        hint: '审批封存的是字节哈希，重新构建后必须重新批准（这正是本门禁的价值所在）' };
-    }
-  }
+  const badBinding = checkArtifactBinding(doc.artifacts, o);
+  if (badBinding) return badBinding;
   return { ok: true, ageMinutes: Math.round(ageMin), by: doc.confirmedBy,
     // 旧审批文件（本字段引入之前）按交互确认对待——那时只有那一条路径。
     // 只认 'session' 这一个特殊值，其它任何值都归一化为 interactive：
     // 乱填一个渠道名不该换来更"可信"的标记。
     channel: doc.channel === 'session' ? 'session' : 'interactive',
     artifacts: Object.keys(doc.artifacts).length };
+}
+
+// ---------------------------------------------------------------- 码头看板审批
+// 码头（wharf）审批文件的真实形状（读取自 ~/.config/sop/approvals，不是猜的）：
+//   { kind:'release', version, service:[...], confirmed:true,
+//     confirmedAt:<epoch ms>, confirmedBy:'杜泽军', method:'ui-click', channel:'ui',
+//     commit:'<完整或短哈希>', artifacts?:{ name:{sha256,size,...} } }
+// 注意：release 审批通常**没有** artifacts（码头发版预检时产物未必存在）；
+// 因此这里的绑定强度是 commit 级，字节级由 fingerprint.js 补上。
+function normalizeVersion(v) { return String(v == null ? '' : v).trim().replace(/^[vV]/, ''); }
+
+function headCommit() {
+  const r = require('child_process').spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0) return null;
+  return String(r.stdout || '').trim() || null;
+}
+
+// 前缀匹配：码头可能存完整 40 位，也可能只存短哈希。
+function commitMatches(approved, head) {
+  const a = String(approved || '').trim().toLowerCase();
+  const h = String(head || '').trim().toLowerCase();
+  if (a.length < 7 || !h) return false;
+  return h.indexOf(a) === 0 || a.indexOf(h) === 0;
+}
+
+function validateWharfDoc(doc, o) {
+  const now = o.now;
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+    return { ok: false, reason: '码头审批结构非法', detail: '顶层应为对象' };
+  }
+  if (doc.kind !== 'release') {
+    return { ok: false, reason: '码头审批 kind 不匹配', detail: 'kind=' + JSON.stringify(doc.kind) + '，应为 "release"' };
+  }
+  if (normalizeVersion(doc.version) !== o.version) {
+    return { ok: false, reason: '码头审批版本不匹配',
+      detail: '审批 ' + JSON.stringify(doc.version) + ' != 本次 ' + JSON.stringify(o.version),
+      hint: '看板批准的是具体版本；请在本版本上重新点「通过并执行」' };
+  }
+  if (doc.confirmed !== true) {
+    return { ok: false, reason: '码头审批未确认', detail: 'confirmed=' + JSON.stringify(doc.confirmed) + '，应为 true' };
+  }
+  if (!doc.confirmedBy || typeof doc.confirmedBy !== 'string' || !doc.confirmedBy.trim()) {
+    return { ok: false, reason: '码头审批没有记录批准人', detail: 'confirmedBy 为空' };
+  }
+  const at = typeof doc.confirmedAt === 'number' ? doc.confirmedAt : Date.parse(doc.confirmedAt);
+  if (!isFinite(at)) {
+    return { ok: false, reason: '码头审批时间非法', detail: 'confirmedAt=' + JSON.stringify(doc.confirmedAt) };
+  }
+  const ageMin = (now - at) / 60000;
+  if (ageMin < -2) return { ok: false, reason: '码头审批时间在未来', detail: new Date(at).toISOString() };
+  if (ageMin > o.ttlMinutes) {
+    return { ok: false, reason: '码头审批已过期',
+      detail: Math.round(ageMin) + ' 分钟前批准，超过 ' + o.ttlMinutes + ' 分钟',
+      hint: '在看板重新审批，或改用命令行：node scripts/approval.js confirm --version ' + o.version + ' --by "<名字>"' };
+  }
+  if (!doc.commit) {
+    return { ok: false, reason: '码头审批没有绑定 commit', detail: '缺少 commit 字段',
+      hint: '没有 commit 就无法证明批的是这份源码' };
+  }
+  if (!o.commit) {
+    return { ok: false, reason: '无法读取当前 HEAD', detail: 'git rev-parse HEAD 失败',
+      hint: '确认当前目录是 git 仓库且 git 在 PATH' };
+  }
+  if (!commitMatches(doc.commit, o.commit)) {
+    return { ok: false, reason: '码头审批的 commit 与当前 HEAD 不一致',
+      detail: '审批 ' + doc.commit + '\n      现在 ' + o.commit,
+      hint: '看板批准后源码又变了；必须重新批准' };
+  }
+  // 码头审批若带了产物，逐件比对字节；没有时只能到 commit 级。
+  let artifactMode = 'commit';
+  if (doc.artifacts && typeof doc.artifacts === 'object' && !Array.isArray(doc.artifacts) &&
+      Object.keys(doc.artifacts).length) {
+    const bad = checkArtifactBinding(doc.artifacts, o);
+    if (bad) return bad;
+    artifactMode = 'bytes';
+  }
+  return { ok: true, ageMinutes: Math.round(ageMin), by: doc.confirmedBy,
+    channel: 'wharf', artifactMode: artifactMode,
+    artifacts: doc.artifacts ? Object.keys(doc.artifacts).length : 0 };
+}
+
+function validateWharf(version, ttlMinutes, file) {
+  if (!file) return { ok: false, reason: '没有码头审批文件', detail: '--wharf-approval 为空' };
+  if (!fs.existsSync(file)) {
+    return { ok: false, reason: '码头审批文件不存在', detail: file,
+      hint: '看板批准后由码头传入；命令行发布请用 approval.js confirm' };
+  }
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); }
+  catch (e) { return { ok: false, reason: '码头审批文件不可读', detail: (e && e.message) || String(e) }; }
+  let doc;
+  try { doc = JSON.parse(text); }
+  catch (e) { return { ok: false, reason: '码头审批文件不是合法 JSON', detail: (e && e.message) || String(e) }; }
+  return validateWharfDoc(doc, {
+    version: version,
+    ttlMinutes: ttlMinutes,
+    commit: headCommit(),
+    primary: manifest.primaryAssets(version),
+    hashOf: fp.sha256File,
+    exists: fs.existsSync,
+    now: Date.now(),
+  });
 }
 
 // IO 包装：读文件、解析、注入真实哈希
@@ -275,16 +397,25 @@ function validate(version, ttlMinutes) {
   });
 }
 
-function cmdCheck(version, ttlMinutes) {
-  const r = validate(version, ttlMinutes);
+function cmdCheck(version, ttlMinutes, wharfFile) {
+  const r = wharfFile ? validateWharf(version, ttlMinutes, wharfFile) : validate(version, ttlMinutes);
   if (r.ok) {
-    console.log('\u2713 发布审批有效：v' + version + ' by ' + r.by +
-      '（' + r.ageMinutes + ' 分钟前，' + r.artifacts + ' 件产物哈希一致）');
-    // 渠道总是显示出来：让"这次是谁、以什么方式同意的"在每次发布时都看得见，
-    // 而不是藏在审批文件里没人读。
-    console.log('  批准渠道：' + (r.channel === 'session'
-      ? '会话确认（非本机交互）'
-      : '本机交互确认（键盘键入版本号）'));
+    if (r.channel === 'wharf') {
+      console.log('\u2713 发布审批有效：v' + version + ' by ' + r.by +
+        '（' + r.ageMinutes + ' 分钟前，码头看板审批）');
+      console.log('  批准渠道：码头看板（wharf）');
+      console.log('  绑定强度：' + (r.artifactMode === 'bytes'
+        ? '字节级（审批封存了 ' + r.artifacts + ' 件产物 sha256）'
+        : 'commit 级（审批绑定 commit；产物字节由 fingerprint.js 断言）'));
+    } else {
+      console.log('\u2713 发布审批有效：v' + version + ' by ' + r.by +
+        '（' + r.ageMinutes + ' 分钟前，' + r.artifacts + ' 件产物哈希一致）');
+      // 渠道总是显示出来：让"这次是谁、以什么方式同意的"在每次发布时都看得见，
+      // 而不是藏在审批文件里没人读。
+      console.log('  批准渠道：' + (r.channel === 'session'
+        ? '会话确认（非本机交互）'
+        : '本机交互确认（键盘键入版本号）'));
+    }
     return 0;
   }
   console.error('\u2717 发布被拦截：' + r.reason);
@@ -343,11 +474,12 @@ function main() {
       '先 bump 版本：node scripts/bump-version.js ' + versionLib.VERSION + ' ' + version + '，再批准');
   }
   const ttl = Number(argOf('ttl', manifest.approvalTtlMinutes())) || manifest.approvalTtlMinutes();
+  const wharfApproval = argOf('wharf-approval', '');
 
   switch (cmd) {
     case 'request': return cmdRequest(version);
     case 'confirm': return cmdConfirm(version);
-    case 'check': return cmdCheck(version, ttl);
+    case 'check': return cmdCheck(version, ttl, wharfApproval);
     case 'list': return cmdList();
     case 'revoke': return cmdRevoke(version);
     default:
@@ -361,6 +493,7 @@ function main() {
         '  confirm   写入审批文件。默认要求人键入版本号（交互确认）；',
         '            加 --session 表示"批准人已在会话中明确同意"（渠道如实记录，二者可分）',
         '  check    门禁：审批有效则退出 0，否则退出 1（publish-release.ps1 调用它）',
+        '            --wharf-approval <path> 改用码头看板审批（绑定 version + commit）',
         '  list      列出全部审批记录与是否仍有效',
         '  revoke    删除某版本的审批记录',
         '',
@@ -372,5 +505,6 @@ function main() {
   }
 }
 
-module.exports = { validate, validateDoc, buildPayload, approvalFile, APPROVAL_DIR };
+module.exports = { validate, validateDoc, validateWharf, validateWharfDoc, commitMatches,
+  buildPayload, approvalFile, APPROVAL_DIR };
 if (require.main === module) process.exit(main());
