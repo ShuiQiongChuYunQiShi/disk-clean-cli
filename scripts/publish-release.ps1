@@ -96,14 +96,33 @@ function GetRelease($tagName) {
 # Nothing else in this script may run first: no tag, no release, no upload.
 # This is the only step whose failure means "a human has not agreed to this".
 Write-Output "==> 0/7 release approval gate..."
+# Resolve node explicitly: a wharf job runs PowerShell with a narrower PATH than an
+# interactive shell, so a bare 'node' can be CommandNotFoundException (observed on
+# the first board-driven release). This only locates the interpreter; it does not
+# weaken the gate.
+$nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
+if (-not $nodeExe) {
+  $candidates = @(
+    (Join-Path $env:ProgramFiles 'nodejs\node.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+  )
+  if ($env:NVM_SYMLINK) { $candidates += (Join-Path $env:NVM_SYMLINK 'node.exe') }
+  if ($env:NVM_HOME) { $candidates += (Join-Path $env:NVM_HOME 'node.exe') }
+  # nvm-for-windows default install location, last resort
+  $candidates += 'D:\nvm4w\nodejs\node.exe'
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path $c)) { $nodeExe = $c; break }
+  }
+}
+if (-not $nodeExe) { Fail "node not found in PATH or common install locations. Install Node.js or add it to PATH." }
 $gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
 # Two signing sources, both validated by approval.js:
 #   - local CLI approval (byte-level: sha256 of every artifact)
 #   - wharf board approval (commit-level: version + commit + confirmed)
 # The gate is the same either way; this only selects which approval document is read.
 if ($ApprovalFile) { $gateArgs += @('--wharf-approval', $ApprovalFile) }
-$gate = RunNative 'node' $gateArgs
-Write-Output $gate.out.Trim()
+$gate = RunNative $nodeExe $gateArgs
+if ($gate.out) { Write-Output $gate.out.Trim() }
 if ($gate.code -ne 0) {
   Fail ("Release blocked: no valid human approval for v$ver.`n" +
         "  A human runs: node scripts\approval.js confirm --version $ver --by `"<name>`"`n" +
@@ -249,7 +268,7 @@ if (-not (Test-Path $setupExe)) { Fail "missing $setupExe (run $($setupAsset.pro
 # A stale binary (built before the last edit) is otherwise indistinguishable from
 # a correct one: same version, self-consistent checksums, download-verify passes.
 $fpArgs = @('scripts\fingerprint.js', 'check', '--exe', $engineExe, '--json')
-$fpRes = RunNative 'node' $fpArgs
+$fpRes = RunNative $nodeExe $fpArgs
 $fpJson = $null
 try { $fpJson = $fpRes.out | ConvertFrom-Json } catch { $fpJson = $null }
 if ($fpRes.code -ne 0 -or -not $fpJson -or -not $fpJson.ok) {
@@ -294,9 +313,10 @@ Write-Output "==> 5/7 upload..."
 
 # Re-check the approval immediately before the irreversible step. The artifact hashes
 # are recomputed here, so an artifact swapped during this run is caught as well.
-$gate2 = RunNative 'node' @('scripts\approval.js', 'check', '--version', $ver)
+# Reuse $gateArgs so a wharf-sourced approval is checked the same way as at step 0.
+$gate2 = RunNative $nodeExe $gateArgs
 if ($gate2.code -ne 0) {
-  Write-Output $gate2.out.Trim()
+  if ($gate2.out) { Write-Output $gate2.out.Trim() }
   Fail "Release blocked: approval no longer valid at upload time (artifacts changed after approval?)"
 }
 
