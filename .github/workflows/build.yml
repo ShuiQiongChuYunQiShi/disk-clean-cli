@@ -38,8 +38,7 @@ jobs:
         run: |
           Get-ChildItem bin,lib,scripts -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
           Get-ChildItem test -Filter *.js | ForEach-Object { node --check $_.FullName }
-          node --check gui\web\ui-kit.js
-          node --check gui\web\app.js
+          Get-ChildItem gui\web -Filter *.js | ForEach-Object { node --check $_.FullName }
 
       # Dependencies come before the tests: every product test is zero-dependency,
       # but test/build-fingerprint.js must really bundle once to prove the build
