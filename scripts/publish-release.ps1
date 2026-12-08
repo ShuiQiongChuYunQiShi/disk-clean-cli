@@ -68,18 +68,27 @@ if (-not $engineAsset) { Fail "disk-clean.config.json declares no asset with rol
 if (-not $setupAsset) { Fail "disk-clean.config.json declares no asset with role=installer" }
 
 # Wrapper for native commands: returns @{ code; out } and never throws on stderr noise.
-# The SilentlyContinue scope matters for readability: PowerShell 5.1 turns a native
-# command's stderr into an ErrorRecord and prints a CategoryInfo block, which used to
-# bury the actual reason a release was refused ("no approval file") under a wall of
-# "At ... char:10 + $out = & $file @argList". The exit code is still captured and every
-# caller checks it, so nothing is swallowed.
+# Uses Start-Process with explicit redirection instead of `& $file @args | Out-String`:
+# in a wharf job the pipeline form failed with "Cannot run a document in the middle of
+# a pipeline: ...node.exe" even though the file is a real executable. Start-Process
+# launches the file as an application and gives a real exit code.
 function RunNative($file, $argList) {
   $prev = $ErrorActionPreference
   $ErrorActionPreference = 'SilentlyContinue'
+  $outFile = [IO.Path]::GetTempFileName()
+  $errFile = [IO.Path]::GetTempFileName()
   try {
-    $out = & $file @argList 2>&1 | Out-String
-    return @{ code = $LASTEXITCODE; out = $out }
+    $quoted = @($argList) | ForEach-Object { if ([string]$_ -match '\s') { '"' + $_ + '"' } else { [string]$_ } }
+    $p = Start-Process -FilePath $file -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+      -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    $out = ''
+    if (Test-Path $outFile) { $out += (Get-Content $outFile -Raw -Encoding UTF8) }
+    if (Test-Path $errFile) { $out += (Get-Content $errFile -Raw -Encoding UTF8) }
+    return @{ code = $p.ExitCode; out = [string]$out }
+  } catch {
+    return @{ code = -1; out = [string]$_.Exception.Message }
   } finally {
+    Remove-Item $outFile, $errFile -ErrorAction SilentlyContinue
     $ErrorActionPreference = $prev
   }
 }
