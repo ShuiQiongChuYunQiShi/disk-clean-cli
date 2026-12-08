@@ -124,6 +124,23 @@ if (-not $nodeExe) {
   }
 }
 if (-not $nodeExe) { Fail "node not found in PATH or common install locations. Install Node.js or add it to PATH." }
+# Same environment issue for git: a wharf job's PATH may omit Git for Windows.
+# Fix the PATH itself, not only our own call sites: gh and npm are child processes
+# that look up git/node themselves (gh release create failed with
+# "unable to find git executable in PATH" even after our own git calls were fixed).
+$gitExe = (Get-Command git -ErrorAction SilentlyContinue).Source
+if (-not $gitExe) {
+  $gitCandidates = @(
+    (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
+    (Join-Path $env:ProgramFiles 'Git\bin\git.exe'),
+    (Join-Path $env:ProgramFiles 'Git\mingw64\bin\git.exe')
+  )
+  foreach ($c in $gitCandidates) {
+    if ($c -and (Test-Path $c)) { $gitExe = $c; break }
+  }
+}
+if (-not $gitExe) { Fail "git not found in PATH or common install locations. Install Git or add it to PATH." }
+$env:PATH = (Split-Path $nodeExe -Parent) + ';' + (Split-Path $gitExe -Parent) + ';' + $env:PATH
 $gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
 # Two signing sources, both validated by approval.js:
 #   - local CLI approval (byte-level: sha256 of every artifact)
@@ -201,19 +218,6 @@ Write-Output "token can read $repo"
 
 # ---------- 2) Ensure the tag exists and is pushed ----------
 Write-Output "==> 2/7 tag $tag ..."
-# Same environment issue as node above: a wharf job's PATH may not contain git.
-$gitExe = (Get-Command git -ErrorAction SilentlyContinue).Source
-if (-not $gitExe) {
-  $gitCandidates = @(
-    (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
-    (Join-Path $env:ProgramFiles 'Git\bin\git.exe'),
-    (Join-Path $env:ProgramFiles 'Git\mingw64\bin\git.exe')
-  )
-  foreach ($c in $gitCandidates) {
-    if ($c -and (Test-Path $c)) { $gitExe = $c; break }
-  }
-}
-if (-not $gitExe) { Fail "git not found in PATH or common install locations. Install Git or add it to PATH." }
 $rTag = RunNative $gitExe @('tag', '-l', $tag)
 $hasTag = ([string]$rTag.out).Trim()
 if (-not $hasTag) {
