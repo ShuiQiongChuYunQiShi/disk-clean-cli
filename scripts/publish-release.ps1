@@ -252,7 +252,7 @@ if ($release) {
   # CI creates a release on tag pushes with GitHub's auto-generated notes.
   # If we have a curated body, overwrite it so the published text is ours.
   if ($haveNotes) {
-    $r = RunNative $gh @('release', 'edit', $tag, '--notes-file', $notesFile)
+    $r = RunNative $gh @('release', 'edit', $tag, '--repo', $repo, '--notes-file', $notesFile)
     if ($r.code -ne 0) { Fail "gh release edit (body) failed: $($r.out)" }
     Write-Output "release body synced from the curated notes file"
   }
@@ -265,7 +265,7 @@ See docs/OPTIMIZATION-PLAN.md for details.
 "@ | Out-File $notesFile -Encoding UTF8
   }
   Write-Output "creating release $tag"
-  $r = RunNative $gh @('release', 'create', $tag, '--title', $tag, '--latest', '--notes-file', $notesFile)
+    $r = RunNative $gh @('release', 'create', $tag, '--repo', $repo, '--title', $tag, '--latest', '--notes-file', $notesFile)
   if ($r.code -ne 0) {
     if ($r.out -match '403|not accessible') {
       Fail ("Creating the Release was denied (403): the token lacks repository write access.`n" +
@@ -353,7 +353,7 @@ foreach ($a in $manifest.release.assets) {
   $p = ManifestPath $a
   if (Test-Path $p) { $assets += $p }
 }
-$r = RunNative $gh (@('release', 'upload', $tag) + $assets + @('--clobber'))
+$r = RunNative $gh (@('release', 'upload', $tag, '--repo', $repo) + $assets + @('--clobber'))
 if ($r.code -ne 0) { Fail "gh release upload failed: $($r.out)" }
 Write-Output "uploaded $($assets.Count) assets"
 
