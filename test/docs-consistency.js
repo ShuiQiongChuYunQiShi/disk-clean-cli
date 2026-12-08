@@ -381,6 +381,10 @@ const REF_RE = /`([A-Za-z0-9_.\-]+(?:\/[A-Za-z0-9_.\-]+)+\.[A-Za-z0-9]+)`/g;
 // 明确的示例占位符：文档在讲"npm 会怎么规范化路径"时用 `./x.js` 作演示，
 // 它不是仓库里的文件，也不该被要求存在。
 const PLACEHOLDER_REFS = /^(?:\.\/)?x\.[a-z]+$/;
+// 构建产物与本地工作目录：不入库，CI 的干净 checkout 里必然不存在。
+// 文档引用它们是正常写法（"发布页在 dist/checksums.txt"），要求它们存在会让
+// 同一份文档在开发机和 CI 得到相反结论。
+const BUILD_OUTPUT_REFS = /^(?:dist|coverage|gui\/(?:stage|dist|publish|shell\/(?:bin|obj)))\//;
 const deadRefs = [];
 for (const rel of DOC_FILES) {
   if (ARCHIVED_DOCS.indexOf(rel) >= 0) continue;
@@ -389,6 +393,7 @@ for (const rel of DOC_FILES) {
   while ((m = REF_RE.exec(src)) !== null) {
     const ref = m[1];
     if (PLACEHOLDER_REFS.test(ref)) continue;
+    if (BUILD_OUTPUT_REFS.test(ref)) continue;
     if (exists(ref)) continue;
     if (exists('docs/' + ref)) continue;
     if (exists(path.posix.join(path.posix.dirname(rel), ref))) continue;
