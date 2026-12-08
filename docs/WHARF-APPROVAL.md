@@ -74,7 +74,18 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 `dedup C: --hardlink` 这种参数顺序不会命中 `dedup --hardlink` 条目，会落到 `dedup`（write）——
 所以 `dedup` 本身登记为 write 而不是 read。
 
-## 实测证据（2026-12-07）
+## 实测证据（2026-12-08）
+
+v0.8.1 的发布已经通过看板走通：待审批 AR-20261208-0010-9898 → job
+`J-20261208-000155-2dc9` 成功（127 秒），GitHub Release 6 个资产，
+`checksums.txt` 与本地产物 sha256 一致（commit `2298b0e`）。
+
+途中暴露并修复的三个环境问题（都是"wharf job 的 PATH 比交互式 shell 窄"）：
+
+1. `node` 找不到 → 脚本显式解析并注入 PATH；
+2. `git` 找不到 → 同上；
+3. `gh release create` 仍报 "unable to find git executable in PATH" → gh 2.97.0 只在
+   **没有 `--repo`** 时调用 `gitTagInfo()`（`create.go:295-296`），因此所有 gh 调用显式带 `--repo`。
 
 ```text
 # 清单校验

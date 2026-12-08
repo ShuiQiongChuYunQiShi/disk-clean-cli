@@ -1,3 +1,13 @@
+> ## ✅ 已发布（2026-12-08）
+>
+> - GitHub Release：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.8.1
+>   非 draft、非 prerelease、6 个资产齐全；`checksums.txt` 与本地产物 sha256 逐一核对一致
+> - 引擎 `135a7729…`（commit `2298b0e`）、安装器 `b68acc9f…`
+> - 审批渠道：**码头看板**（AR-20261208-0010-9898，by 杜泽军），job `J-20261208-000155-2dc9` 成功
+> - **npm 按决定跳过**（`dist-tags.latest` 仍为 0.7.1）
+> - CI：codeql 绿；build workflow 因 docs-consistency 对构建产物路径的误报而红，已在后续提交修复
+>
+> 下面的清单保留为本次实际执行过程的记录。
 # 发版指南 v0.8.1
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
