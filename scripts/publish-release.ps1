@@ -201,16 +201,31 @@ Write-Output "token can read $repo"
 
 # ---------- 2) Ensure the tag exists and is pushed ----------
 Write-Output "==> 2/7 tag $tag ..."
-$hasTag = ((git tag -l $tag) | Out-String).Trim()
+# Same environment issue as node above: a wharf job's PATH may not contain git.
+$gitExe = (Get-Command git -ErrorAction SilentlyContinue).Source
+if (-not $gitExe) {
+  $gitCandidates = @(
+    (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
+    (Join-Path $env:ProgramFiles 'Git\bin\git.exe'),
+    (Join-Path $env:ProgramFiles 'Git\mingw64\bin\git.exe')
+  )
+  foreach ($c in $gitCandidates) {
+    if ($c -and (Test-Path $c)) { $gitExe = $c; break }
+  }
+}
+if (-not $gitExe) { Fail "git not found in PATH or common install locations. Install Git or add it to PATH." }
+$rTag = RunNative $gitExe @('tag', '-l', $tag)
+$hasTag = ([string]$rTag.out).Trim()
 if (-not $hasTag) {
   Write-Output "creating local tag $tag"
-  $r = RunNative 'git' @('tag', $tag)
+  $r = RunNative $gitExe @('tag', $tag)
   if ($r.code -ne 0) { Fail "git tag failed: $($r.out)" }
 }
-$remoteTag = ((git ls-remote --tags origin $tag 2>$null) | Out-String).Trim()
+$rRemote = RunNative $gitExe @('ls-remote', '--tags', 'origin', $tag)
+$remoteTag = ([string]$rRemote.out).Trim()
 if (-not $remoteTag) {
   Write-Output "pushing tag $tag"
-  $r = RunNative 'git' @('push', 'origin', $tag)
+  $r = RunNative $gitExe @('push', 'origin', $tag)
   if ($r.code -ne 0) { Fail "git push tag failed: $($r.out)" }
 }
 Write-Output "tag $tag is on the remote"
