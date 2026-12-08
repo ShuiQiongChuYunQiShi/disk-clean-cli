@@ -336,6 +336,14 @@ function validateWharfDoc(doc, o) {
     const bad = checkArtifactBinding(doc.artifacts, o);
     if (bad) return bad;
     artifactMode = 'bytes';
+  } else {
+    // commit 级审批没有封存产物哈希，但仍要求产物存在：否则门禁会对
+    // "产物缺失"给出有效结论（prism finding，2026-12-08 实测）。
+    for (const a of o.primary) {
+      if (!o.exists(a.path)) {
+        return { ok: false, reason: '产物缺失', detail: a.path, hint: '先构建：' + a.producer };
+      }
+    }
   }
   return { ok: true, ageMinutes: Math.round(ageMin), by: doc.confirmedBy,
     channel: 'wharf', artifactMode: artifactMode,

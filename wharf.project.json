@@ -105,7 +105,7 @@
     { "argv": ["scripts/approval.js", "check"], "risk": "read" },
     { "argv": ["scripts/approval.js", "request"], "risk": "read" },
     { "argv": ["scripts/approval.js", "list"], "risk": "read" },
-    { "argv": ["bin/disk-clean.js", "dedup"], "risk": "write", "summary": "查重；加 --hardlink 或 rollback 时为破坏性" },
+    { "argv": ["bin/disk-clean.js", "dedup"], "risk": "destructive", "summary": "查重；--hardlink 会合并文件，故按破坏性处理（参数顺序不同不能降级）" },
     { "argv": ["bin/disk-clean.js", "dedup", "--hardlink"], "risk": "destructive" },
     { "argv": ["bin/disk-clean.js", "dedup", "rollback"], "risk": "destructive" },
     { "argv": ["bin/disk-clean.js", "organize", "apply"], "risk": "destructive" },

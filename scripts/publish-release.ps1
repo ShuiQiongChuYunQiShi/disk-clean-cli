@@ -78,7 +78,10 @@ function RunNative($file, $argList) {
   $outFile = [IO.Path]::GetTempFileName()
   $errFile = [IO.Path]::GetTempFileName()
   try {
-    $quoted = @($argList) | ForEach-Object { if ([string]$_ -match '\s') { '"' + $_ + '"' } else { [string]$_ } }
+    $quoted = @($argList) | ForEach-Object {
+      $s = [string]$_
+      if ($s -match '\s') { '"' + ($s -replace '"', '\"') + '"' } else { $s }
+    }
     $p = Start-Process -FilePath $file -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
       -RedirectStandardOutput $outFile -RedirectStandardError $errFile
     $out = ''

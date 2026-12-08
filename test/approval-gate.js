@@ -216,6 +216,12 @@ it('码头审批：合法（commit 匹配、无 artifacts → commit 级绑定�
   assert(r.artifactMode === 'commit', '没有 artifacts 时是 commit 级，实际：' + r.artifactMode);
 });
 
+it('码头审批：commit 级也要求产物存在（缺产物不得报有效）', () => {
+  const r = validateWharf(wharfDoc(), { exists: () => false });
+  assert(!r.ok, '产物缺失竟然放行');
+  assert(r.reason === '产物缺失', '实际：' + r.reason);
+});
+
 it('码头审批：version 的 v 前缀与 x.y.z 等价', () => {
   const r = validateWharf(wharfDoc({ version: 'v' + VERSION }));
   assert(r.ok, 'v 前缀应等价，实际被拦：' + r.reason);
