@@ -349,5 +349,5 @@ for (const r of results) {
   if (!r.ok) console.log('  x ' + r.name + '\n      ' + r.err);
 }
 if (failed.length) throw new Error('FAIL: ' + failed.length + '/' + results.length + ' 项审批门禁断言未通过');
-console.log('PASS approval-gate: ' + results.length + ' 项断言（放行 2 项、拦截 ' +
-  (results.length - 2) + ' 项）；产物哈希绑定、版本精确匹配、30 分钟时效、无旁路开关均已验证');
+console.log('PASS approval-gate: ' + results.length + ' 项断言；产物哈希绑定、版本精确匹配、' +
+  '30 分钟时效、无旁路开关均已验证');

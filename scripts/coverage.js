@@ -15,11 +15,16 @@
 //   4) 输出人类可读摘要 + 机器可读的 coverage-summary.json
 //
 // 用法：
-//   node scripts/coverage.js            # 跑全量测试并出覆盖率
-//   node scripts/coverage.js --quiet    # 只输出汇总
+//   node scripts/coverage.js                 # 跑全量测试并出覆盖率（只记录，不判定）
+//   node scripts/coverage.js --quiet         # 只输出汇总
+//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 80%
+//   node scripts/coverage.js --check --min 75  # 临时覆盖阈值（用于验证门禁真的会红）
 //
-// 基线策略（与棱镜 finding 19ced0713448 对齐）：**先记录数字，暂不设硬门槛**。
-// 设门槛需要先有几轮真实数据看清波动，否则会让 CI 变成随机红灯。
+// 门槛策略（2026-12-10 起）：默认 80%。此前是"先记录数字，暂不设门槛"
+// （与棱镜 finding 19ced0713448 对齐）；复盘发现 organize plan 的非空分支从未被
+// 测到，P0 随三个版本发布，说明"只记录不判定"不足以兜住关键分支。
+// 80% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
+// 阈值可通过 --min 覆盖，因此"门禁是否真的会红"可以被注入验证，而不必改源码。
 'use strict';
 
 const fs = require('fs');
@@ -29,6 +34,9 @@ const { spawnSync } = require('child_process');
 
 const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
+const check = process.argv.indexOf('--check') >= 0;
+const minIdx = process.argv.indexOf('--min');
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 80;
 
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
 // 把 Node 标准库算进覆盖率的分母只会得到一个漂亮但无意义的数字。
@@ -234,6 +242,14 @@ function main() {
   };
   fs.writeFileSync(baseline, JSON.stringify(summary, null, 2), 'utf8');
 
+  if (check) {
+    if (!(pct >= MIN_LINES_PCT)) {
+      console.error('FAIL coverage: ' + pct.toFixed(2) + '% < threshold ' + MIN_LINES_PCT + '% (lines)');
+      return 1;
+    }
+    console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT + '% (lines)');
+  }
+
   try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 
   if (!quiet) {
@@ -247,7 +263,7 @@ function main() {
       console.log('    ' + row.pct.toFixed(1).padStart(5) + '%  ' + String(row.hit).padStart(4) + '/' + String(row.total).padEnd(4) + '  ' + row.file);
     }
     console.log('');
-    console.log('  基线已写入 coverage-summary.json（当前**不设门槛**：先看几轮真实波动再决定阈值）');
+    console.log('  基线已写入 coverage-summary.json' + (check ? '（--check：阈值 ' + MIN_LINES_PCT + '%）' : '（本次未启用 --check，不做判定）'));
     if (untracked.length > 0) {
       console.log('');
       console.log('  ⚠ 以下 ' + untracked.length + ' 个文件本次**没有覆盖率数据**（不计入分母，不记 0 分）：');

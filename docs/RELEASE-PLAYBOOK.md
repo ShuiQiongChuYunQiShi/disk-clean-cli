@@ -491,6 +491,7 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
       wharf job 的 PATH 比交互式 shell 窄，这一步就是为了在发布前暴露这一点
       （v0.8.1 曾因此连续失败 5 次）
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
+- [ ] `npm run coverage:check` 通过（行覆盖率 >= 80%；低于阈值先解释再提交）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
 - [ ] 版本号已 bump 且 `test/version-consistency.js` 通过（9 个源）
 - [ ] `docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 都已写

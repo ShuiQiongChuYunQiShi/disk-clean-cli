@@ -25,6 +25,7 @@
     "e2e:mcp": "node scripts/mcp-e2e.js",
     "test": "node test/all.js",
     "coverage": "node scripts/coverage.js",
+    "coverage:check": "node scripts/coverage.js --check --quiet",
     "prepublishOnly": "node test/all.js"
   },
   "engines": {

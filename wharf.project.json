@@ -55,6 +55,19 @@
           "expectTests": true,
           "timeoutSec": 900
         }
+      ],
+      "coverage": [
+        {
+          "name": "npm run coverage:check",
+          "cmd": "npm",
+          "args": [
+            "run",
+            "coverage:check"
+          ],
+          "framework": "gate",
+          "expectTests": false,
+          "timeoutSec": 900
+        }
       ]
     }
   },
