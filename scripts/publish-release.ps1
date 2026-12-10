@@ -20,7 +20,7 @@
 #
 # IRON RULE: this file is ALL ASCII. PowerShell 5.1 reads a BOM-less UTF-8 file
 # as ANSI/GBK, which corrupts non-ASCII text into parser errors (issue G46).
-param([string]$ver, [switch]$PublishNpm, [string]$ApprovalFile)
+param([string]$ver, [switch]$PublishNpm, [string]$ApprovalFile, [switch]$EnvCheck)
 $ErrorActionPreference = 'Continue'   # native stderr noise must not become a terminating error
 
 # Fail writes to stderr directly instead of using Write-Error. PowerShell 5.1 turns
@@ -107,7 +107,6 @@ function GetRelease($tagName) {
 # ---------- 0) Release approval gate (S4) ----------
 # Nothing else in this script may run first: no tag, no release, no upload.
 # This is the only step whose failure means "a human has not agreed to this".
-Write-Output "==> 0/7 release approval gate..."
 # Resolve node explicitly: a wharf job runs PowerShell with a narrower PATH than an
 # interactive shell, so a bare 'node' can be CommandNotFoundException (observed on
 # the first board-driven release). This only locates the interpreter; it does not
@@ -144,7 +143,30 @@ if (-not $gitExe) {
 }
 if (-not $gitExe) { Fail "git not found in PATH or common install locations. Install Git or add it to PATH." }
 $env:PATH = (Split-Path $nodeExe -Parent) + ';' + (Split-Path $gitExe -Parent) + ';' + $env:PATH
-$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
+
+# -EnvCheck: answer "can this script run in THIS environment?" and exit.
+# The first board-driven release failed five times on a narrower PATH than an
+# interactive shell's (node, then git, then gh looking up git itself). Asking the
+# question in the real job environment is cheap; discovering it through failed
+# releases is not. No approval is read and nothing is written here.
+if ($EnvCheck) {
+  $ghExe = $gh
+  if (-not (Test-Path $ghExe)) { $ghExe = (Get-Command gh -ErrorAction SilentlyContinue).Source }
+  Write-Output "node: $nodeExe"
+  Write-Output "git:  $gitExe"
+  Write-Output "gh:   $ghExe"
+  # Show what child processes will actually inherit: a resolved path without the
+  # PATH injection still breaks gh/npm, which look the tools up themselves.
+  Write-Output ("PATH[0]: " + $env:PATH.Split(';')[0])
+  Write-Output ("PATH[1]: " + $env:PATH.Split(';')[1])
+  if (-not $ghExe) {
+    Fail ("EnvCheck failed: gh not found (looked at '$gh' and PATH)." +
+          "`n  Install the GitHub CLI or add it to PATH.")
+  }
+  Write-Output "EnvCheck OK: node, git and gh resolve; child processes inherit the fixed PATH"
+  exit 0
+}
+Write-Output "==> 0/7 release approval gate..."$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
 # Two signing sources, both validated by approval.js:
 #   - local CLI approval (byte-level: sha256 of every artifact)
 #   - wharf board approval (commit-level: version + commit + confirmed)

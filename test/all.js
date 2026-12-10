@@ -30,6 +30,7 @@ const suites = [
   'docs-consistency.js',
   'build-fingerprint.js',
   'approval-gate.js',
+  'release-env.js',
   'report-provenance.js',
   'report-history.js',
   'category-coverage.js',

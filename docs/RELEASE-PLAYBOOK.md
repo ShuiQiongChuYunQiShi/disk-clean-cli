@@ -485,6 +485,11 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 按顺序，任一步失败即停止：
 
 - [ ] `node scripts/dev.js doctor` 全绿（token / 代理 / 工具链 / 审批目录）
+- [ ] 在**实际执行发布的那个环境**（尤其是 wharf job）里跑
+      `powershell -File scripts\publish-release.ps1 <ver> -EnvCheck`：
+      它只解析 node / git / gh 并打印注入后的 PATH，不打 tag、不读审批。
+      wharf job 的 PATH 比交互式 shell 窄，这一步就是为了在发布前暴露这一点
+      （v0.8.1 曾因此连续失败 5 次）
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
 - [ ] 版本号已 bump 且 `test/version-consistency.js` 通过（9 个源）
