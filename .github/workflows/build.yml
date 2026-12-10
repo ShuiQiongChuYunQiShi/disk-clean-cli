@@ -34,11 +34,9 @@ jobs:
           node-version: 22
 
       - name: Syntax check
-        shell: pwsh
-        run: |
-          Get-ChildItem bin,lib,scripts -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
-          Get-ChildItem test -Filter *.js | ForEach-Object { node --check $_.FullName }
-          Get-ChildItem gui\web -Filter *.js | ForEach-Object { node --check $_.FullName }
+        # Same script as `npm run check`: CI and a developer's machine must not
+        # keep two different lists of files to check (they drifted once already).
+        run: node scripts/check-syntax.js
 
       # Dependencies come before the tests: every product test is zero-dependency,
       # but test/build-fingerprint.js must really bundle once to prove the build

@@ -26,6 +26,7 @@ const suites = [
   'rules-integrity.js',
   'version-consistency.js',
   'ci-workflow.js',
+  'repo-refs.js',
   'docs-consistency.js',
   'build-fingerprint.js',
   'approval-gate.js',

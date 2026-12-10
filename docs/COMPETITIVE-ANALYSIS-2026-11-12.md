@@ -224,4 +224,4 @@
 - GitHub REST API `GET /repos/{owner}/{repo}`：星数 / Fork / 推送时间 / 开放 issue 数，2026-11-12 11:58 UTC 取得
 - `raw.githubusercontent.com` 上的 czkawka、dua-cli README 原文
 - `GET /repos/bleachbit/bleachbit/contents/.github/workflows`：workflow 清单（8 个）
-- 本项目：`README.md`、`package.json`、`lib/*.js`、`docs/CAPABILITY-MATRIX.md`、`coverage/coverage-summary.json`、`ROADMAP.md`
+- 本项目：`README.md`、`package.json`、`lib/*.js`、`docs/CAPABILITY-MATRIX.md`、`ROADMAP.md`；覆盖率数据由 `npm run coverage` 现场生成（`coverage/coverage-summary.json` 不再入库）

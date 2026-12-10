@@ -383,7 +383,8 @@ const REF_RE = /`([A-Za-z0-9_.\-]+(?:\/[A-Za-z0-9_.\-]+)+\.[A-Za-z0-9]+)`/g;
 const PLACEHOLDER_REFS = /^(?:\.\/)?x\.[a-z]+$/;
 // 构建产物与本地工作目录：不入库，CI 的干净 checkout 里必然不存在。
 // 文档引用它们是正常写法（"发布页在 dist/checksums.txt"），要求它们存在会让
-// 同一份文档在开发机和 CI 得到相反结论。
+// 同一份文档在开发机和 CI 得到相反结论。coverage/ 自 2026-12-10 起也不再入库
+// （由 `npm run coverage` 生成），所以和 dist/ 一样豁免。
 const BUILD_OUTPUT_REFS = /^(?:dist|coverage|gui\/(?:stage|dist|publish|shell\/(?:bin|obj)))\//;
 const deadRefs = [];
 for (const rel of DOC_FILES) {
