@@ -326,7 +326,7 @@ powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹
 
 ## Roadmap
 
-见 [ROADMAP.md](ROADMAP.md) —— 12 个阶段：配置规则、定时扫描、MFT 快速扫描、SMART 健康、全盘去重、按用户配额、系统还原点、i18n。
+见 [ROADMAP.md](ROADMAP.md) —— Phase 0–18 均已完成（配置规则、定时扫描、MFT 快速扫描、SMART 健康、全盘去重、按用户配额、系统还原点、i18n）；后续方向见其 §18 后继章节。
 
 ## 许可证
 

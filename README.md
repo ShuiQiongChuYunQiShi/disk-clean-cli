@@ -326,7 +326,7 @@ See [docs/RELEASE-PLAYBOOK.md](docs/RELEASE-PLAYBOOK.md) — the step-by-step SO
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) — 12 phases: config rules, scheduled scans, MFT fast scan, SMART health, full-disk dedup, per-user quota, restore points, i18n.
+See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete (config rules, scheduled scans, MFT fast scan, SMART health, full-disk dedup, per-user quota, restore points, i18n); what comes next is in its §18 successor section.
 
 ## License
 

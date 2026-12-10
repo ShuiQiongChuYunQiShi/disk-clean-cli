@@ -1,4 +1,12 @@
 
+## 工作规则
+
+- **修复按类别收口**：同一失败模式出现两次以上时，修"类"（所有子进程、所有消费者、所有可达分支），不只修当前报错的实例。
+- **回归测试必须做注入验证**：把 bug 放回去，测试必须变红；只证明"这次绿了"不算数。
+- **发布类改动先在受限环境预演**：至少干净 checkout 下跑测试，并在实际执行环境跑 `publish-release.ps1 <ver> -EnvCheck`。
+- **删除/改名文件后做全仓引用检查**：配置类由 `test/repo-refs.js` 覆盖，文档类由 `test/docs-consistency.js` 覆盖。
+- **提交前**：`npm run check` + `node test/all.js` 全绿。
+
 <!-- WHARF:MEMORY:BEGIN -->
 ## 长期记忆（归忆）—— 由码头 `wharf memory contract` 写入，请勿删除标记
 

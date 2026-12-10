@@ -128,6 +128,17 @@ assert(declared.cli.has('report') && declared.mcp.has('disk_report'),
     assert(re.test(serveSrc), 'T11：' + ep + ' 缺少管理员权限检查（需权限时应给提示而不是晦涩失败）');
   }
 }
+// ---------------------------------------------------------------- ⑥ 行为性断言（最小集）
+// 入口名对得上不代表对能力的描述对。CAPABILITY-MATRIX 曾写「CLI 没有扫描范围确认」，
+// 而 bin/disk-clean.js 实际要求多根扫描加 --yes；上面的入口双向核对看不到这种散文矛盾。
+// 这里只锁最容易再次说反的一条，不建通用框架。
+{
+  const scanRow = rows.find((r) => /扫描范围确认/.test(r.name));
+  assert(scanRow, '能力矩阵里找不到「扫描范围确认」行');
+  const cliConfirmsMultiRoot = /roots\.length\s*>\s*1\s*&&\s*!\(o\.flags\.yes/.test(cliSrc);
+  assert(!cliConfirmsMultiRoot || scanRow.cli.length > 0,
+    'bin/disk-clean.js 对多根扫描要求 --yes，但能力矩阵「扫描范围确认」的 CLI 列仍是空的（—）');
+}
 console.log('PASS capability-matrix: ' + rows.length + ' 条能力 × 三面双向核对通过（' +
   cliCases.size + ' 个 CLI 命令 / ' + mcpTools.size + ' 个 MCP 工具 / ' + guiEndpoints.size +
   ' 个 GUI 端点均已登记）；' + DEBT_PATTERNS.length + ' 处已知不一致仍在册');
