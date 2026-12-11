@@ -31,6 +31,7 @@ const suites = [
   'build-fingerprint.js',
   'approval-gate.js',
   'release-env.js',
+  'release-gate-args.js',
   'report-provenance.js',
   'report-history.js',
   'category-coverage.js',

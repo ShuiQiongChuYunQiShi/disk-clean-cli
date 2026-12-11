@@ -1,0 +1,62 @@
+// test/release-gate-args.js - the release gate must actually receive its arguments
+//
+// Why: e914ce2 joined two PowerShell statements into one line
+// (`Write-Output "..."$gateArgs = @(...)`). It parses fine, but PowerShell treats the
+// assignment pieces as more arguments to Write-Output, so $gateArgs stayed empty.
+// The gate then ran node with no subcommand (or only --wharf-approval), and every
+// release was blocked with a misleading "no valid human approval".
+// release-env.js could not see it: it only runs -EnvCheck, which exits before the gate.
+'use strict';
+require('./_isolate.js');   // T1: state-dir isolation (must precede any lib require)
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+const ROOT = path.join(__dirname, '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'publish-release.ps1');
+const src = fs.readFileSync(SCRIPT, 'utf8');
+const lines = src.split(/\r?\n/);
+
+// ---- 1. static shape: no assignment may be glued onto Write-Output ----
+const glued = lines.filter((l) => l.indexOf('Write-Output') >= 0 && /=\s*@\(/.test(l));
+assert(glued.length === 0,
+  'Write-Output 与赋值粘在同一行：PowerShell 会把赋值当成 Write-Output 的参数，变量永远不会被赋值：\n  ' +
+  glued.join('\n  '));
+
+const gateAssign = lines.findIndex((l) => /^\s*\$gateArgs\s*=\s*@\(/.test(l));
+const gateRun = lines.findIndex((l) => l.indexOf('RunNative $nodeExe $gateArgs') >= 0);
+assert(gateAssign >= 0, '找不到 $gateArgs 的赋值行');
+assert(gateRun >= 0, '找不到 RunNative $nodeExe $gateArgs 的调用行');
+assert(gateAssign < gateRun,
+  '$gateArgs 必须在被使用前赋值（赋值行 ' + (gateAssign + 1) + '，调用行 ' + (gateRun + 1) + '）');
+
+// ---- 2. behaviour: the gate really receives check/--version/--wharf-approval ----
+const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';
+const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+assert(fs.existsSync(PS), 'powershell.exe not found at ' + PS + ' (this project is Windows-only)');
+
+// The directory deliberately contains a space: this also covers RunNative's
+// Start-Process quoting (a defect fixed in 1b4d678).
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release gate args '));
+const approvalFile = path.join(dir, 'fake approval.json');
+fs.writeFileSync(approvalFile, JSON.stringify({ kind: 'not-a-real-approval' }), 'utf8');
+
+const r = spawnSync(PS,
+  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '0.8.1', '-ApprovalFile', approvalFile],
+  { encoding: 'utf8', timeout: 120000, windowsHide: true, env: Object.assign({}, process.env) });
+const out = (r.stdout || '') + (r.stderr || '');
+fs.rmSync(dir, { recursive: true, force: true });
+
+assert(r.status !== 0, '伪审批必须被门禁拒绝，exit=' + r.status);
+assert(out.indexOf('bad option') < 0,
+  'node 收到了不认识的参数（--wharf-approval 被当成 node 选项）——说明 $gateArgs 没有带上 check/--version：\n' + out);
+assert(out.indexOf('ArgumentList') < 0,
+  'Start-Process 收到空 ArgumentList——说明 $gateArgs 为空：\n' + out);
+assert(out.indexOf('not-a-real-approval') >= 0 || out.indexOf('kind') >= 0,
+  '门禁应给出 approval.js 的具体拒绝理由，而不是笼统的“没有审批”：\n' + out);
+assert(out.indexOf('==> 1/7') < 0, '门禁失败后不得进入 preflight：\n' + out);
+
+console.log('PASS release-gate-args.js');

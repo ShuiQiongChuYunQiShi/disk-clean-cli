@@ -332,6 +332,11 @@ it('门禁位置：approval check 必须排在任何写操作之前', () => {
   const lines = src.split(/\r?\n/);
   const gateAt = lines.findIndex((l) => l.indexOf('approval.js') >= 0);
   assert(gateAt >= 0, 'publish-release.ps1 里没有调用 approval.js —— 发布流程没有审批门禁');
+  // 门禁"被调用"与门禁"收到正确参数"也是两件事：e914ce2 把赋值粘在 Write-Output 行尾，
+  // PowerShell 解析通过但 $gateArgs 永远为空，门禁每次都报"没有审批"。
+  const glued = lines.filter((l) => l.indexOf('Write-Output') >= 0 && /=\s*@\(/.test(l));
+  assert(glued.length === 0,
+    'Write-Output 与赋值粘在同一行，赋值会被当成 Write-Output 的参数（变量永远为空）：\n      ' + glued.join('\n      '));
   const WRITE_VERBS = ["'push'", "'tag'", "'create'", "'upload'", "'edit'", "'delete'"];
   const offenders = [];
   for (let i = 0; i < lines.length; i++) {

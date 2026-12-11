@@ -166,7 +166,8 @@ if ($EnvCheck) {
   Write-Output "EnvCheck OK: node, git and gh resolve; child processes inherit the fixed PATH"
   exit 0
 }
-Write-Output "==> 0/7 release approval gate..."$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
+Write-Output "==> 0/7 release approval gate..."
+$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
 # Two signing sources, both validated by approval.js:
 #   - local CLI approval (byte-level: sha256 of every artifact)
 #   - wharf board approval (commit-level: version + commit + confirmed)
