@@ -116,6 +116,15 @@ const TOP30 = [
     fs.rmSync(tree, { recursive: true, force: true, maxRetries: 3 });
     const scanRoot = path.join(tree, 'scanme');
     fs.mkdirSync(scanRoot, { recursive: true });
+    // 前置契约：祖先路径也是输入。engine-core 的 splitSegs（lib/engine-core.js:65）把
+    // 路径小写化、去掉盘符后按段交给 dirCat；仓库若位于 %TEMP%、AppData、Users 之类
+    // 的位置，未分类扩展名会先被目录语境归成别的类别，uncategorizedTop 必然为空。
+    // 这不是被测代码的错，也不该靠跳过断言来"修"：显式失败并告诉人该把仓库放在哪。
+    const segs = scanRoot.toLowerCase().replace(/^[a-z]:[\\/]/, '').split(/[\\/]+/).filter(Boolean);
+    const ctxCat = require('../lib/rules.js').dirCat(segs);
+    assert(ctxCat === null,
+      '仓库路径命中目录规则「' + ctxCat + '」（' + scanRoot + '），无法测试"未分类"渲染。' +
+      '请把仓库放在不含 temp/appdata/users 等规则段的路径下再跑。');
     // 一个已分类的大文件 + 一个未分类的大文件：报告里应只出现后者
     fs.writeFileSync(path.join(scanRoot, 'movie.mp4'), Buffer.alloc(300 * 1024, 0x41));
     fs.writeFileSync(path.join(scanRoot, 'blob.unknownext99'), Buffer.alloc(200 * 1024, 0x42));
