@@ -76,6 +76,13 @@ jobs:
         # there (an unregistered test never runs, locally or in CI).
         run: node test/all.js
 
+      - name: Coverage gate
+        # The global threshold is blind to a single untested branch, so coverage.js
+        # also enforces a per-file floor and higher thresholds for key modules.
+        # This reruns the suite (~60s): a recorded percentage that nothing judges
+        # did not catch the organize-plan P0 that shipped in three versions.
+        run: npm run coverage:check
+
       - name: Build exe (Node SEA)
         run: powershell -ExecutionPolicy Bypass -File scripts\build-sea.ps1
 

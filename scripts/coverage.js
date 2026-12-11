@@ -17,15 +17,19 @@
 // 用法：
 //   node scripts/coverage.js                 # 跑全量测试并出覆盖率（只记录，不判定）
 //   node scripts/coverage.js --quiet         # 只输出汇总
-//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 81%
-//   node scripts/coverage.js --check --min 75  # 临时覆盖阈值（用于验证门禁真的会红）
+//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 81% 且每文件达标
+//   node scripts/coverage.js --check --min 75  # 临时覆盖全局阈值（用于验证门禁真的会红）
+//   node scripts/coverage.js --check --min-file 99  # 临时覆盖每文件底线（注入验证）
 //
 // 门槛策略（2026-12-10 起，2026-12-11 按三轮实测校准）：默认 81%。
 //   三轮连跑的结果都是 83.70%（4944/5907 行，notMeasured=6，28 个套件），波动为 0；
 //   阈值取 floor(最小值) - 2，-2 是给正常改动的缓冲，避免门禁变成随机红灯。
-//   此前的 80% 是拍的值；现在的数字有三次运行作依据。
-// 80% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
-// 阈值可通过 --min 覆盖，因此"门禁是否真的会红"可以被注入验证，而不必改源码。
+//   此前的 80% 是拍的值；现在的数字有三次运行作依据。记录见 docs/COVERAGE-BASELINE.md。
+// 81% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
+// 全局阈值对单个未测分支近乎无感（2.7pp 余量约 159 行），所以 --check 同时做
+// 每文件底线（默认 30%）和关键模块阈值（KEY_FILES）：一个模块整体裸奔会被拦住，
+// 而不是被别处的高覆盖平均掉。阈值都可被命令行覆盖，因此"门禁是否真的会红"
+// 可以被注入验证，而不必改源码。
 'use strict';
 
 const fs = require('fs');
@@ -38,6 +42,20 @@ const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
 const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 81;
+const minFileIdx = process.argv.indexOf('--min-file');
+const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 30;
+// 关键模块：它们的缺陷会直接造成数据损坏或门禁失效，所以底线高于普通文件。
+// 数值取 2026-12-11 实测覆盖率的向下取整再留 2-5pp 缓冲；调低需要在本行写明理由。
+const KEY_FILES = {
+  'lib/organize.js': 85,
+  'lib/clean.js': 80,
+  'lib/guard.js': 65,
+  'lib/engine-core.js': 85,
+  'scripts/approval.js': 65,
+};
+function fileThreshold(file) {
+  return Math.max(MIN_FILE_PCT, KEY_FILES[file] || 0);
+}
 
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
 // 把 Node 标准库算进覆盖率的分母只会得到一个漂亮但无意义的数字。
@@ -244,11 +262,23 @@ function main() {
   fs.writeFileSync(baseline, JSON.stringify(summary, null, 2), 'utf8');
 
   if (check) {
+    let failed = false;
     if (!(pct >= MIN_LINES_PCT)) {
       console.error('FAIL coverage: ' + pct.toFixed(2) + '% < threshold ' + MIN_LINES_PCT + '% (lines)');
-      return 1;
+      failed = true;
     }
-    console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT + '% (lines)');
+    const lowFiles = rows.filter(function (r) { return r.pct < fileThreshold(r.file); });
+    if (lowFiles.length) {
+      failed = true;
+      console.error('FAIL coverage: ' + lowFiles.length + ' file(s) below their line threshold:');
+      for (const r of lowFiles) {
+        console.error('  ' + r.pct.toFixed(1) + '% < ' + fileThreshold(r.file) + '%  ' +
+          r.hit + '/' + r.total + '  ' + r.file + (KEY_FILES[r.file] ? '  (key module)' : ''));
+      }
+    }
+    if (failed) return 1;
+    console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT +
+      '% (lines); every measured file >= ' + MIN_FILE_PCT + '% (key modules >= their own threshold)');
   }
 
   try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }

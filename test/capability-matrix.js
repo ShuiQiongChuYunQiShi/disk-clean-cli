@@ -136,7 +136,10 @@ assert(declared.cli.has('report') && declared.mcp.has('disk_report'),
   const scanRow = rows.find((r) => /扫描范围确认/.test(r.name));
   assert(scanRow, '能力矩阵里找不到「扫描范围确认」行');
   const cliConfirmsMultiRoot = /roots\.length\s*>\s*1\s*&&\s*!\(o\.flags\.yes/.test(cliSrc);
-  assert(!cliConfirmsMultiRoot || scanRow.cli.length > 0,
+  // 先断言“代码里确实有这条规则”：否则重构换了写法后，下面的矩阵断言会恒真空转。
+  assert(cliConfirmsMultiRoot,
+    'bin/disk-clean.js 里找不到“多根扫描要求 --yes”的条件——代码写法变了，请同步更新本断言的正则，不能让它空转通过');
+  assert(scanRow.cli.length > 0,
     'bin/disk-clean.js 对多根扫描要求 --yes，但能力矩阵「扫描范围确认」的 CLI 列仍是空的（—）');
 }
 console.log('PASS capability-matrix: ' + rows.length + ' 条能力 × 三面双向核对通过（' +
