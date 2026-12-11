@@ -36,6 +36,7 @@ const suites = [
   'report-history.js',
   'category-coverage.js',
   'capability-matrix.js',
+  'wharf-doc-consistency.js',
 ];
 
 let failed = 0;

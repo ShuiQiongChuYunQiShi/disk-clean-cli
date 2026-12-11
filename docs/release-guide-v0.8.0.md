@@ -2,6 +2,7 @@
 
 > **未单独发布**：v0.8.0 没有对应的 tag 或 GitHub Release；它的内容已并入 v0.8.1。
 > 下面的清单保留为当时的准备记录，不再执行。
+> 2026-12-11 复核：`gh release list` 与远端 tag 列表都没有 v0.8.0（本地同样没有）。
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。

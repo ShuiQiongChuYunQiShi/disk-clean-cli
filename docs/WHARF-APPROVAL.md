@@ -66,13 +66,26 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 - `read`：`scan` / `report` / `drives` / `health` / `audit` / `doctor` / `build-info` /
   `mftscan` / `quota` / `organize plan` / `schedule list` / `config show` /
   `approval.js check|request|list`
-- `write`：`dedup`（不带破坏性参数时）/ `schedule` / `config` / `serve` / `mcp`
-- `destructive`：`clean` / `organize apply|rollback` / `dedup --hardlink|rollback` /
-  `fix-shortcuts` / `approval.js confirm|revoke`
+- `write`：`schedule` / `config` / `serve` / `mcp`
+- `destructive`：`clean` / `organize apply|rollback` / `dedup` / `dedup --hardlink` /
+  `dedup rollback` / `fix-shortcuts` / `approval.js confirm|revoke`
 
 未登记的命令仍按 write（fail-closed）。`policy.js` 只做**前缀匹配**：
-`dedup C: --hardlink` 这种参数顺序不会命中 `dedup --hardlink` 条目，会落到 `dedup`（write）——
-所以 `dedup` 本身登记为 write 而不是 read。
+`dedup C: --hardlink` 这种参数顺序不会命中 `dedup --hardlink` 条目，会落到 `dedup` 条目——
+所以 `dedup` 本身按 destructive 登记（普通查重也要审批），而不是 read 或 write。
+这是保守分类的代价，见下一节。
+
+## 已知限制：前缀匹配
+
+`wharf.project.json` 里 `dedup --hardlink` / `dedup rollback` 的专门条目，对
+`dedup <root> --hardlink` 这种参数顺序**不生效**：匹配只看 argv 前缀，根目录参数一插进来，
+前缀就断了。因此 `dedup` 基础条目必须按最坏情况（destructive）登记。
+
+- 代价：只读的查重也会要求审批。
+- 反面（不这么做）：`dedup <root> --hardlink` 会落到 write 条目，一次会合并文件的操作用
+  write 级审批就能过。
+- 上游改进请求：已向 wharf 提交（希望按 flag 集合而不是前缀匹配）。在它实现之前，
+  这里保持保守分类；修改前请先重读本节与 `wharf.project.json` 的 commands。
 
 ## 实测证据（2026-12-08）
 
@@ -80,14 +93,17 @@ v0.8.1 的发布已经通过看板走通：待审批 AR-20261208-0010-9898 → j
 `J-20261208-000155-2dc9` 成功（127 秒），GitHub Release 6 个资产，
 `checksums.txt` 与本地产物 sha256 一致（commit `2298b0e`）。
 
-途中暴露并修复的三个环境问题（都是"wharf job 的 PATH 比交互式 shell 窄"）：
+途中暴露并修复的环境问题（都是"wharf job 的 PATH 比交互式 shell 窄"）：
 
-1. `node` 找不到 → 脚本显式解析并注入 PATH；
-2. `git` 找不到 → 同上；
-3. `gh release create` 仍报 "unable to find git executable in PATH" → gh 2.97.0 只在
-   **没有 `--repo`** 时调用 `gitTagInfo()`（`create.go:295-296`），因此所有 gh 调用显式带 `--repo`。
+1. `node` 找不到 → 脚本显式解析并注入 PATH（`788f35f`）；
+2. 原生工具无法以管道形式启动 → 改用 `Start-Process`（`82cdced`）；
+3. `git` 找不到 → 显式解析（`e21c369`）；
+4. `gh` 作为子进程也自己查 PATH → 一次性注入 node/git 目录（`ed88780`）；
+5. `gh release create` 仍报 "unable to find git executable in PATH" → gh 2.97.0 只在
+   **没有 `--repo`** 时调用 `gitTagInfo()`（`create.go:295-296`），因此所有 gh 调用显式带 `--repo`（`2298b0e`）。
 
 ```text
+# 以下为 2026-12-08 的运行记录；当前值以命令重跑结果为准。
 # 清单校验
 通过
 
@@ -96,13 +112,13 @@ read         bin/disk-clean.js scan
 destructive  bin/disk-clean.js clean
 read         bin/disk-clean.js health
 read         bin/disk-clean.js doctor
-write        bin/disk-clean.js dedup
+destructive  bin/disk-clean.js dedup
 destructive  bin/disk-clean.js dedup rollback
 read         scripts/approval.js check
 destructive  scripts/approval.js confirm
 
 # 门禁测试
-PASS approval-gate: 27 项断言（放行 2 项、拦截 25 项）
+PASS approval-gate: 28 项断言（放行 2 项、拦截 26 项；2026-12-08 记录）
 
 # 负例：无审批
 Release blocked: no valid human approval for v0.8.1.  [exit=1]

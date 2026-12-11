@@ -39,6 +39,7 @@ const DOC_FILES = [
   'README.zh-CN.md',
   'docs/RELEASE-PLAYBOOK.md',
   'docs/COMPETITIVE-ANALYSIS-2026-11-12.md',
+  'docs/WHARF-APPROVAL.md',
   'skills/release-sop/SKILL.md',
   'skills/gui-development/SKILL.md',
 ];
