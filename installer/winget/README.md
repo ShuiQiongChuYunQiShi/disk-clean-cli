@@ -13,9 +13,12 @@
 1. **InstallerUrl 必须是已发布的 Release 资产地址**。下面是按仓库约定拼的地址，
    发布后要验证它真的能下载（`curl -I`）——WinGet 的自动校验会拉这个 URL，
    404 会让 PR 直接失败。
-2. **InstallerSha256 必须与 Release 上那份文件一致**。当前值来自本机构建：
+2. **InstallerSha256 必须与 Release 上那份文件一致**。当前值来自 v0.7.2 构建：
    - `disk-clean-setup-0.7.2.exe` = `353122c3980da3bb60da2d3e28f05e98fadacca8b6cbe07e7bdcf71d2c6d2c19`
-   - 若 Release 上的产物与本地不是同一次构建，哈希会不同。**以 Release 的 SHA256SUMS.txt 为准**。
+   - **2026-12-11 已核对**：v0.7.2 Release 的 `SHA256SUMS.txt` 与
+     `disk-clean-setup-0.7.2.exe.sha256` 资产都给出同一个哈希，清单值正确。
+     （命令：`gh api repos/ShuiQiongChuYunQiShi/disk-clean-cli/releases/assets/<id> -H "Accept: application/octet-stream"`）
+   - 提交 PR 前若 Release 有变动，仍以 Release 的 SHA256SUMS.txt 为准重核。
 3. **PackageIdentifier 的 publisher 段**（`ShuiQiongChuYunQiShi`）需要与 GitHub 账号一致，
    否则 `winget validate` 不会报错，但提交后会被审阅者要求改。
 
