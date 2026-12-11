@@ -17,12 +17,13 @@
 // 用法：
 //   node scripts/coverage.js                 # 跑全量测试并出覆盖率（只记录，不判定）
 //   node scripts/coverage.js --quiet         # 只输出汇总
-//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 80%
+//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 81%
 //   node scripts/coverage.js --check --min 75  # 临时覆盖阈值（用于验证门禁真的会红）
 //
-// 门槛策略（2026-12-10 起）：默认 80%。此前是"先记录数字，暂不设门槛"
-// （与棱镜 finding 19ced0713448 对齐）；复盘发现 organize plan 的非空分支从未被
-// 测到，P0 随三个版本发布，说明"只记录不判定"不足以兜住关键分支。
+// 门槛策略（2026-12-10 起，2026-12-11 按三轮实测校准）：默认 81%。
+//   三轮连跑的结果都是 83.70%（4944/5907 行，notMeasured=6，28 个套件），波动为 0；
+//   阈值取 floor(最小值) - 2，-2 是给正常改动的缓冲，避免门禁变成随机红灯。
+//   此前的 80% 是拍的值；现在的数字有三次运行作依据。
 // 80% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
 // 阈值可通过 --min 覆盖，因此"门禁是否真的会红"可以被注入验证，而不必改源码。
 'use strict';
@@ -36,7 +37,7 @@ const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
-const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 80;
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 81;
 
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
 // 把 Node 标准库算进覆盖率的分母只会得到一个漂亮但无意义的数字。
