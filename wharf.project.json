@@ -68,6 +68,24 @@
           "expectTests": false,
           "timeoutSec": 900
         }
+      ],
+      "release-env": [
+        {
+          "name": "publish-release -EnvCheck (wharf job PATH)",
+          "cmd": "powershell",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "scripts/publish-release.ps1",
+            "0.0.0",
+            "-EnvCheck"
+          ],
+          "framework": "gate",
+          "expectTests": false,
+          "timeoutSec": 120
+        }
       ]
     }
   },

@@ -185,6 +185,17 @@ function doctor() {
   rec(vc.code === 0 ? 'ok' : 'bad', '版本一致性', vc.code === 0 ? vc.out.trim() : '不一致',
     vc.code === 0 ? null : '运行 node scripts/bump-version.js <from> <to> 收敛派生源');
 
+  // --- 版本事件 ---
+  // 软警告而不是失败：CI 的浅克隆没有 tag，失败会造成假红。
+  // v0.8.0 的教训：版本号 bump 并写了发布说明，却从未发布，下一个版本直接覆盖了它。
+  const currentVersion = require('../lib/version.js').VERSION;
+  const tagProbe = run('git', ['tag', '-l', 'v' + currentVersion]);
+  const tagged = tagProbe.code === 0 && tagProbe.out.trim() === 'v' + currentVersion;
+  rec(tagged ? 'warn' : 'ok', '版本发布状态',
+    tagged ? 'v' + currentVersion + ' 已有本地 tag（这个版本可能已经发布）'
+           : 'v' + currentVersion + ' 还没有本地 tag',
+    tagged ? '继续开发前先核对：该版本是否已发布？若是，先 bump 再改（v0.8.0 曾从未发布就被覆盖）' : null);
+
   // --- 输出 ---
   console.log(C.bold + '\n\u25b6 disk-clean 环境自检\n' + C.reset);
   const bad = results.filter((r) => r.level === 'bad');

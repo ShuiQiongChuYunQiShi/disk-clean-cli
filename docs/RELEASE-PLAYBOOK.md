@@ -484,14 +484,20 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 
 按顺序，任一步失败即停止：
 
-- [ ] `node scripts/dev.js doctor` 全绿（token / 代理 / 工具链 / 审批目录）
+- [ ] `node scripts/dev.js doctor` 全绿（token / 代理 / 工具链 / 审批目录 / 版本发布状态）
+- [ ] **bump 之前**确认上一版本已是一个发布事件：`git tag -l v<prev>` 与 `gh release list`
+      都能看到它。v0.8.0 曾 bump 并写好发布说明却从未发布，下一个版本直接覆盖了它。
 - [ ] 在**实际执行发布的那个环境**（尤其是 wharf job）里跑
       `powershell -File scripts\publish-release.ps1 <ver> -EnvCheck`：
       它只解析 node / git / gh 并打印注入后的 PATH，不打 tag、不读审批。
       wharf job 的 PATH 比交互式 shell 窄，这一步就是为了在发布前暴露这一点
-      （v0.8.1 曾因此连续失败 5 次）
+      （v0.8.1 曾因此连续失败 5 次）。2026-12-11 在 wharf 上实测：
+      `PATH[0]=D:\nvm4w\nodejs`、`PATH[1]=C:\Program Files\Git\cmd`、exit 0（EV-20261211-003）。
+      wharf 的 `run` 不允许直接调 powershell，所以经 `wharf test --chain release-env`
+      （`wharf.project.json` 中的声明）执行。
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
-- [ ] `npm run coverage:check` 通过（行覆盖率 >= 80%；低于阈值先解释再提交）
+- [ ] `npm run coverage:check` 通过（全局行覆盖率 >= 81%，且每文件 >= 30%、关键模块达到各自阈值；
+      低于阈值先解释再提交）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
 - [ ] 版本号已 bump 且 `test/version-consistency.js` 通过（9 个源）
 - [ ] `docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 都已写
@@ -503,6 +509,8 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - [ ] Release 非 draft、6 个资产齐全、哈希与本地一致（脚本内部已回下载校验）
 - [ ] 下载 exe 后 `build-info` 的 commit == 本次 tag 指向的 commit
 - [ ] CI 最新 run 成功
+- [ ] 发布后回填 `docs/release-guide-v<ver>.md` 顶部的发布状态（tag、资产、commit），
+      让“发布事件”留下可核对的事实，而不是只有一份准备清单
 - [ ] README（Option A/B/C/D 链接）+ CHANGELOG + ROADMAP 无坏链接
       （其中文档与实现的一致性已由 `test/docs-consistency.js` 自动守住，不必人工 grep）
 
