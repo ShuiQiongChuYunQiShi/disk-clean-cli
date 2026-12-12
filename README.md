@@ -2,7 +2,7 @@
 
 > **English** | [**简体中文**](README.zh-CN.md)
 
-**Windows disk cleanup & analysis CLI** — scan, classify, suggest, safely organize (with automatic shortcut fixing) and clean your disks. Zero runtime dependencies, works offline.
+**Windows disk cleanup & analysis CLI** — scan, classify, suggest, safely organize (with automatic shortcut fixing) and clean your disks. Only pure-JS runtime dependencies (image decoding), works offline.
 
 > ⚠️ Safety first: every destructive command is **dry-run by default**. Nothing is moved or deleted unless you pass `--yes`. Moves are logged and rollback-able.
 
@@ -57,7 +57,7 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 ## What's new in v0.5.0
 
 - **AI integration moved to MCP**: a built-in [MCP](https://modelcontextprotocol.io) server (`disk-clean mcp`, stdio, **zero dependencies**) exposes the disk tools to any MCP client — DeepSeek Harness, Claude Desktop, Cursor. The previous DSH-only plugin form (~3400 lines of DSH-specific code that could never render its panel in the shipped build) is gone.
-- **14 MCP tools**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`, each carrying MCP annotations (`readOnlyHint` / `destructiveHint`). Destructive tools are **dry-run by default** and require an explicit `confirm:true`. The two decision-level read-only tools (`disk_explain_usage` answers "what is this 47 GB and is it safe to free"; `disk_safety_check` answers "would the safety gate block deleting this path") exist so an AI agent can advise without guessing.
+- **fourteen MCP tools**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`, each carrying MCP annotations (`readOnlyHint` / `destructiveHint`). Destructive tools are **dry-run by default** and require an explicit `confirm:true`. The two decision-level read-only tools (`disk_explain_usage` answers "what is this 47 GB and is it safe to free"; `disk_safety_check` answers "would the safety gate block deleting this path") exist so an AI agent can advise without guessing.
 - **One safety gate, one source**: new `lib/guard.js` (protected paths / OneDrive / scan-root membership) replaces the copies in `clean.js`, `organize.js` and `serve.js`. Protected segments grew to 16 (adds `Windows.old`, `$Windows.~BT`, `Recovery`, `PerfLogs`, `MSOCache`, `Config.Msi`, `Boot`, `EFI`).
 - **One version source**: new `lib/version.js`. The version used to live in 6 places; now one is writable and the rest derive from it, `bump-version.js` self-verifies, and `test/version-consistency.js` guards against drift.
 - **Real defects fixed**: a 0-item clean no longer reports success; emptying the recycle bin reports the true item count and flags it irreversible; hardlink rollback is now an atomic sequence (no whole-file reads, no delete-then-write); static file serving uses `path.relative` for containment; query-string tokens are rejected by default; temp detection is exact-segment (`temporary-report` is no longer mistaken for a temp dir).
@@ -124,7 +124,7 @@ disk-clean scan D:\
 
 ### Option C — MCP server (AI-driven, works with any client)
 
-`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 14 disk tools over stdio. Zero dependencies — no SDK, no build step.
+`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 15 disk tools over stdio (including `disk_similar_images` for perceptual image matching). No SDK, no build step.
 
 ```jsonc
 // DeepSeek Harness / Claude Desktop / Cursor — same config everywhere
@@ -310,7 +310,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (28 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
+npm test          # full suite (29 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```

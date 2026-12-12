@@ -59,7 +59,7 @@
 ## v0.5.0 更新内容
 
 - **AI 接入方式改为 MCP**：新增内置 [MCP](https://modelcontextprotocol.io) server（`disk-clean mcp`，stdio，**零依赖**），把磁盘工具暴露给任意 MCP 客户端 —— DeepSeek Harness、Claude Desktop、Cursor 等都能直接调用。原先的 DSH 专有插件形态（约 3400 行 DSH 专属代码、无法在出货形态提供图表面板）已整体删除。
-- **14 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。其中两个决策级只读工具（`disk_explain_usage` 回答"这 47GB 是什么、能不能释放"；`disk_safety_check` 回答"删这个路径闸门会不会拦"）专为 AI 判断设计，让模型不必猜。
+- **十四个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。其中两个决策级只读工具（`disk_explain_usage` 回答"这 47GB 是什么、能不能释放"；`disk_safety_check` 回答"删这个路径闸门会不会拦"）专为 AI 判断设计，让模型不必猜。
 - **安全闸门单源化**：新增 `lib/guard.js` 作为唯一事实源（受保护路径 / OneDrive 云同步 / 扫描根归属），`clean.js`、`organize.js`、`serve.js` 不再各写一份。受保护段扩充到 16 个（新增 `Windows.old`、`$Windows.~BT`、`Recovery`、`PerfLogs`、`MSOCache`、`Config.Msi`、`Boot`、`EFI`）。
 - **版本单一事实源**：新增 `lib/version.js`。此前版本号散落在 6 处，现在只有一处可写、其余派生，`bump-version.js` 改完立即自校验，`test/version-consistency.js` 守住漂移。
 - **修复的实际缺陷**：清理 0 项时不再误报成功；清空回收站回报真实条目数并标注不可恢复；硬链接回滚改为原子序列（不再整文件读进内存、不再"先删后写"）；静态托管越界判定改用 `path.relative`；query 里的 token 默认不再接受；临时目录判定改精确段匹配（`temporary-report` 不再被误判）。
@@ -125,7 +125,7 @@ disk-clean scan D:\
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 
-`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 14 个磁盘工具暴露给 AI 客户端。零依赖、不需要额外的 SDK。
+`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 15 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测）。不需要额外的 SDK。
 
 ```jsonc
 // DeepSeek Harness / Claude Desktop / Cursor —— 通用配置
@@ -244,7 +244,7 @@ disk-clean mcp
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
 | `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。 |
 | `health` | SMART / SSD 健康：温度、磨损百分比、通电小时、读写错误并给出健康等级。 |
-| `mcp` | 启动 **MCP server**（stdio，14 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
+| `mcp` | 启动 **MCP server**（stdio，15 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
 | `doctor` | 环境自检 + 首次引导：检查 Node 版本、状态目录可写、管理员权限、最近报告是否过期、回收站是否可访问，并给出**下一步该敲什么**。第一次使用先跑它。 |
 | `build-info` | 以 JSON 输出本构建的身份信息（`version` / `commit` / `dirty` / `builtAt`）。用于证明下载到的 exe 就是已发布的那个构建：发布页的 `checksums.txt` 携带同一个 commit。 |
 | `--restore-point` | 加在 `clean` / `organize apply` 前，先创建系统还原点（系统保护关闭时优雅失败）。 |
@@ -310,14 +310,14 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（28 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
+npm test          # 全量测试（29 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
 npm run mcp       # 本地起一个 MCP server
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）
 ```
 
-- 引擎：`lib/engine-core.js`（唯一可编辑核心）→ `lib/engine.js`（薄壳）—— 零依赖 Node（原生 `fs`），仅快捷方式修复使用 PowerShell COM。
+- 引擎：`lib/engine-core.js`（唯一可编辑核心）→ `lib/engine.js`（薄壳）—— Node 原生 `fs` 加两个纯 JS 图片解码依赖（`jpeg-js` / `pngjs`），仅快捷方式修复使用 PowerShell COM。
 - 安全闸门：`lib/guard.js`（单一事实源）；版本：`lib/version.js`（单一事实源）。
-- MCP：`lib/mcp/server.js`（协议核心，零依赖）+ `lib/mcp/tools.js`（14 个工具，全部是 `lib/*` 的薄封装）。
+- MCP：`lib/mcp/server.js`（协议核心，无 SDK 依赖）+ `lib/mcp/tools.js`（15 个工具，全部是 `lib/*` 的薄封装）。
 - CLI 与 MCP server 都是薄壳，业务逻辑没有第二份。
 
 ## 可复用流程

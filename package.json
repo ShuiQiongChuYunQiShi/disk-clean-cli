@@ -1,9 +1,14 @@
 {
   "name": "disk-clean",
   "version": "0.8.1",
-  "description": "Windows disk cleanup & analysis CLI + MCP server — scan, classify, suggest, safely organize (with shortcut fixing) and clean. Zero runtime dependencies.",
-  "repository": { "type": "git", "url": "git+https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli.git" },
-  "bugs": { "url": "https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues" },
+  "description": "Windows disk cleanup & analysis CLI + MCP server — scan, classify, suggest, safely organize (with shortcut fixing) and clean. Pure-JS runtime dependencies only (image decoding).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues"
+  },
   "homepage": "https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli#readme",
   "license": "MIT",
   "bin": {
@@ -50,5 +55,9 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "postject": "1.0.0-alpha.6"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
   }
 }

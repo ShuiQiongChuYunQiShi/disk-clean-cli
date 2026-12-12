@@ -18,6 +18,7 @@ const mftLib = require('../lib/mftscan.js');
 const healthLib = require('../lib/health.js');
 const dedupLib = require('../lib/dedup.js');
 const quotaLib = require('../lib/quota.js');
+const similarLib = require('../lib/similar-images.js');
 const restoreLib = require('../lib/restore.js');
 const i18nLib = require('../lib/i18n.js');
 const guard = require('../lib/guard.js');
@@ -46,7 +47,7 @@ const suggest = require('../lib/suggest.js');
 // case 完全对应，所以不会出现"建议了一个并不存在的命令"这种更迷惑人的错误。
 const CLEAN_TYPES = ['junk-temp', 'empty-dirs', 'duplicates', 'stale-large', 'recycle-bin'];
 const COMMANDS = ['scan', 'report', 'organize', 'fix-shortcuts', 'clean', 'audit', 'config',
-  'schedule', 'doctor', 'mftscan', 'health', 'drives', 'quota', 'dedup', 'serve', 'mcp',
+  'schedule', 'doctor', 'mftscan', 'health', 'drives', 'quota', 'dedup', 'similar', 'serve', 'mcp',
   'build-info', 'version', 'help'];
 
 // SEA（单文件 exe）检测：node 环境 spawn 需带脚本路径，SEA 环境直接自我调用
@@ -682,6 +683,30 @@ async function cmdMftScan(o) {
   return 0;
 }
 
+// ---------- 命令: similar（感知哈希找相似图片，只读） ----------
+async function cmdSimilar(o) {
+  const roots = o._.length ? o._ : ['.'];
+  const r = similarLib.scan(roots, {
+    threshold: o.values.threshold !== undefined ? Number(o.values.threshold) : undefined,
+    minBytes: o.values['min-bytes'] !== undefined ? Number(o.values['min-bytes']) : undefined,
+    maxFiles: o.values['max-files'] !== undefined ? Number(o.values['max-files']) : undefined,
+  });
+  if (!r.ok) return fail(r.error);
+  if (o.flags.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
+  console.log(col(C.cyan, '▶ 相似图片扫描: ' + roots.join(' ')));
+  console.log('  已比对 ' + r.scanned + ' 张图，' + r.groupCount + ' 组相似，可减少 ' +
+    r.redundantFiles + ' 个冗余文件  (' + (r.elapsedMs / 1000).toFixed(1) + 's)');
+  if (r.truncated) console.log(col(C.yellow, '  ⚠ 达到文件上限，结果不完整（--max-files 可调大）'));
+  for (const g of r.groups.slice(0, 20)) {
+    console.log('');
+    console.log(col(C.bold, '  组（' + g.count + ' 张）'));
+    for (const f of g.files) console.log('    ' + f.width + 'x' + f.height + '  ' + f.path);
+  }
+  if (r.groupCount > 20) console.log(col(C.gray, '  … 其余 ' + (r.groupCount - 20) + ' 组未显示（--json 查看全部）'));
+  console.log(col(C.gray, '注：只读检查，不删除任何文件。相似 ≠ 完全相同，删除前请人工确认。'));
+  return 0;
+}
+
 // ---------- 命令: schedule ----------
 async function cmdSchedule(o) {
   const sub = o._[0] || 'list';
@@ -882,6 +907,7 @@ function help() {
   console.log('  config                     查看/设置规则配置 (show|set|reset|path)');
   console.log('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理)');
   console.log('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速)');
+  console.log('  similar [roots...]         相似图片检测 (感知哈希; 只读, 不删除; --threshold N 调阈值)');
   console.log('  drives                     列出本地盘符与真实容量 (总/已用/可用/使用率)');
   console.log('  health                     磁盘健康检查 (SMART/SSD Wear/温度)');
   console.log('  dedup [roots...]           全盘重复文件检测 (排除系统/程序目录)');
@@ -965,6 +991,7 @@ async function main() {
       case 'serve': return await cmdServe(o);
       case 'mcp': return await cmdMcp(o);
       case 'mftscan': return await cmdMftScan(o);
+      case 'similar': return await cmdSimilar(o);
       case 'health': return await cmdHealth();
       case 'drives': return await cmdDrives();
       case 'quota': return await cmdQuota(o);

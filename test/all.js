@@ -37,6 +37,7 @@ const suites = [
   'category-coverage.js',
   'capability-matrix.js',
   'wharf-doc-consistency.js',
+  'similar-images.js',
 ];
 
 let failed = 0;

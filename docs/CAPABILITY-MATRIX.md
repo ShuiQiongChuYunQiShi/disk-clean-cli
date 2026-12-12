@@ -43,6 +43,7 @@
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
 | MFT 直读快速扫描 | `mftscan` | `disk_mftscan` | `/api/mftscan` |
+| 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | — |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
 | 回收站恢复（仅本工具项） | `clean`（recycle-bin） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
 | 规则配置读写 | `config` | `disk_config` | `/api/config` |
@@ -58,7 +59,7 @@
 
 | 差异 | 理由 |
 |---|---|
-| MCP 没有 `schedule` / `fix-shortcuts` / `--restore-point` | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的 14 个工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。 |
+| MCP 没有 `schedule` / `fix-shortcuts` / `--restore-point` | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的 15 个工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。 |
 | MCP 没有扫描进度 | `tools/call` 是**同步**的，协议本身没有流式进度。要做得靠 MCP 的通知机制，属于协议层工作，不是能力缺失。 |
 | MCP 破坏性工具需要两阶段确认 | `confirm:true` 之外还必须有 dry-run 签发的 `confirmToken`（一次性、10 分钟过期、绑定 type/paths/报告指纹与会话）。它证明“执行的就是预览过的内容”，是有意的调用契约，不是兼容性缺陷。 |
 | CLI 的扫描范围确认 | 多根目录扫描（如 `scan C:\ D:\`）会先打印将扫描的范围与各盘容量，必须加 --yes 才执行（bin/disk-clean.js 的多根检查）；单根扫描不需要。GUI 之所以用弹窗，是因为它默认勾选盘符、可能一键全盘。 |

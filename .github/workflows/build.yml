@@ -52,23 +52,27 @@ jobs:
         # high/critical 一律红。
         run: npm audit --audit-level=high
 
-      - name: Assert zero runtime dependencies
-        # 这是产品契约而不只是卫生检查：README 与 package.json 都宣称
-        # "Zero runtime dependencies"，用户据此判断要不要装它、会不会把依赖树带进系统。
-        # 没有断言的话，某次 `npm install <pkg>` 就会静默违约。
+      - name: Assert runtime dependencies stay on the whitelist
+        # 这是产品契约而不只是卫生检查：README 与 package.json 都声明只有纯 JS
+        # 运行期依赖，用户据此判断会不会把依赖树带进系统。没有断言的话，某次
+        # `npm install <pkg>` 就会静默扩大依赖面。白名单目前只有图片解码器
+        # （jpeg-js / pngjs，用于相似图片检测）；新增一项必须同步 README 与
+        # docs/CAPABILITY-MATRIX.md。
         shell: pwsh
         run: |
+          $allowed = @('jpeg-js', 'pngjs')
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
           $runtime = @()
           foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
             $v = $pkg.$field
             if ($null -ne $v) { $runtime += $v.PSObject.Properties.Name }
           }
-          if ($runtime.Count -gt 0) {
-            Write-Error "零运行期依赖契约被破坏：$($runtime -join ', ')。若确实需要新增，请同时更新 README 的声明与 docs/CAPABILITY-MATRIX.md。"
+          $extra = @($runtime | Where-Object { $allowed -notcontains $_ })
+          if ($extra.Count -gt 0) {
+            Write-Error "运行期依赖超出白名单：$($extra -join ', ')。白名单只允许 $($allowed -join ', ')。"
             exit 1
           }
-          Write-Host "OK: dependencies/peerDependencies/optionalDependencies 均为空（零运行期依赖契约成立）"
+          Write-Host "OK: 运行期依赖均在白名单内（$($runtime -join ', ')）"
 
       - name: Test suite
         # The authoritative list is test/all.js, not this comment; the
