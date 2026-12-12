@@ -89,7 +89,32 @@ async function runScan(roots, extra) {
     assert(/粗分类/.test(src),
       'MFT 概览的 note 必须说明它是按扩展名粗分类（否则用户会以为两侧数字对不上是 bug）');
 
-    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明均正确）');
+    // ---- 5. 取消：MFT 读取期间必须响应，且进度阶段不跳变 ----
+    // 动态部分需要管理员（打开卷设备）；无权限时只打印原因，不当证据。
+    const mftSrc = fs.readFileSync(path.join(repo, 'lib', 'mftscan.js'), 'utf8');
+    assert(/shouldCancel/.test(mftSrc), 'mftscan 的读取循环必须检查 shouldCancel');
+    assert(/shouldCancel/.test(src), 'engine-core 必须把取消信号传给 MFT 预扫');
+    assert(/phase: 'walk'/.test(src), "walk 阶段的进度必须写 phase: 'walk'（否则 MFT→walk 字段跳变）");
+
+    const mft = require('../lib/mftscan.js');
+    const tCancel = Date.now();
+    let cancelResult;
+    try {
+      const rr = mft.scan('C:', { shouldCancel: () => true });
+      cancelResult = rr && rr.ok ? 'not-cancelled' : 'unavailable: ' + ((rr && rr.error) || 'unknown');
+    } catch (e) {
+      cancelResult = e && e.code === 'CANCELLED' ? 'cancelled' : 'threw: ' + (e && e.message);
+    }
+    const cancelMs = Date.now() - tCancel;
+    if (/^unavailable/.test(cancelResult)) {
+      console.log('   MFT 取消动态用例跳过（' + cancelResult + '；无管理员权限时属预期）');
+    } else {
+      assert(cancelResult === 'cancelled', 'MFT 应响应取消，实际：' + cancelResult);
+      assert(cancelMs < 30000, 'MFT 取消应快速返回，实际 ' + cancelMs + 'ms');
+      console.log('   MFT 取消实测：' + cancelMs + 'ms');
+    }
+
+    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消均正确）');
   } finally {
     try { fs.rmSync(tree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }

@@ -26,6 +26,7 @@
     "test": "node test/all.js",
     "coverage": "node scripts/coverage.js",
     "coverage:check": "node scripts/coverage.js --check --quiet",
+    "bench": "node scripts/bench-scan.js",
     "prepublishOnly": "node test/all.js"
   },
   "engines": {
