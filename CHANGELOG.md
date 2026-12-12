@@ -9,6 +9,46 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
+## [0.9.0] - 2026-12-12
+
+> 主题：**AI 接入从"命令封装"变成"可审计的两阶段代理协议"，并补上相似图片检测。**
+> 本版有一个 breaking change：MCP 破坏性工具执行必须携带 dry-run 签发的一次性
+> `confirmToken`。这也是第一个带运行期依赖的版本（纯 JS 图片解码）。
+
+### Added
+- **MCP 两阶段确认 token**（`lib/mcp/token.js`）：dry-run 签发，绑定工具、动作、
+  规范化后的 type/paths、最近报告的指纹与会话；10 分钟过期、成功即作废。
+  `disk_clean`、`disk_organize`（apply/rollback）、`disk_dedup`（hardlink/rollback）
+  执行时必须携带它，且执行的是 token 里记录的内容，不是调用方新传的参数。
+- **MCP 会话上下文**：每个连接一个 session（`lib/mcp/server.js`），token 不跨连接。
+- **渐进式返回**：`disk_report` 的数组 section 支持 `offset`，返回 `total` / `nextOffset`；
+  `disk_scan` 返回分页指引。工具描述仍是同步协议，不含流式进度。
+- **相似图片检测**：`disk-clean similar [roots...]` 与 MCP `disk_similar_images`（只读）。
+  dHash 感知哈希 + 8 段索引预筛 + 并查集分组，支持 JPEG/PNG；相似 ≠ 完全相同，不删除文件。
+- **`npm run bench`**：同一根目录下对比 walk 与 MFT 的耗时（环境相关，不纳入 CI）。
+- `package.json` 的 `exports` map：`.`, `./rules`, `./guard`, `./mcp/server`, `./mcp/tools`。
+- `zizmor` workflow 与 `dependabot.yml`；`doctor` 增加"新版本可用"只读提示。
+
+### Changed
+- **运行期依赖从 0 变为 2 个纯 JS 包**（`jpeg-js`、`pngjs`）。CI 的"零依赖"断言改为
+  白名单断言；README、CAPABILITY-MATRIX 与 package 描述的声明同步。
+- MCP 工具数 14 → 15（新增 `disk_similar_images`）。
+- Actions 全部 pin 到 commit SHA（checkout 同时 `persist-credentials: false`，
+  setup-node 关闭 package cache）；依赖更新交给 dependabot（7 天冷却）。
+- wharf 风险分级：普通 `dedup` 也按 destructive 处理（前缀匹配下
+  `dedup <root> --hardlink` 会落到基础条目）；已向上游提交改进请求。
+
+### Fixed
+- **`publish-release.ps1` 的审批门禁参数从未被赋值**：`Write-Output ... $gateArgs = @(...)`
+  粘连成一行后，PowerShell 把赋值当成 Write-Output 的参数；本地与码头两条审批路径都无法
+  通过门禁（错误信息还误报成"没有审批"）。新增 `release-gate-args` 回归测试。
+- **MFT 预扫不响应取消**：SIGTERM 后同步读取循环仍会读完整个盘。现在 runlist 与顺序读
+  循环都检查取消，并与 walk 走同一条 CANCELLED 出口。
+- walk 进度补上 `phase: 'walk'`，两个阶段之间不再字段跳变。
+- 覆盖率门禁增加每文件底线与关键模块阈值，并接入 CI（此前只在 wharf 链里跑）。
+- CI 语法检查与本地 `npm run check` 合并为发现式脚本（`scripts/check-syntax.js`），
+  配置文件的悬空引用由 `test/repo-refs.js` 守住。
+
 ## [0.8.1] - 2026-12-07
 
 > 主题：**发布审批接入码头看板**。原来只能命令行手工签发，现在看板「通过并执行」
@@ -30,7 +70,7 @@
   门禁本身不变（仍无 `--yes` / `--force` / `--skip-approval`）。版本参数接受 `v` 前缀。
 - `test/approval-gate.js` 增加 6 项码头审批断言（共 27 项）。
 
-## [0.8.0] - 2026-12-07
+## [0.8.0] - 2026-12-07（未单独发布，内容并入 0.8.1）
 
 > 主题：**修掉三个真实使用中暴露的缺陷，并把 GUI 前端拆成可维护的模块**。缺陷来源是一次
 > 真机 C 盘全盘扫描（在 v0.7.2 发布 60 天后）与一轮项目棱镜审查 —— 两个 P0 都带着

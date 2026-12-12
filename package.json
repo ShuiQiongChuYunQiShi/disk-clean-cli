@@ -1,6 +1,6 @@
 {
   "name": "disk-clean",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Windows disk cleanup & analysis CLI + MCP server — scan, classify, suggest, safely organize (with shortcut fixing) and clean. Pure-JS runtime dependencies only (image decoding).",
   "repository": {
     "type": "git",

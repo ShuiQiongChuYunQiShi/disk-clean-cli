@@ -17,6 +17,7 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'publish-release.ps1');
+const VERSION = require('../lib/version.js').VERSION;   // never hardcode: a bump must not break this test
 const src = fs.readFileSync(SCRIPT, 'utf8');
 const lines = src.split(/\r?\n/);
 
@@ -45,7 +46,7 @@ const approvalFile = path.join(dir, 'fake approval.json');
 fs.writeFileSync(approvalFile, JSON.stringify({ kind: 'not-a-real-approval' }), 'utf8');
 
 const r = spawnSync(PS,
-  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '0.8.1', '-ApprovalFile', approvalFile],
+  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, VERSION, '-ApprovalFile', approvalFile],
   { encoding: 'utf8', timeout: 120000, windowsHide: true, env: Object.assign({}, process.env) });
 const out = (r.stdout || '') + (r.stderr || '');
 fs.rmSync(dir, { recursive: true, force: true });
