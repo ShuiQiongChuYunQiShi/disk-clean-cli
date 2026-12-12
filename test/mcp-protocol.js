@@ -249,6 +249,7 @@ async function main() {
   const rbDry = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'recycle-bin' } }));
   assert(rbDry.dryRun === true && rbDry.irreversible === true, 'A6 recycle-bin 未确认 -> dry-run 且标注不可恢复');
   assert(typeof rbDry.note === 'string' && /不可恢复/.test(rbDry.note), 'A6 recycle-bin 明示不可恢复');
+  assert(typeof rbDry.confirmToken === 'string' && rbDry.confirmToken.length > 20, 'A6 dry-run 签发 confirmToken');
 
   // A7. 报告类工具
   const rep0 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
@@ -259,6 +260,7 @@ async function main() {
   assert(/无此字段/.test(repBad.error), 'A7 未知 section 报错');
 
   // A8. 安全负例：受保护路径 / 云同步 / 出扫描范围 / 白名单外
+  // 用默认 dry-run 调用：这些路径在 dry-run 阶段就会被 guard/白名单拒绝，拿不到 token。
   const cases = [
     ['C:\\Windows\\System32\\kernel32.dll', /受保护的系统路径/, '受保护系统路径'],
     ['C:\\TempZone\\OneDrive\\temp', /OneDrive 云同步/, 'OneDrive 云同步'],
@@ -266,15 +268,55 @@ async function main() {
     ['C:\\TempZone\\not-in-whitelist', /不在建议清单|不在临时/, '白名单外'],
   ];
   for (const c of cases) {
-    const r = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: [c[0]], confirm: true } }));
+    const r = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: [c[0]] } }));
     assert(c[1].test(r.error), 'A8 ' + c[2] + ' 被拒绝（实际：' + r.error + '）');
   }
+  // confirm:true 单独不再足够：没有 dry-run 签发的 token 一律拒绝。
+  const noToken = toolError(await h.rpc('tools/call', {
+    name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true },
+  }));
+  assert(/confirmToken/.test(noToken.error), 'A8 confirm:true 无 token 被拒绝（实际：' + noToken.error + '）');
 
   // A9. 白名单内 + 未确认 -> dry-run，且绝不产生审计记录
   const before = audit.readAudit().length;
   const dry = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
   assert(dry.dryRun === true && dry.pathCount === 1, 'A9 白名单内未确认 -> dry-run');
+  assert(typeof dry.confirmToken === 'string', 'A9 dry-run 返回 confirmToken');
   assert(audit.readAudit().length === before, 'A9 dry-run 不写审计日志');
+
+  // A9b. 两阶段 token：参数篡改 / 一次性 / 跨会话 / 过期
+  {
+    const tokenLib = require('../lib/mcp/token.js');
+    const tampered = toolError(await h.rpc('tools/call', {
+      name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Other'], confirm: true, confirmToken: dry.confirmToken },
+    }));
+    assert(/不匹配/.test(tampered.error), 'A9b 篡改 paths 后 token 失效（实际：' + tampered.error + '）');
+
+    // 正确 token 必须被接受。先确认这条合成路径真的不存在，避免测试移动真实文件。
+    if (!fs.existsSync('C:\\TempZone\\Temp')) {
+      const exec1 = payload(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dry.confirmToken },
+      }));
+      assert(!/confirmToken/.test(JSON.stringify(exec1)), 'A9b 正确 token 应被接受（实际：' + JSON.stringify(exec1).slice(0, 200) + '）');
+
+      const reused = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dry.confirmToken },
+      }));
+      assert(/无效或已被使用/.test(reused.error), 'A9b token 一次性（实际：' + reused.error + '）');
+    }
+
+    const dry3 = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
+    const h2 = makeHarness();
+    const cross = toolError(await h2.rpc('tools/call', {
+      name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dry3.confirmToken },
+    }));
+    assert(/无效或已被使用/.test(cross.error), 'A9b token 不能跨会话（实际：' + cross.error + '）');
+
+    const sess = { id: 'unit', tokens: new Map() };
+    const expired = tokenLib.issue(sess, { tool: 't', action: 'a', payload: { p: 1 }, ttlMs: -1 });
+    const expRes = tokenLib.consume(sess, expired, { tool: 't', action: 'a', payload: { p: 1 } });
+    assert(!expRes.ok && /过期/.test(expRes.reason), 'A9b 过期 token 被拒绝');
+  }
 
   // A10. 类型缺少候选时明确报错（不静默跳过）
   const emptyCand = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\nope'] } }));

@@ -138,7 +138,7 @@ disk-clean scan D:\
 Then just ask:
 > "D: is nearly full — scan it, tell me what's safe to remove, then clean up temp files and empty folders."
 
-The typical call chain is `disk_drives` (capacity) → `disk_scan` (build a report) → `disk_clean` (dry-run preview, then `confirm:true`). **Destructive tools only preview unless explicitly confirmed**; system paths, OneDrive folders and anything outside the scanned roots are refused outright. For local development use `node bin/disk-clean-mcp.js` directly.
+The typical call chain is `disk_drives` (capacity) → `disk_scan` (build a report) → `disk_clean` (dry-run preview, then `confirm:true` + the one-shot `confirmToken` from that preview). **Destructive tools only preview unless explicitly confirmed**, and the token binds the execution to exactly what was previewed (it expires after 10 minutes and is consumed once); system paths, OneDrive folders and anything outside the scanned roots are refused outright. For local development use `node bin/disk-clean-mcp.js` directly.
 
 <details>
 <summary><b>Wiring it into DeepSeek Harness (DSH)</b></summary>

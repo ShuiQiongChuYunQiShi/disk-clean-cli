@@ -139,7 +139,7 @@ disk-clean scan D:\
 配置之后可以直接对 AI 说：
 > "D 盘快满了，先扫一遍告诉我哪些能清，再帮我把临时文件和空目录清掉。"
 
-AI 的典型调用链是 `disk_drives`（看容量）→ `disk_scan`（扫描出报告）→ `disk_clean`（先 dry-run 预览，再 `confirm:true` 执行）。**破坏性工具默认只预览**，AI 必须显式确认才动文件；系统目录、OneDrive 云同步目录、扫描范围外的路径一律拒绝。本地开发可直接用 `node bin/disk-clean-mcp.js`。
+AI 的典型调用链是 `disk_drives`（看容量）→ `disk_scan`（扫描出报告）→ `disk_clean`（先 dry-run 预览，再用 `confirm:true` + 预览返回的一次性 `confirmToken` 执行）。**破坏性工具默认只预览**，token 把执行绑定到预览过的内容上（10 分钟过期、只能用一次）；系统目录、OneDrive 云同步目录、扫描范围外的路径一律拒绝。本地开发可直接用 `node bin/disk-clean-mcp.js`。
 
 <details>
 <summary><b>在 DeepSeek Harness（DSH）里接入</b></summary>
