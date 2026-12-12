@@ -246,6 +246,11 @@ async function main() {
     name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [{ size: 10, files: [{ path: 'C:\\TempZone\\a', size: 10 }, { path: 'C:\\TempZone\\b', size: 10 }] }] },
   }));
   assert(hlinkDry.dryRun === true && hlinkDry.groups === 1, 'A6 hardlink 未确认 -> dry-run');
+  assert(typeof hlinkDry.confirmToken === 'string', 'A6 hardlink dry-run 签发 confirmToken');
+  const hlinkNoToken = toolError(await h.rpc('tools/call', {
+    name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [{ size: 10, files: [{ path: 'C:\\TempZone\\a', size: 10 }, { path: 'C:\\TempZone\\b', size: 10 }] }], confirm: true },
+  }));
+  assert(/confirmToken/.test(hlinkNoToken.error), 'A6 hardlink confirm:true 无 token 被拒绝（实际：' + hlinkNoToken.error + '）');
   const rbDry = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'recycle-bin' } }));
   assert(rbDry.dryRun === true && rbDry.irreversible === true, 'A6 recycle-bin 未确认 -> dry-run 且标注不可恢复');
   assert(typeof rbDry.note === 'string' && /不可恢复/.test(rbDry.note), 'A6 recycle-bin 明示不可恢复');
@@ -258,6 +263,13 @@ async function main() {
   assert(repSum.section === 'summary' && repSum.value.roots[0] === 'C:\\TempZone\\', 'A7 section 过滤');
   const repBad = toolError(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'nonexistent' } }));
   assert(/无此字段/.test(repBad.error), 'A7 未知 section 报错');
+  // A7b. 渐进式返回：section + offset 分页必须与完整列表一致
+  const suggAll = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions', limit: 100 } }));
+  const sugg1 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions', limit: 1, offset: 0 } }));
+  assert(sugg1.value.length === 1 && sugg1.total === suggAll.value.length, 'A7b 分页返回 total');
+  assert(sugg1.nextOffset === 1, 'A7b nextOffset 指向下一页');
+  const sugg2 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions', limit: 1, offset: sugg1.nextOffset } }));
+  assert(JSON.stringify(sugg2.value[0]) === JSON.stringify(suggAll.value[1]), 'A7b offset 续读与完整列表一致');
 
   // A8. 安全负例：受保护路径 / 云同步 / 出扫描范围 / 白名单外
   // 用默认 dry-run 调用：这些路径在 dry-run 阶段就会被 guard/白名单拒绝，拿不到 token。
@@ -325,6 +337,13 @@ async function main() {
   // A11. organize plan（合成报告无散落目录 -> 空计划但 ok）
   const orgPlan = toolOk(await h.rpc('tools/call', { name: 'disk_organize', arguments: { cmd: 'plan' } }));
   assert(orgPlan.ok === true, 'A11 organize plan 可执行');
+  assert(typeof orgPlan.confirmToken === 'string', 'A11 plan 返回 confirmToken');
+  const orgNoToken = toolError(await h.rpc('tools/call', {
+    name: 'disk_organize', arguments: { cmd: 'apply', items: [{ src: 'C:\\TempZone\\x', dst: 'C:\\整理区\\其他\\x' }], confirm: true },
+  }));
+  assert(/confirmToken/.test(orgNoToken.error), 'A11 apply confirm:true 无 token 被拒绝（实际：' + orgNoToken.error + '）');
+  const dedupRb = toolError(await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'rollback' } }));
+  assert(/没有可回滚/.test(dedupRb.error), 'A11 dedup rollback 无记录明确报错');
   const orgBad = toolError(await h.rpc('tools/call', { name: 'disk_organize', arguments: { cmd: 'apply', items: [] } }));
   assert(/缺少 items/.test(orgBad.error), 'A11 apply 缺 items 拒绝');
   const orgUnknown = toolError(await h.rpc('tools/call', { name: 'disk_organize', arguments: { cmd: 'nuke' } }));
