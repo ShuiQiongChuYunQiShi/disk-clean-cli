@@ -1,0 +1,29 @@
+name: zizmor
+
+on:
+  push:
+    branches: ['master']
+  pull_request:
+    branches: ['master']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Pin the scanner itself too: zizmor exists to catch movable references,
+      # so it would be odd to invoke it through one. Dependabot updates the pin.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # annotations instead of the Security tab: no security-events permission.
+          advanced-security: 'false'
+          annotations: 'true'

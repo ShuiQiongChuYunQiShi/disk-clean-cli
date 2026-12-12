@@ -38,10 +38,12 @@ jobs:
       actions: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
         with:
           # 本项目是纯 JS（无 TS），javascript-typescript 这一条即可覆盖。
           languages: javascript-typescript
@@ -53,6 +55,6 @@ jobs:
       # （CodeQL 对解释型语言不需要构建产物。）
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
         with:
           category: /language:javascript-typescript

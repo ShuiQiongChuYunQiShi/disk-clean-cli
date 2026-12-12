@@ -196,6 +196,29 @@ function doctor() {
            : 'v' + currentVersion + ' 还没有本地 tag',
     tagged ? '继续开发前先核对：该版本是否已发布？若是，先 bump 再改（v0.8.0 曾从未发布就被覆盖）' : null);
 
+  // --- 新版本检查（只提示，不下载、不更新）---
+  {
+    const ghBin = ghCli || 'gh';
+    const apiArgs = ['api', 'repos/ShuiQiongChuYunQiShi/disk-clean-cli/releases/latest', '--jq', '.tag_name'];
+    // 先带 token；token 失效时退回匿名（公共仓库只读不需要凭据），
+    // 否则一条过期的凭据会让"有没有新版本"永远查不到。
+    let latest = ghToken.value ? run(ghBin, apiArgs, { timeout: 20000, env: { GH_TOKEN: ghToken.value } }) : { code: -1, out: '' };
+    if (latest.code !== 0 && /Bad credentials|401/i.test(latest.out)) {
+      latest = run(ghBin, apiArgs, { timeout: 20000 });
+    }
+    const tag = latest.code === 0 ? latest.out.trim() : '';
+    function verParts(v) { return String(v).replace(/^v/, '').split('.').map(function (x) { return Number(x) || 0; }); }
+    function newerThan(a, b) {
+      const pa = verParts(a), pb = verParts(b);
+      for (let i = 0; i < 3; i++) { if (pa[i] > pb[i]) return true; if (pa[i] < pb[i]) return false; }
+      return false;
+    }
+    const hasNewer = !!tag && newerThan(tag, currentVersion);
+    rec(hasNewer ? 'warn' : 'ok', '新版本检查',
+      tag ? (hasNewer ? '最新发布 ' + tag + '，当前 v' + currentVersion : '已是最新（' + tag + '）') : '无法查询最新版本',
+      hasNewer ? '有更新版本可用：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases（本检查不会自动更新）' : null);
+  }
+
   // --- 输出 ---
   console.log(C.bold + '\n\u25b6 disk-clean 环境自检\n' + C.reset);
   const bad = results.filter((r) => r.level === 'bad');

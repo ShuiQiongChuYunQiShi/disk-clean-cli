@@ -16,6 +16,13 @@
     "disk-clean-mcp": "bin/disk-clean-mcp.js"
   },
   "main": "lib/engine.js",
+  "exports": {
+    ".": "./lib/engine.js",
+    "./rules": "./lib/rules.js",
+    "./guard": "./lib/guard.js",
+    "./mcp/server": "./lib/mcp/server.js",
+    "./mcp/tools": "./lib/mcp/tools.js"
+  },
   "files": [
     "bin",
     "lib",

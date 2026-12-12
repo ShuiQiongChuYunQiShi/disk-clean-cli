@@ -1,0 +1,18 @@
+version: 2
+# Actions are pinned to commit SHAs (zizmor unpinned-uses); this keeps them
+# current without letting a moved tag silently change what CI runs.
+updates:
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+    # Wait before adopting a fresh release (zizmor dependabot-cooldown): a
+    # compromised version is usually yanked within days.
+    cooldown:
+      default-days: 7
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

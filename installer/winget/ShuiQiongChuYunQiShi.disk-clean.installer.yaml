@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: ShuiQiongChuYunQiShi.disk-clean
-PackageVersion: 0.7.2
+PackageVersion: 0.8.1
 InstallerType: inno
 Scope: machine
 InstallModes:
@@ -8,13 +8,13 @@ InstallModes:
   - silent
   - silentWithProgress
 UpgradeBehavior: install
-ReleaseDate: 2026-09-12
+ReleaseDate: 2026-12-08
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/download/v0.7.2/disk-clean-setup-0.7.2.exe
-    # 取自本机 gui/dist/disk-clean-setup-0.7.2.exe。
-    # 提交前必须以 Release 上的 SHA256SUMS.txt 复核——本地构建若与 Release 不是同一次，
-    # 哈希会不同，WinGet 安装时会校验失败。
-    InstallerSha256: 353122C3980DA3BB60DA2D3E28F05E98FADACCA8B6CBE07E7BDCF71D2C6D2C19
+    InstallerUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/download/v0.8.1/disk-clean-setup-0.8.1.exe
+    # 取自 v0.8.1 Release 的 SHA256SUMS.txt（2026-12-12 用 gh api 复核，
+    # 与发布的 disk-clean-setup-0.8.1.exe.sha256 资产一致）。
+    # 若 Release 资产被替换，WinGet 安装时会校验失败，必须重新核对。
+    InstallerSha256: B68ACC9FF5A8B76CFBA862661A237573A3C85F422644DF8476C1E4C15575C5A8
 ManifestType: installer
 ManifestVersion: 1.6.0
