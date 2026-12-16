@@ -10,6 +10,15 @@ updates:
     # compromised version is usually yanked within days.
     cooldown:
       default-days: 7
+    # init and analyze must move together: separate PRs made CodeQL fail with
+    # "Loaded a configuration file for version X, but running version Y".
+    groups:
+      codeql-action:
+        patterns:
+          - 'github/codeql-action*'
+      github-actions:
+        patterns:
+          - '*'
   - package-ecosystem: npm
     directory: '/'
     schedule:

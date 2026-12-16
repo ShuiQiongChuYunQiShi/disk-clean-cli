@@ -90,7 +90,7 @@
     }
   },
   "notes": [
-    "主栈判定为 Node（package.json 的 bin 指向真实文件）；.NET 项目（1 个 csproj）视为 GUI 壳/辅助，未纳入构建链",
+    "主栈判定为 Node（package.json 的 bin 指向真实文件）；.NET 项目（1 个 csproj）是 GUI 外壳，由 scripts/build-installer.ps1 构建安装器，未纳入本清单的测试链",
     "测试用项目自己的 runner（test/all.js），framework=gate + expectTests=true —— 末尾输出 evaluated:N / blocker:N，wharf 可判定实际评估数与失败数",
     "检测到 MCP server：disk-clean-mcp（shareMode=shared；若是有状态 server 请改 per-client）",
     "根目录没有 *.log：不绑定日志能力（不做假绑定）",
@@ -130,6 +130,7 @@
     { "argv": ["bin/disk-clean.js", "build-info"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "mftscan"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "quota"], "risk": "read" },
+    { "argv": ["bin/disk-clean.js", "similar"], "risk": "read", "summary": "相似图片检测（只读，不删除）" },
     { "argv": ["bin/disk-clean.js", "organize", "plan"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "schedule", "list"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "config", "show"], "risk": "read" },

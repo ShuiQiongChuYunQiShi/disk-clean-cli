@@ -64,7 +64,7 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 `wharf.project.json` 的 `commands[]` 让 `wharf run` 不再把只读命令按 write 处理：
 
 - `read`：`scan` / `report` / `drives` / `health` / `audit` / `doctor` / `build-info` /
-  `mftscan` / `quota` / `organize plan` / `schedule list` / `config show` /
+  `mftscan` / `quota` / `similar` / `organize plan` / `schedule list` / `config show` /
   `approval.js check|request|list`
 - `write`：`schedule` / `config` / `serve` / `mcp`
 - `destructive`：`clean` / `organize apply|rollback` / `dedup` / `dedup --hardlink` /

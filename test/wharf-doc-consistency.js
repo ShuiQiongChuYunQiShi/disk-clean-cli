@@ -68,4 +68,21 @@ const wrong = [...fromManifest.entries()]
   .map(([n, r]) => n + '：manifest=' + r + '，文档=' + fromDoc.get(n));
 assert(wrong.length === 0, '风险分类不一致：\n  ' + wrong.join('\n  '));
 
-console.log('PASS wharf-doc-consistency: ' + fromManifest.size + ' 条命令的风险分级与 wharf.project.json 一致');
+// ---- CLI 命令面：每个子命令必须显式分类 ----
+// 只校验 manifest↔文档还不够：新增 CLI 命令时两者都可能没写，
+// 于是它静默落到 wharf 的默认 write（或被误当成只读）。
+const cliSrc = fs.readFileSync(path.join(ROOT, 'bin', 'disk-clean.js'), 'utf8');
+const cmdsBlock = /const COMMANDS = \[([\s\S]*?)\]/.exec(cliSrc);
+assert(cmdsBlock, '找不到 bin/disk-clean.js 的 COMMANDS 数组');
+const cliCmds = Array.from(cmdsBlock[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+// 纯输出命令不读写任何状态，不需要审批登记。
+const NO_STATE_COMMANDS = ['version', 'help'];
+const manifestCli = new Set();
+for (const c of MANIFEST.commands || []) if (c.argv[0] === 'bin/disk-clean.js') manifestCli.add(c.argv[1]);
+const unclassified = cliCmds.filter((c) => !manifestCli.has(c) && NO_STATE_COMMANDS.indexOf(c) < 0);
+assert(unclassified.length === 0,
+  '这些 CLI 子命令没有在 wharf.project.json 登记风险：' + unclassified.join(', ') +
+  '（新增命令必须显式分类；纯输出命令加入 NO_STATE_COMMANDS 并说明理由）');
+
+console.log('PASS wharf-doc-consistency: ' + fromManifest.size + ' 条命令的风险分级与 wharf.project.json 一致；' +
+  cliCmds.length + ' 个 CLI 子命令均已分类');

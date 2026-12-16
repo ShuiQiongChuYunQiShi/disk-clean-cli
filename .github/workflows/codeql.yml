@@ -51,7 +51,7 @@ jobs:
           # 多出来的路径/注入类查询值得那点额外分析时间。
           queries: security-extended
 
-      # 本项目零依赖、无编译步骤，跳过 autobuild 直接分析源码。
+      # 本项目无编译步骤（Node + 纯 JS 图片解码依赖），跳过 autobuild 直接分析源码。
       # （CodeQL 对解释型语言不需要构建产物。）
 
       - name: Perform CodeQL Analysis
