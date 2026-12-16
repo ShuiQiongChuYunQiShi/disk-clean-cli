@@ -1,10 +1,23 @@
 # disk-clean
 
-**Windows 磁盘清理与分析 CLI** —— 扫描、分类、智能建议、安全整理（自动修复快捷方式）与清理你的磁盘。零运行时依赖，可离线使用。
+**Windows 磁盘清理与分析 CLI** —— 扫描、分类、智能建议、安全整理（自动修复快捷方式）与清理你的磁盘。仅两个纯 JS 运行期依赖（图片解码），可离线使用。
 
 > ⚠️ 安全第一：所有破坏性命令**默认 dry-run（试运行）**。除非传入 `--yes`，否则不会移动或删除任何内容。移动操作均有日志且可回滚。
 
 ---
+
+## v0.9.0 更新内容
+
+**MCP 从“命令封装”升级为可审计的两阶段代理协议，并补上相似图片检测。**
+
+- **两阶段确认 token。** 破坏性 MCP 工具的 dry-run 现在返回一次性 `confirmToken`；执行必须传 `confirm:true` **加** 该 token，且 token 绑定工具、动作、规范化后的 type/paths、当前报告指纹与会话（10 分钟过期、成功即作废）。**对只传 `confirm:true` 的 MCP 客户端是破坏性变更。**
+- **渐进式读取。** `disk_report` 的数组 section 支持 `offset`，并返回 `total` / `nextOffset`。
+- **相似图片。** `disk-clean similar [roots...]` 与 MCP `disk_similar_images`（只读；dHash + 分段索引；JPEG/PNG）。
+- **当前 15 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`。
+- **运行期依赖不再是零。** 仅有 `jpeg-js` 与 `pngjs`（纯 JS 图片解码）；CI 断言白名单。
+- `npm run bench` 同根目录对比 walk 与 MFT；`exports` map 暴露稳定 API；GitHub Actions 固定 commit SHA，并接入 zizmor 与 Dependabot。
+
+> npm 渠道仍停留在 **0.7.1**：需要 v0.9.0 能力请用 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 的 exe 或从源码构建。
 
 ## v0.7.2 更新内容
 
@@ -58,8 +71,8 @@
 
 ## v0.5.0 更新内容
 
-- **AI 接入方式改为 MCP**：新增内置 [MCP](https://modelcontextprotocol.io) server（`disk-clean mcp`，stdio，**零依赖**），把磁盘工具暴露给任意 MCP 客户端 —— DeepSeek Harness、Claude Desktop、Cursor 等都能直接调用。原先的 DSH 专有插件形态（约 3400 行 DSH 专属代码、无法在出货形态提供图表面板）已整体删除。
-- **十四个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。其中两个决策级只读工具（`disk_explain_usage` 回答"这 47GB 是什么、能不能释放"；`disk_safety_check` 回答"删这个路径闸门会不会拦"）专为 AI 判断设计，让模型不必猜。
+- **AI 接入方式改为 MCP**：新增内置 [MCP](https://modelcontextprotocol.io) server（`disk-clean mcp`，stdio，当时无运行期依赖），把磁盘工具暴露给任意 MCP 客户端 —— DeepSeek Harness、Claude Desktop、Cursor 等都能直接调用。原先的 DSH 专有插件形态（约 3400 行 DSH 专属代码、无法在出货形态提供图表面板）已整体删除。
+- **当时的 MCP 工具**：`disk_scan` / `disk_report` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`。全部带 MCP 注解（`readOnlyHint` / `destructiveHint`），破坏性工具**默认 dry-run**，必须显式 `confirm:true`。
 - **安全闸门单源化**：新增 `lib/guard.js` 作为唯一事实源（受保护路径 / OneDrive 云同步 / 扫描根归属），`clean.js`、`organize.js`、`serve.js` 不再各写一份。受保护段扩充到 16 个（新增 `Windows.old`、`$Windows.~BT`、`Recovery`、`PerfLogs`、`MSOCache`、`Config.Msi`、`Boot`、`EFI`）。
 - **版本单一事实源**：新增 `lib/version.js`。此前版本号散落在 6 处，现在只有一处可写、其余派生，`bump-version.js` 改完立即自校验，`test/version-consistency.js` 守住漂移。
 - **修复的实际缺陷**：清理 0 项时不再误报成功；清空回收站回报真实条目数并标注不可恢复；硬链接回滚改为原子序列（不再整文件读进内存、不再"先删后写"）；静态托管越界判定改用 `path.relative`；query 里的 token 默认不再接受；临时目录判定改精确段匹配（`temporary-report` 不再被误判）。
@@ -120,8 +133,8 @@ npm install -g disk-clean    # 或：git clone + npm link
 disk-clean scan D:\
 ```
 
-> npm 渠道自 2026-08-25 起一直停留在 0.4.1（既无 MCP server，也不含 v0.6.0 的安全修复），
-> 直到 **2026-09-11 发布 0.6.0**。若你在此之前装过，请升级：`npm install -g disk-clean@latest`。
+> npm 渠道停留在 **0.7.1**（最后发布于 2026-09-12），早于 GUI 拆分、MCP 两阶段 token 与相似图片检测。
+> 需要当前能力请用 Releases 的 exe 或从源码构建；`npm install -g disk-clean@latest` 只会装到旧的已发布版本。
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 

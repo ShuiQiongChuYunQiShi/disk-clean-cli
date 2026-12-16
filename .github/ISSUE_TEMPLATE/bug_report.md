@@ -28,3 +28,5 @@ assignees: ''
 
 **Safety note**
 Did the tool move/delete anything unexpectedly? (If yes, this is highest priority — include the `organize-map.json` if applicable.)
+
+> Security vulnerabilities: do **not** report them here. See [SECURITY.md](../../SECURITY.md) for the private channel.

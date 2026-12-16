@@ -10,6 +10,19 @@
 
 ---
 
+## What's new in v0.9.0
+
+**MCP became a two-phase, auditable agent protocol, and similar-image detection landed.**
+
+- **Two-phase confirmation tokens.** A destructive MCP tool's dry-run now returns a one-shot `confirmToken`; executing requires `confirm:true` **plus** that token, bound to the tool, the action, the normalized type/paths, the current report fingerprint and the session (10-minute expiry, consumed once). **Breaking change for MCP clients that sent `confirm:true` alone.**
+- **Progressive reads.** `disk_report` array sections accept `offset` and return `total` / `nextOffset`.
+- **Similar images.** `disk-clean similar [roots...]` and the `disk_similar_images` MCP tool (read-only; dHash + a segment index; JPEG/PNG).
+- **15 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`.
+- **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
+- `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
+
+> The npm channel is still at **0.7.1**: use the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) exe (or build from source) to get v0.9.0 capabilities.
+
 ## What's new in v0.7.2
 
 **Useful on a real disk.** Classification used to answer "Other - 76.6%" on a real 588 GB
@@ -56,8 +69,8 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 
 ## What's new in v0.5.0
 
-- **AI integration moved to MCP**: a built-in [MCP](https://modelcontextprotocol.io) server (`disk-clean mcp`, stdio, **zero dependencies**) exposes the disk tools to any MCP client — DeepSeek Harness, Claude Desktop, Cursor. The previous DSH-only plugin form (~3400 lines of DSH-specific code that could never render its panel in the shipped build) is gone.
-- **fourteen MCP tools**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`, each carrying MCP annotations (`readOnlyHint` / `destructiveHint`). Destructive tools are **dry-run by default** and require an explicit `confirm:true`. The two decision-level read-only tools (`disk_explain_usage` answers "what is this 47 GB and is it safe to free"; `disk_safety_check` answers "would the safety gate block deleting this path") exist so an AI agent can advise without guessing.
+- **AI integration moved to MCP**: a built-in [MCP](https://modelcontextprotocol.io) server (`disk-clean mcp`, stdio, no runtime dependencies at the time) exposes the disk tools to any MCP client — DeepSeek Harness, Claude Desktop, Cursor. The previous DSH-only plugin form (~3400 lines of DSH-specific code that could never render its panel in the shipped build) is gone.
+- **MCP tools at the time**: `disk_scan` / `disk_report` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_audit` / `disk_recycle` / `disk_config`, each carrying MCP annotations (`readOnlyHint` / `destructiveHint`). Destructive tools are **dry-run by default** and require an explicit `confirm:true`.
 - **One safety gate, one source**: new `lib/guard.js` (protected paths / OneDrive / scan-root membership) replaces the copies in `clean.js`, `organize.js` and `serve.js`. Protected segments grew to 16 (adds `Windows.old`, `$Windows.~BT`, `Recovery`, `PerfLogs`, `MSOCache`, `Config.Msi`, `Boot`, `EFI`).
 - **One version source**: new `lib/version.js`. The version used to live in 6 places; now one is writable and the rest derive from it, `bump-version.js` self-verifies, and `test/version-consistency.js` guards against drift.
 - **Real defects fixed**: a 0-item clean no longer reports success; emptying the recycle bin reports the true item count and flags it irreversible; hardlink rollback is now an atomic sequence (no whole-file reads, no delete-then-write); static file serving uses `path.relative` for containment; query-string tokens are rejected by default; temp detection is exact-segment (`temporary-report` is no longer mistaken for a temp dir).
@@ -118,9 +131,9 @@ npm install -g disk-clean    # or: git clone + npm link
 disk-clean scan D:\
 ```
 
-> The npm channel was stuck on 0.4.1 (which predates both the MCP server and the v0.6.0
-> security fixes) from 2026-08-25 until **0.6.0 was published on 2026-09-11**. If you installed
-> before then, upgrade: `npm install -g disk-clean@latest`.
+> The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
+> two-phase MCP tokens and similar-image detection. Use the Releases exe or build from source
+> for current capabilities; `npm install -g disk-clean@latest` only gives the older published build.
 
 ### Option C — MCP server (AI-driven, works with any client)
 
@@ -244,7 +257,7 @@ disk-clean mcp
 | `quota [drive]` | Per-user quota analysis via MFT (needs admin): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
-| `mcp` | Start the **MCP server** (stdio, 14 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
+| `mcp` | Start the **MCP server** (stdio, 15 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
 | `doctor` | Environment self-check and first-run guidance: Node version, writable state dir, admin rights, whether the latest report is stale, recycle-bin access - each with the command to run next. Run this first. |
 | `build-info` | Print this build's identity as JSON (`version` / `commit` / `dirty` / `builtAt`). Use it to prove a downloaded exe is the published build: the published `checksums.txt` carries the same commit. |
 | `--restore-point` | Add to `clean` / `organize apply` to create a system restore point first (fails gracefully if protection is off). |
@@ -315,9 +328,9 @@ npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```
 
-- Engine: `lib/engine-core.js` (the only editable core) → `lib/engine.js` (thin wrapper) — zero-dependency Node (native `fs`), PowerShell used only for COM shortcut fixing.
+- Engine: `lib/engine-core.js` (the only editable core) → `lib/engine.js` (thin wrapper) — Node native `fs` plus two pure-JS image decoders (`jpeg-js` / `pngjs`), PowerShell used only for COM shortcut fixing.
 - Safety gate: `lib/guard.js` (single source). Version: `lib/version.js` (single source).
-- MCP: `lib/mcp/server.js` (protocol core, zero-dependency) + `lib/mcp/tools.js` (14 tools, all thin wrappers over `lib/*`).
+- MCP: `lib/mcp/server.js` (protocol core, no SDK dependency) + `lib/mcp/tools.js` (15 tools, all thin wrappers over `lib/*`).
 - The CLI and the MCP server are both thin shells — there is no second copy of the business logic.
 
 ## Reusable process

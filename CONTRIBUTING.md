@@ -7,36 +7,49 @@ Thanks for your interest in disk-clean! All contributions are welcome.
 ```powershell
 git clone <your-fork>
 cd disk-clean
-npm install            # dev deps: esbuild, postject
-npm run check          # syntax check all modules
-npm run smoke          # engine smoke test (scans test/ tree data)
+npm ci                 # from the lockfile (dev deps: esbuild, postject)
+npm run check          # syntax check every product module
+node test/all.js       # full suite (the authoritative list is test/all.js)
 ```
 
 ## Project layout
 
 ```
-bin/disk-clean.js    CLI entry (also has --internal-scan self-spawn mode for SEA)
-lib/engine.js        zero-dependency scan/analysis engine (native fs)
-lib/organize.js      organize plan/apply/rollback + shortcut fixing
-lib/clean.js         junk cleanup (recycle-bin safe)
-lib/audit.js         audit log + state files (~/.disk-clean/)
-scripts/build-sea.ps1  single-file exe build (Node SEA)
-docs/                demo outputs
-test/                smoke tests
+bin/disk-clean.js      CLI entry (also --internal-scan self-spawn mode for SEA)
+bin/disk-clean-mcp.js  MCP stdio entry
+lib/engine-core.js     scan/analysis core (lib/engine.js is a thin wrapper)
+lib/mcp/               MCP server, tools and two-phase tokens
+lib/serve.js           HTTP layer for the GUI
+lib/guard.js           the single safety gate (protected paths / OneDrive / roots)
+lib/clean.js           junk cleanup (recycle-bin safe)
+lib/dedup.js           duplicate scan, hardlink merge and rollback
+lib/organize.js        organize plan/apply/rollback + shortcut fixing
+lib/audit.js           audit log + state files (~/.disk-clean/)
+scripts/               build, release and dev tooling
+gui/                   WebView2 desktop app (gui/web is the zero-dependency frontend)
+installer/             Inno Setup installer and WinGet manifests
+docs/                  SOP, reviews, release notes and plans
+test/                  the suites registered in test/all.js
 ```
 
 ## Rules
 
-- **Zero runtime dependencies.** Everything must run with Node built-ins only (PowerShell is used for COM shortcut fixing, never for core scanning).
-- **Safety first.** Every destructive path must be dry-run by default, require `--yes`, write to the audit log, and be rollback-able. Protected system paths must always be refused.
-- Keep messages in Chinese **and** English where user-facing (i18n work in progress, see ROADMAP Phase 11).
-- Run `npm run check` and `npm run smoke` before committing.
+- **Runtime dependencies are a whitelist.** The only allowed ones are the pure-JS image decoders
+  `jpeg-js` and `pngjs`. CI asserts this (`build.yml`), and adding one requires updating
+  `README.md`, `README.zh-CN.md` and `docs/CAPABILITY-MATRIX.md` in the same change.
+- **Safety first.** Destructive CLI paths are dry-run by default and need `--yes`; MCP
+  destructive tools need `confirm:true` **plus** the `confirmToken` issued by the dry-run.
+  Every destructive path writes to the audit log, is rollback-able, and refuses protected
+  system paths (the rules live only in `lib/guard.js`).
+- Keep user-facing messages Chinese; the report has an `--lang en|zh` switch for its structural labels.
+- Run `npm run check` and `node test/all.js` before committing. Release-related changes also
+  need `node scripts/dev.js verify` and a clean `npm run coverage:check`.
 
 ## Reporting issues
 
 - **Bug**: include the command run, the report JSON (paths only), and expected vs actual.
 - **Feature**: describe the scenario, why it matters, and rough acceptance criteria.
-- Security issues: do NOT open a public issue; describe the problem in a private note (the tool moves/deletes user data — treat every safety bug as high priority).
+- **Security**: do NOT open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Building the release exe
 
@@ -44,3 +57,6 @@ test/                smoke tests
 powershell -ExecutionPolicy Bypass -File scripts\build-sea.ps1
 # → dist\disk-clean-win-x64.exe + .sha256 + checksums.txt
 ```
+
+Release/publish steps (approval gate, fingerprint assertion, Release assets) are documented in
+`docs/RELEASE-PLAYBOOK.md` and the per-version `docs/release-guide-v<ver>.md`.

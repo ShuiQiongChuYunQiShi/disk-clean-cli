@@ -37,6 +37,8 @@ const README_ZH = read('README.zh-CN.md');
 const DOC_FILES = [
   'README.md',
   'README.zh-CN.md',
+  'CONTRIBUTING.md',
+  'SECURITY.md',
   'docs/RELEASE-PLAYBOOK.md',
   'docs/COMPETITIVE-ANALYSIS-2026-11-12.md',
   'docs/WHARF-APPROVAL.md',
@@ -85,14 +87,61 @@ assert(toolNames.length > 0, 'lib/mcp/tools.js 没有注册任何工具');
 // 工具描述也要在 G 段做"未实现承诺"检查，这里先留着完整列表
 const mcpToolDescs = toolsLib.tools();
 
+// 英文数词也要拦：历史段曾写 "fourteen MCP tools"，只匹配数字的正则看不见它。
+const NUM_WORDS = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+};
+function countClaims(text, re, label) {
+  return Array.from(text.matchAll(re)).map(function (m) {
+    const raw = m[1];
+    const n = /^\d+$/.test(raw) ? Number(raw) : NUM_WORDS[String(raw).toLowerCase()];
+    return n === undefined ? null : { n: n, raw: m[0], label: label };
+  }).filter(Boolean);
+}
 const toolClaims = []
-  .concat(numbersFor(README, /(\d+)\s+MCP tools/g, 'README.md'))
-  .concat(numbersFor(README, /(\d+)\s+disk tools/g, 'README.md'))
-  .concat(numbersFor(README_ZH, /(\d+)\s*个 MCP 工具/g, 'README.zh-CN.md'))
-  .concat(numbersFor(README_ZH, /(\d+)\s*个磁盘工具/g, 'README.zh-CN.md'));
+  .concat(countClaims(README, /(\d+)\s+MCP tools/g, 'README.md'))
+  .concat(countClaims(README, /([A-Za-z]+)\s+MCP tools/g, 'README.md'))
+  .concat(countClaims(README, /(\d+)\s+disk tools/g, 'README.md'))
+  // 覆盖 "(stdio, 14 tools)"、"(14 tools, ...)" 这类不带 "MCP/disk" 的写法
+  .concat(countClaims(README, /(\d+)\s+tools\b/g, 'README.md'))
+  .concat(countClaims(README_ZH, /(\d+)\s*个 MCP 工具/g, 'README.zh-CN.md'))
+  .concat(countClaims(README_ZH, /(\d+)\s*个磁盘工具/g, 'README.zh-CN.md'))
+  .concat(countClaims(README_ZH, /(\d+)\s*个工具/g, 'README.zh-CN.md'));
 for (const c of toolClaims) {
   assert(c.n === toolNames.length,
     c.label + ' 声称『' + c.raw + '』，实际注册 ' + toolNames.length + ' 个工具');
+}
+
+// ---------------------------------------------------------------- C2. 依赖声明
+// 运行期依赖从 0 变 2（v0.9.0）后，README 仍长时间写着 zero dependencies。
+const pkg = require('../package.json');
+const runtimeDeps = Object.keys(pkg.dependencies || {});
+for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
+  const label = pair[0], text = pair[1];
+  if (runtimeDeps.length) {
+    const zeroRe = /zero[- ](?:runtime )?dependenc(?:y|ies)|零(?:运行时)?依赖/gi;
+    const zero = text.match(zeroRe);
+    assert(!zero,
+      label + ' 仍声称『' + (zero && zero[0]) + '』，但 package.json 有运行期依赖：' +
+      runtimeDeps.join(', ') + '（改成“仅白名单内的纯 JS 依赖”并列出它们）');
+  }
+  for (const d of runtimeDeps) {
+    assert(text.indexOf(d) >= 0, label + ' 没有声明运行期依赖 "' + d + '"（依赖变化必须同步文档）');
+  }
+}
+
+// ---------------------------------------------------------------- C3. 现行文档的旧表述
+// 这些文件描述的是当前状态（不是历史快照），所以旧名称/已删除的路径必须清零。
+const FORBIDDEN_CLAIMS = [
+  { re: /gui\/web\/app\.js/, files: ['skills/gui-development/SKILL.md', 'docs/RELEASE-PLAYBOOK.md'],
+    why: 'gui/web/app.js 已在 4454ae4 拆分删除' },
+  { re: /windowClear/, files: ['skills/gui-development/SKILL.md'], why: '项目名是 disk-clean' },
+];
+for (const rule of FORBIDDEN_CLAIMS) {
+  for (const rel of rule.files) {
+    assert(!rule.re.test(read(rel)), rel + ' 仍引用旧表述（' + rule.why + '）');
+  }
 }
 
 // README 里列举的工具名必须与真实注册名一一对应（列错/漏列/多列都失败）
