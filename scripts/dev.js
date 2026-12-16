@@ -333,29 +333,13 @@ function verify() {
 
   console.log(C.bold + '\n\u25b6 disk-clean 验证链\n' + C.reset);
 
-  // 1) 语法：覆盖 bin/lib/scripts/test + gui/web
+  // 1) 语法：与 `npm run check` / CI 共用同一个发现式脚本。
+  //    此前这里自留了一份文件清单，还硬编码了已被拆分删除的 gui/web/app.js，
+  //    结果 gui/web 的 13 个模块在本地 verify 里完全没被检查（CI 才拦得住）。
   step('语法检查（全部 .js）', () => {
-    const dirs = ['bin', 'lib', 'scripts', 'test'];
-    const files = [];
-    for (const d of dirs) {
-      const walk = (p) => {
-        for (const e of fs.readdirSync(p, { withFileTypes: true })) {
-          const q = path.join(p, e.name);
-          if (e.isDirectory()) walk(q);
-          else if (e.name.endsWith('.js')) files.push(q);
-        }
-      };
-      walk(path.join(ROOT, d));
-    }
-    for (const f of ['gui/web/ui-kit.js', 'gui/web/app.js']) {
-      if (fs.existsSync(path.join(ROOT, f))) files.push(path.join(ROOT, f));
-    }
-    const bad = [];
-    for (const f of files) {
-      const r = run(process.execPath, ['--check', f]);
-      if (r.code !== 0) bad.push(path.relative(ROOT, f));
-    }
-    return { ok: bad.length === 0, detail: files.length + ' 个文件' + (bad.length ? '，失败：' + bad.join(', ') : '') };
+    const r = run(process.execPath, [path.join('scripts', 'check-syntax.js')]);
+    const m = /PASS syntax check: (\d+) files/.exec(r.out);
+    return { ok: r.code === 0, detail: m ? m[1] + ' 个文件' : (r.out.trim().split('\n').pop() || '失败') };
   });
 
   // 2) 全量测试

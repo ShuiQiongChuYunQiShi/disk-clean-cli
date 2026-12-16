@@ -62,6 +62,27 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     assert(missing.ok === false, '缺失报告应返回 ok:false');
     assert(/未找到扫描报告/.test(missing.error), '错误应说明报告未找到，实际：' + missing.error);
 
+    // ---- 4. rollback 的 token 必须绑定批次内容，而不是条数 ----
+    // 只绑定条数时：dry-run 之后换成另一个同样条数的批次，旧 token 仍然匹配，
+    // 审批对象与实际执行对象就可能不是同一批。
+    const audit = require('../lib/audit.js');
+    const mapF = audit.mapFile();
+    fs.mkdirSync(path.dirname(mapF), { recursive: true });
+    const oneItem = (name) => JSON.stringify([{
+      ts: '2026-01-01T00:00:00Z',
+      items: [{ src: path.join(tmp, name), dst: path.join(tmp, '整理区', name) }],
+    }]);
+    fs.writeFileSync(mapF, oneItem('a'));
+    const p1 = await organize.rollback({ dryRun: true });
+    assert(p1.ok && p1.batch, 'rollback dry-run 应返回批次摘要');
+    fs.writeFileSync(mapF, oneItem('b'));   // 同数量、不同内容
+    const p2 = await organize.rollback({ dryRun: true });
+    assert(p1.items === p2.items, '两次预览条数应相同（构造前提）');
+    assert(p1.batch !== p2.batch, '同数量不同批次必须得到不同摘要');
+    const refused = await organize.rollback({ dryRun: false, expectBatch: p1.batch });
+    assert(refused.ok === false && /已变化/.test(refused.error),
+      '批次已变时必须拒绝执行，实际：' + JSON.stringify(refused));
+
     console.log('PASS organize-plan.js');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }

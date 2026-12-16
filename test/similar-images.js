@@ -80,4 +80,32 @@ try {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
 
-console.log('PASS similar-images.js（PNG/JPEG 解码、缩放相似、反相不相似、分组与端到端扫描）');
+// A file root must obey the same checks as a directory walk: cloud sync,
+// minBytes and maxFiles. The root-file branch used to skip all three.
+const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-similar-root-'));
+try {
+  const oneDriveFile = path.join(rootDir, 'OneDrive', 'cloud.png');
+  fs.mkdirSync(path.dirname(oneDriveFile), { recursive: true });
+  fs.writeFileSync(oneDriveFile, makePng(64, 8, false));
+  const cloud = similar.scan([oneDriveFile], { minBytes: 0 });
+  assert(cloud.ok && cloud.scanned === 0 && cloud.skipped.cloudSync === 1,
+    '云同步文件根必须被跳过，实际 ' + JSON.stringify({ scanned: cloud.scanned, skipped: cloud.skipped }));
+
+  const smallFile = path.join(rootDir, 'small.png');
+  fs.writeFileSync(smallFile, makePng(64, 8, false));
+  const tooSmall = similar.scan([smallFile], { minBytes: 1e9 });
+  assert(tooSmall.scanned === 0 && tooSmall.skipped.tooSmall === 1,
+    '小于 minBytes 的文件根必须被跳过，实际 ' + JSON.stringify({ scanned: tooSmall.scanned, skipped: tooSmall.skipped }));
+
+  const f1 = path.join(rootDir, 'one.png');
+  const f2 = path.join(rootDir, 'two.png');
+  fs.writeFileSync(f1, makePng(64, 8, false));
+  fs.writeFileSync(f2, makePng(64, 8, true));
+  const capped = similar.scan([f1, f2], { minBytes: 0, maxFiles: 1 });
+  assert(capped.scanned === 1 && capped.truncated === true,
+    '文件根也必须遵守 maxFiles，实际 ' + JSON.stringify({ scanned: capped.scanned, truncated: capped.truncated }));
+} finally {
+  try { fs.rmSync(rootDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+}
+
+console.log('PASS similar-images.js（PNG/JPEG 解码、缩放相似、反相不相似、分组与端到端扫描、文件根准入）');

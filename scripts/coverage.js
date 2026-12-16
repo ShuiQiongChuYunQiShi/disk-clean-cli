@@ -57,6 +57,20 @@ function fileThreshold(file) {
   return Math.max(MIN_FILE_PCT, KEY_FILES[file] || 0);
 }
 
+// 未采集覆盖率的文件白名单：默认失败（fail-closed），只有登记了原因的文件才放行。
+// “未采集”不记 0 分是对的，但不能因此从门禁里消失：一个关键模块若因加载路径变化
+// 不再被测量，覆盖率会长期绿灯却完全没有数据。登记项一旦被实际采集到，
+// 会按“登记过期”失败，避免白名单变成永久借口。
+const NOT_MEASURED_ALLOW = {
+  'lib/serve.js': '长驻 serve 子进程由测试 kill，V8 无法 flush',
+  'scripts/bench-scan.js': '人工性能基准入口，测试不加载',
+  'scripts/bump-version.js': '人工发布入口，测试不加载',
+  'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
+  'scripts/coverage.js': '由 npm script 运行，自身不在采集范围',
+  'scripts/dev.js': '人工研发入口，以子进程方式调用',
+  'scripts/mcp-e2e.js': '由 dev verify 以子进程运行',
+};
+
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
 // 把 Node 标准库算进覆盖率的分母只会得到一个漂亮但无意义的数字。
 const INCLUDE_PREFIX = ['lib', 'bin', 'scripts'];
@@ -261,29 +275,46 @@ function main() {
   };
   fs.writeFileSync(baseline, JSON.stringify(summary, null, 2), 'utf8');
 
-  if (check) {
-    let failed = false;
-    if (!(pct >= MIN_LINES_PCT)) {
-      console.error('FAIL coverage: ' + pct.toFixed(2) + '% < threshold ' + MIN_LINES_PCT + '% (lines)');
-      failed = true;
-    }
-    const lowFiles = rows.filter(function (r) { return r.pct < fileThreshold(r.file); });
-    if (lowFiles.length) {
-      failed = true;
-      console.error('FAIL coverage: ' + lowFiles.length + ' file(s) below their line threshold:');
-      for (const r of lowFiles) {
-        console.error('  ' + r.pct.toFixed(1) + '% < ' + fileThreshold(r.file) + '%  ' +
-          r.hit + '/' + r.total + '  ' + r.file + (KEY_FILES[r.file] ? '  (key module)' : ''));
+  try {
+    if (check) {
+      let failed = false;
+      if (!(pct >= MIN_LINES_PCT)) {
+        console.error('FAIL coverage: ' + pct.toFixed(2) + '% < threshold ' + MIN_LINES_PCT + '% (lines)');
+        failed = true;
       }
+      const lowFiles = rows.filter(function (r) { return r.pct < fileThreshold(r.file); });
+      if (lowFiles.length) {
+        failed = true;
+        console.error('FAIL coverage: ' + lowFiles.length + ' file(s) below their line threshold:');
+        for (const r of lowFiles) {
+          console.error('  ' + r.pct.toFixed(1) + '% < ' + fileThreshold(r.file) + '%  ' +
+            r.hit + '/' + r.total + '  ' + r.file + (KEY_FILES[r.file] ? '  (key module)' : ''));
+        }
+      }
+      // 未采集 ≠ 未覆盖：不记 0 分，但也不能从门禁里消失（见 NOT_MEASURED_ALLOW）。
+      const notMeasured = untracked.map(function (u) { return u.file; });
+      const keyMissing = notMeasured.filter(function (f) { return KEY_FILES[f]; });
+      if (keyMissing.length) {
+        failed = true;
+        console.error('FAIL coverage: key module(s) have no coverage data at all: ' + keyMissing.join(', '));
+      }
+      const unregistered = notMeasured.filter(function (f) { return !NOT_MEASURED_ALLOW[f]; });
+      if (unregistered.length) {
+        failed = true;
+        console.error('FAIL coverage: file(s) not measured and not registered in NOT_MEASURED_ALLOW: ' + unregistered.join(', '));
+      }
+      const measuredSet = new Set(rows.map(function (r) { return r.file; }));
+      const staleAllow = Object.keys(NOT_MEASURED_ALLOW).filter(function (f) { return measuredSet.has(f); });
+      if (staleAllow.length) {
+        failed = true;
+        console.error('FAIL coverage: NOT_MEASURED_ALLOW entry is stale (file is measured now): ' + staleAllow.join(', '));
+      }
+      if (failed) return 1;
+      console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT +
+        '% (lines); every measured file >= ' + MIN_FILE_PCT + '% (key modules >= their own threshold)');
     }
-    if (failed) return 1;
-    console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT +
-      '% (lines); every measured file >= ' + MIN_FILE_PCT + '% (key modules >= their own threshold)');
-  }
 
-  try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
-
-  if (!quiet) {
+    if (!quiet) {
     console.log('');
     console.log('── 覆盖率（行）──');
     console.log('  总行数 ' + totalLines + '，已覆盖 ' + totalHit + '，合计 ' + pct.toFixed(1) + '%');
@@ -307,7 +338,11 @@ function main() {
       console.log('    这不是"未覆盖"，是"未采集"——两者不应混为一谈。');
     }
   }
-  return 0;
+    return 0;
+  } finally {
+    // 门禁失败时也要清理临时覆盖率目录（此前 `if (failed) return 1` 在清理之前）。
+    try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
 }
 
 process.exit(main());

@@ -26,6 +26,20 @@
 - 注入验证（阈值真的会红）：`npm run coverage:check -- --min-file 99` 必须失败并列出每文件。
 - 覆盖率只统计 `lib/`、`bin/`、`scripts/`；`node:internal/*` 与 `node_modules` 不计入分母。
 
+## 未采集文件门禁（2026-12-16）
+
+“未采集”不记 0 分，但也不能从门禁里消失（否则关键模块可能长期绿灯却完全没有数据）：
+
+- `KEY_FILES` 中的模块如果没有采集到数据 → `--check` 失败。
+- 其他文件必须在 `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 登记原因，否则失败。
+- 登记项一旦被实际采集到 → 按“登记过期”失败，避免白名单变成永久借口。
+
+当前登记：`lib/serve.js`（长驻 serve 子进程被测试 kill，V8 无法 flush），以及 6 个以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`coverage`、`dev`、`mcp-e2e`）。
+
+注入验证（2026-12-16 实测）：临时把 `lib/serve.js` 加入 `KEY_FILES` 并从白名单删除，`--check` 输出
+`FAIL coverage: key module(s) have no coverage data at all: lib/serve.js` 与
+`FAIL coverage: file(s) not measured and not registered in NOT_MEASURED_ALLOW: …`，exit 1。
+
 ## 未解决
 
 - 三次校准运行的原始输出缺失：无法独立复核 81 的精确来源，只能用当前复跑结果（83.70%）验证它仍然成立。下一次阈值变更必须保存输出。
