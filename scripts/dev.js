@@ -391,7 +391,15 @@ function verify() {
     });
   }
 
-  // 7) exe 形态 MCP 端到端
+  // 7) 源码形态 MCP 端到端：不依赖 dist/ 是否有 exe，始终验证 token 契约与安全负例。
+  //    没有这一步时，mcp-e2e 只在"本机恰好有构建产物"时被顺带跑到，
+  //    v0.9.0 的两阶段 token 契约变更因此长期没人发现（脚本仍按旧契约调用）。
+  step('源码 MCP 端到端', () => {
+    const r = run(process.execPath, [path.join('scripts', 'mcp-e2e.js')], { timeout: 600000 });
+    return { ok: r.code === 0, detail: r.code === 0 ? 'E2E PASS' : (r.out.split('\n').filter(Boolean).pop() || '失败') };
+  });
+
+  // 8) exe 形态 MCP 端到端
   if (!fs.existsSync(exe)) {
     step('exe 形态端到端', () => ({ skip: true, ok: true, detail: '跳过：dist/ 无 exe（先跑 scripts/build-sea.ps1）' }));
   } else {

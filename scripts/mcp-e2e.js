@@ -1,16 +1,18 @@
 // scripts/mcp-e2e.js — 端到端 MCP 冒烟：起真实进程，走完整调用链
-// 用法: node scripts/mcp-e2e.js <测试根目录> [--exe <disk-clean 可执行文件>]
+// 用法: node scripts/mcp-e2e.js [测试根目录] [--exe <disk-clean 可执行文件>]
 //   不带 --exe 时用 node bin/disk-clean-mcp.js（源码形态）
 //   带 --exe 时用 <exe> mcp（SEA 单文件发布形态）—— 发布前必跑，否则"源码对、exe 坏"查不出来
-// 验证：initialize -> tools/list -> disk_scan -> disk_report -> disk_clean(dry-run/confirm)
+//   省略测试根目录时自动创建一棵隔离测试树（仓库内 .dsk-e2e-*，被 .gitignore 忽略），结束后删除。
+// 验证：initialize -> tools/list -> disk_scan -> disk_report -> disk_clean(dry-run/token 负例/confirm)
 //       -> disk_recycle(list/restore) -> disk_dedup -> 安全负例 -> disk_audit，
-//       并确认 dry-run 零副作用、stdout 无非协议输出。
+//       并确认 dry-run 零副作用、两阶段 token 契约（无 token/篡改/复用都被拒绝）、stdout 无非协议输出。
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 
+const repoRoot = path.join(__dirname, '..');
 const argv = process.argv.slice(2);
 // 解析位置参数与选项：位置参数是测试根目录，--exe 指定打包后的可执行文件。
 // 注意别用 exeIdx+1 做索引过滤——没有 --exe 时 exeIdx=-1 会把第一个位置参数也滤掉。
@@ -20,10 +22,38 @@ for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--exe') { exe = argv[i + 1]; i++; continue }
   positional.push(argv[i]);
 }
-const root = positional[0];
-if (!root) { console.error('usage: node scripts/mcp-e2e.js <root> [--exe <path>]'); process.exit(1) }
 if (exe && !fs.existsSync(exe)) { console.error('exe not found: ' + exe); process.exit(1) }
-if (!fs.existsSync(root)) { console.error('test root not found: ' + root); process.exit(1) }
+
+function assert(cond, msg) { if (!cond) throw new Error('ASSERT: ' + msg) }
+
+// 自动测试树：故意不放在系统临时目录下。整棵树若位于 ...\Temp\ 下，
+// 所有文件都会被 junk 规则当成临时垃圾，白名单负例和 dedup 场景就失去意义。
+let autoTree = null;
+function makeTree() {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(repoRoot, '.dsk-e2e-')));
+  const mk = (p) => fs.mkdirSync(path.join(base, p), { recursive: true });
+  // 用户临时目录形状：JUNK_RULES 要求路径同时含 appdata 与 temp（lib/rules.js:109），
+  // 只叫 Temp 的目录不会被识别成垃圾，两阶段 token 验证就没有对象。
+  const user = path.join('Users', 'admin');
+  mk(path.join(user, 'AppData', 'Local', 'Temp'));
+  fs.writeFileSync(path.join(base, user, 'AppData', 'Local', 'Temp', 'junk1.tmp'), Buffer.alloc(4096, 0x41));
+  fs.writeFileSync(path.join(base, user, 'AppData', 'Local', 'Temp', 'junk2.tmp'), Buffer.alloc(8192, 0x42));
+  mk(path.join(user, 'Documents'));
+  fs.writeFileSync(path.join(base, user, 'Documents', 'note1.txt'), 'hello');
+  mk(path.join(user, 'OneDrive', 'Temp'));
+  fs.writeFileSync(path.join(base, user, 'OneDrive', 'Temp', 'cloud.tmp'), Buffer.alloc(1024, 0x43));
+  mk('dups');
+  const dup = Buffer.alloc(1024 * 1024, 0x5A);
+  fs.writeFileSync(path.join(base, 'dups', 'dup1.bin'), dup);
+  fs.writeFileSync(path.join(base, 'dups', 'dup2.bin'), dup);
+  mk(path.join(user, 'empty-dir'));
+  return base;
+}
+// realpath：MCP 报告里的 roots 与候选路径必须是同一种长路径形态，
+// 否则 guard 的“扫描根归属”会因短名/长名差异误判为范围外。
+let root = positional[0] ? fs.realpathSync(path.resolve(positional[0])) : null;
+if (!root) { autoTree = makeTree(); root = autoTree; console.log('# auto test tree: ' + root); }
+else if (!fs.existsSync(root)) { console.error('test root not found: ' + root); process.exit(1) }
 
 // 隔离状态目录，避免污染真实 ~/.disk-clean
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-e2e-home-'));
@@ -90,6 +120,7 @@ const log = console.log;
 
   log('== disk_scan (真实扫描 ' + root + ')');
   const scan = await call('disk_scan', { roots: [root], lang: 'zh' }, 600000);
+  assert(scan.v.ok, 'disk_scan 失败：' + JSON.stringify(scan.v).slice(0, 300));
   log('   ok=' + scan.v.ok + ' files=' + scan.v.summary.totalFiles + ' bytes=' + fmt(scan.v.summary.totalBytes) +
       ' dirs=' + scan.v.summary.totalDirs + ' elapsed=' + scan.v.elapsedMs + 'ms');
   log('   建议类别: ' + (scan.v.suggestionIndex || []).map(s => s.type + '(' + (s.estText || s.estBytes || 0) + ')').join(', '));
@@ -100,22 +131,42 @@ const log = console.log;
 
   log('== disk_clean dry-run (junk-temp)');
   const dry = await call('disk_clean', { type: 'junk-temp' });
-  log('   ok=' + dry.v.ok + ' dryRun=' + dry.v.dryRun + ' pathCount=' + dry.v.pathCount +
-      ' est=' + (dry.v.estText || '0 B') + (dry.v.error ? ' error=' + dry.v.error : ''));
-  // dry-run 必须零副作用：全部候选路径都还得在
+  assert(!dry.isError && dry.v.ok && dry.v.dryRun === true, 'dry-run 必须成功：' + JSON.stringify(dry.v).slice(0, 300));
+  assert(typeof dry.v.confirmToken === 'string' && dry.v.confirmToken.length > 20, 'dry-run 必须签发 confirmToken');
   const dryPaths = dry.v.paths || [];
   for (const p of dryPaths) log('   候选: ' + p);
-  const survivedDryRun = dryPaths.every(p => fs.existsSync(p));
-  log('   dry-run 零副作用（候选仍全部存在）: ' + survivedDryRun);
+  assert(dryPaths.length > 0, '测试树应产生 junk-temp 候选（否则后续两阶段验证没有对象）');
+  // dry-run 必须零副作用：全部候选路径都还得在
+  assert(dryPaths.every(p => fs.existsSync(p)), 'dry-run 不得移动/删除任何文件');
+  log('   dry-run 零副作用（候选仍全部存在）: true；token 已签发');
   const before = dryPaths.filter(p => fs.existsSync(p)).length;
 
-  log('== disk_clean confirm=true (junk-temp)');
-  const real = await call('disk_clean', { type: 'junk-temp', confirm: true });
+  log('== 两阶段 token 负例');
+  // A. confirm:true 单独不再足够
+  const noTok = await call('disk_clean', { type: 'junk-temp', paths: dryPaths, confirm: true });
+  assert(noTok.isError && /confirmToken/.test(noTok.v.error || ''), 'confirm:true 无 token 必须被拒绝（实际：' + (noTok.v.error || JSON.stringify(noTok.v).slice(0, 120)) + '）');
+  log('   无 token 被拒绝: ' + noTok.v.error);
+  // B. 篡改 paths：token 绑定的是 dry-run 展示的内容
+  const tampered = dryPaths.slice();
+  tampered[0] = path.join(root, 'Documents', 'note1.txt');
+  const tamperRes = await call('disk_clean', { type: 'junk-temp', paths: tampered, confirm: true, confirmToken: dry.v.confirmToken });
+  assert(tamperRes.isError && /不匹配/.test(tamperRes.v.error || ''), '篡改 paths 后 token 必须失效（实际：' + (tamperRes.v.error || JSON.stringify(tamperRes.v).slice(0, 120)) + '）');
+  log('   篡改 paths 被拒绝: ' + tamperRes.v.error);
+
+  log('== disk_clean confirm=true + token (junk-temp)');
+  const real = await call('disk_clean', { type: 'junk-temp', paths: dryPaths, confirm: true, confirmToken: dry.v.confirmToken });
+  assert(!real.isError && real.v.ok, '正确 token 应执行成功：' + JSON.stringify(real.v).slice(0, 300));
   const after = dryPaths.filter(p => fs.existsSync(p)).length;
   log('   ok=' + real.v.ok + ' executed=' + real.v.executed + '/' + real.v.total +
       ' freed=' + (real.v.freedText || '0 B') + ' | 候选存活数 ' + before + ' -> ' + after);
+  assert(after === 0, '确认执行后候选文件应已被移走（实际仍有 ' + after + ' 个）');
   if (real.v.note) log('   note: ' + real.v.note);
   if (real.v.rollbackHint) log('   回滚提示: ' + real.v.rollbackHint);
+
+  // C. 一次性：成功消费后同一 token 不能再用
+  const reused = await call('disk_clean', { type: 'junk-temp', paths: dryPaths, confirm: true, confirmToken: dry.v.confirmToken });
+  assert(reused.isError && /无效或已被使用/.test(reused.v.error || ''), 'token 必须一次性（实际：' + (reused.v.error || JSON.stringify(reused.v).slice(0, 120)) + '）');
+  log('   复用 token 被拒绝: ' + reused.v.error);
 
   log('== disk_recycle list（应能看到刚清理的项）');
   const rec = await call('disk_recycle', { cmd: 'list' });
@@ -126,68 +177,76 @@ const log = console.log;
   // 这里必须断言，否则匹配逻辑坏掉时（例如路径拼写不一致导致失配）
   // 测试会"静默通过"，把不可恢复的清理当成成功发布出去 —— 实测踩过。
   const cleanedCount = real.v.executed || 0;
-  if (cleanedCount > 0 && (rec.v.toolMatched || 0) < cleanedCount) {
+  assert(cleanedCount > 0, '测试树应至少清理一项（实际 0）');
+  if ((rec.v.toolMatched || 0) < cleanedCount) {
     throw new Error('清理了 ' + cleanedCount + ' 项，但 disk_recycle list 只匹配到 ' +
       (rec.v.toolMatched || 0) + ' 项 —— 这些项将无法通过本工具恢复。' +
       '回收站内共 ' + rec.v.totalInBin + ' 项。' + (rec.v.hint ? ' hint: ' + rec.v.hint : ''));
   }
   log('   匹配数与清理数一致（' + rec.v.toolMatched + ' >= ' + cleanedCount + '）');
 
-  log('== disk_recycle restore dry-run');
   const rkeys = (rec.v.items || []).map(i => i.key);
-  const rrestore = await call('disk_recycle', { cmd: 'restore', keys: rkeys });
-  log('   ok=' + rrestore.v.ok + ' dryRun=' + rrestore.v.dryRun + ' wouldRestore=' + rrestore.v.wouldRestore + (rrestore.v.error ? ' error=' + rrestore.v.error : ''));
-  if (!rrestore.v.dryRun) throw new Error('未确认的 restore 必须停留在 dry-run：' + JSON.stringify(rrestore.v).slice(0, 200));
+  if (!rkeys.length) {
+    log('== disk_recycle restore（无候选 key，跳过）');
+  } else {
+    log('== disk_recycle restore dry-run');
+    const rrestore = await call('disk_recycle', { cmd: 'restore', keys: rkeys });
+    log('   ok=' + rrestore.v.ok + ' dryRun=' + rrestore.v.dryRun + ' wouldRestore=' + rrestore.v.wouldRestore + (rrestore.v.error ? ' error=' + rrestore.v.error : ''));
+    if (!rrestore.v.dryRun) throw new Error('未确认的 restore 必须停留在 dry-run：' + JSON.stringify(rrestore.v).slice(0, 200));
 
-  log('== disk_recycle restore confirm=true');
-  const rreal = await call('disk_recycle', { cmd: 'restore', keys: rkeys, confirm: true });
-  const restored = (rreal.v.results || []).filter(x => x.ok).map(x => x.restoredTo);
-  log('   ok=' + rreal.v.ok + ' restored=' + rreal.v.restored + ' failed=' + rreal.v.failed);
-  for (const p of restored) log('   已恢复到: ' + p + '（存在: ' + fs.existsSync(p) + '）');
-  if (rkeys.length && (rreal.v.restored || 0) === 0) {
-    throw new Error('有 ' + rkeys.length + ' 个候选 key 但一项都没恢复成功：' +
-      JSON.stringify(rreal.v).slice(0, 300));
-  }
-  // 恢复必须真的把文件放回磁盘，而不只是回报 ok
-  const missingOnDisk = restored.filter(p => !fs.existsSync(p));
-  if (missingOnDisk.length) {
-    throw new Error('报告已恢复但磁盘上不存在：' + missingOnDisk.join(', '));
+    log('== disk_recycle restore confirm=true');
+    const rreal = await call('disk_recycle', { cmd: 'restore', keys: rkeys, confirm: true });
+    const restored = (rreal.v.results || []).filter(x => x.ok).map(x => x.restoredTo);
+    log('   ok=' + rreal.v.ok + ' restored=' + rreal.v.restored + ' failed=' + rreal.v.failed);
+    for (const p of restored) log('   已恢复到: ' + p + '（存在: ' + fs.existsSync(p) + '）');
+    if ((rreal.v.restored || 0) === 0) {
+      throw new Error('有 ' + rkeys.length + ' 个候选 key 但一项都没恢复成功：' +
+        JSON.stringify(rreal.v).slice(0, 300));
+    }
+    // 恢复必须真的把文件放回磁盘，而不只是回报 ok
+    const missingOnDisk = restored.filter(p => !fs.existsSync(p));
+    if (missingOnDisk.length) {
+      throw new Error('报告已恢复但磁盘上不存在：' + missingOnDisk.join(', '));
+    }
   }
 
   log('== disk_dedup scan');
   const dd = await call('disk_dedup', { cmd: 'scan', roots: [root], minBytes: 1 });
+  assert(dd.v.ok, 'dedup scan 失败：' + JSON.stringify(dd.v).slice(0, 300));
   log('   ok=' + dd.v.ok + ' groups=' + dd.v.groupCount + ' scannedFiles=' + dd.v.scannedFiles +
       ' save=' + (dd.v.totalSaveText || '0 B') + (dd.v.error ? ' error=' + dd.v.error : ''));
+  assert(dd.v.groupCount > 0, '测试树里的 dup1/dup2 应被识别为重复组');
 
   log('== disk_dedup hardlink dry-run');
-  if (dd.v.groups && dd.v.groups.length) {
-    const hd = await call('disk_dedup', { cmd: 'hardlink', groups: dd.v.groups });
-    log('   dryRun=' + hd.v.dryRun + ' groups=' + hd.v.groups + ' wouldSave=' + (hd.v.wouldSaveText || '0 B'));
-  } else {
-    log('   （测试树内无重复组，跳过）');
-  }
+  const hd = await call('disk_dedup', { cmd: 'hardlink', groups: dd.v.groups });
+  log('   dryRun=' + hd.v.dryRun + ' groups=' + hd.v.groups + ' wouldSave=' + (hd.v.wouldSaveText || '0 B'));
+  assert(hd.v.dryRun === true && typeof hd.v.confirmToken === 'string', 'hardlink dry-run 必须返回 dryRun 与 confirmToken');
 
-  log('== 安全负例（必须全被拒绝）');
+  log('== 安全负例（必须全被 guard/白名单拒绝，而不是 token 检查）');
   const neg = [
-    ['受保护系统路径', { type: 'junk-temp', paths: ['C:\\Windows\\System32\\cmd.exe'], confirm: true }],
-    ['OneDrive 云同步', { type: 'junk-temp', paths: [root + '\\OneDrive\\Temp'], confirm: true }],
-    ['扫描范围外', { type: 'junk-temp', paths: ['C:\\definitely-outside'], confirm: true }],
-    ['白名单外', { type: 'empty-dirs', paths: [root + '\\Documents\\note1.txt'], confirm: true }],
+    ['受保护系统路径', { type: 'junk-temp', paths: ['C:\\Windows\\System32\\cmd.exe'] }],
+    ['OneDrive 云同步', { type: 'junk-temp', paths: [path.join(root, 'Users', 'admin', 'OneDrive', 'Temp', 'cloud.tmp')] }],
+    ['扫描范围外', { type: 'junk-temp', paths: ['C:\\definitely-outside'] }],
+    ['白名单外', { type: 'empty-dirs', paths: [path.join(root, 'Users', 'admin', 'Documents', 'note1.txt')] }],
     ['非法清理类型', { type: 'rm-rf-everything' }],
   ];
   for (const n of neg) {
     const r = await call('disk_clean', n[1]);
     log('   ' + (r.isError ? 'REFUSED' : '!! NOT REFUSED !!') + ' ' + n[0] + ': ' + (r.v.error || JSON.stringify(r.v).slice(0, 90)));
+    assert(r.isError, '安全负例必须被拒绝：' + n[0]);
+    assert(!/confirmToken/.test(r.v.error || ''), '负例应被 guard/白名单拒绝，而不是先被 token 检查拦下：' + n[0]);
   }
 
   log('== disk_audit（应记录真实操作）');
   const aud = await call('disk_audit', { limit: 10 });
   log('   total=' + aud.v.total);
   for (const e of aud.v.entries.slice(0, 5)) log('   ' + e.ts + ' ' + e.type + '/' + e.action + ' executed=' + e.executed + ' result=' + e.result);
+  assert(aud.v.total > 0, '审计日志应记录本次清理/恢复操作');
 
   log('== 非法盘符（严格校验）');
   const badDrive = await call('disk_quota', { drive: 'nonsense' });
   log('   ' + (badDrive.isError ? 'REFUSED' : '!! NOT REFUSED !!') + ': ' + badDrive.v.error);
+  assert(badDrive.isError, '非法盘符必须被拒绝');
 
   child.stdin.end();
   await new Promise(function (r) { child.on('close', r); setTimeout(r, 5000) });
@@ -207,4 +266,6 @@ const log = console.log;
   console.error('E2E FAIL: ' + (e && e.stack ? e.stack : String(e)));
   try { child.kill() } catch (e2) {}
   process.exit(1);
+}).finally(function () {
+  if (autoTree) { try { fs.rmSync(autoTree, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ } }
 });
