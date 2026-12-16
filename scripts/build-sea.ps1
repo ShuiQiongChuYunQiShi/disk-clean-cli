@@ -11,12 +11,15 @@ if (-not $Version) {
   try { $Version = (Get-Content (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version } catch { $Version = "0.0.0" }
 }
 
-# Node 版本断言：SEA 的基二进制就是当前 node.exe，不同版本会产出不同哈希。
-# package.json engines 是 >= 18.15；CI 固定 22。这里只拦"明显太旧"，并把版本写进输出。
+# Node version assertion: the SEA base binary is the current node.exe, so a
+# different Node version produces a different artifact hash. package.json
+# engines is >= 18.15 and CI pins 22; this only rejects clearly old runtimes.
 $nodeVer = (& node -p "process.versions.node").Trim()
 $parts = $nodeVer.Split('.')
-if ([int]$parts[0] -lt 18 -or ([int]$parts[0] -eq 18 -and [int]$parts[1] -lt 15)) {
-  throw "Node v$nodeVer 太旧：需要 >= 18.15（package.json engines）"
+$nodeMajor = [int]$parts[0]
+$nodeMinor = [int]$parts[1]
+if ($nodeMajor -lt 18 -or ($nodeMajor -eq 18 -and $nodeMinor -lt 15)) {
+  throw "Node v$nodeVer is too old: need >= 18.15 (package.json engines)"
 }
 Write-Host "    node: v$nodeVer"
 
