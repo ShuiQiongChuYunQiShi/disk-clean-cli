@@ -363,6 +363,17 @@ async function main() {
     const expired = tokenLib.issue(sess, { tool: 't', action: 'a', payload: { p: 1 }, ttlMs: -1 });
     const expRes = tokenLib.consume(sess, expired, { tool: 't', action: 'a', payload: { p: 1 } });
     assert(!expRes.ok && /过期/.test(expRes.reason), 'A9b 过期 token 被拒绝');
+
+    // A9c. token Map 不会无限增长：签发时清理过期项，超过上限淘汰最旧
+    const capSess = { id: 'cap', tokens: new Map() };
+    tokenLib.issue(capSess, { tool: 't', action: 'a', payload: {}, ttlMs: -1 });
+    tokenLib.issue(capSess, { tool: 't', action: 'a', payload: {} });
+    assert(capSess.tokens.size === 1, 'A9c 签发时应清理过期 token，实际 size=' + capSess.tokens.size);
+    for (let i = 0; i < tokenLib.MAX_TOKENS_PER_SESSION + 5; i++) {
+      tokenLib.issue(capSess, { tool: 't', action: 'a', payload: { i } });
+    }
+    assert(capSess.tokens.size === tokenLib.MAX_TOKENS_PER_SESSION,
+      'A9c token Map 不得超过上限，实际 ' + capSess.tokens.size);
   }
 
   // A10. 类型缺少候选时明确报错（不静默跳过）

@@ -97,6 +97,23 @@ async function runScan(roots, extra) {
     assert(/phase: 'walk'/.test(src), "walk 阶段的进度必须写 phase: 'walk'（否则 MFT→walk 字段跳变）");
 
     const mft = require('../lib/mftscan.js');
+
+    // 5b. 取消语义的可注入测试：假 readFn，不需要管理员权限或真实卷。
+    // 静态源码断言只能证明"字还在"，不能证明"每次读前真的检查了"。
+    let reads = 0, cancels = 0;
+    try {
+      mft.readChunksWithCancel(
+        { shouldCancel: () => { cancels++; return cancels > 1; } },
+        65537 * 2,
+        (offset, want) => { reads++; return want; },
+        () => {}
+      );
+      assert(false, '取消后应抛出 CANCELLED');
+    } catch (e) {
+      assert(e && e.code === 'CANCELLED', '取消应抛 CANCELLED，实际：' + (e && e.message));
+    }
+    assert(reads === 1, '取消前只应读一块，实际读了 ' + reads + ' 块');
+
     const tCancel = Date.now();
     let cancelResult;
     try {

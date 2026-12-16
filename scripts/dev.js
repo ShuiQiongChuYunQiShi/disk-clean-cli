@@ -97,8 +97,20 @@ function doctor() {
     iscc || '未找到', iscc ? null : '仅构建 GUI 安装器需要；只做 CLI 可忽略');
 
   // --- 发布凭据 ---
-  const ghCli = ['C:\\Program Files\\GitHub CLI\\gh.exe'].find((p) => fs.existsSync(p));
-  rec(ghCli ? 'ok' : 'warn', 'gh CLI', ghCli || '未在默认路径找到',
+  // 先在 PATH 里找 gh（winget 等安装位置不一定在默认目录），再回退旧默认路径。
+  function findOnPath(name) {
+    const dirs = String(process.env.PATH || '').split(path.delimiter);
+    const exts = String(process.env.PATHEXT || '.EXE').split(';');
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const p = path.join(dir, name + ext.toLowerCase());
+        if (fs.existsSync(p)) return p;
+      }
+    }
+    return null;
+  }
+  const ghCli = findOnPath('gh') || ['C:\\Program Files\\GitHub CLI\\gh.exe'].find((p) => fs.existsSync(p));
+  rec(ghCli ? 'ok' : 'warn', 'gh CLI', ghCli || '未在 PATH 或默认路径找到',
     ghCli ? null : '发布 GitHub Release 需要（不发布可忽略）');
 
   // 凭据来源统一走 scripts/credentials.js：环境变量优先，回退 ~/.disk-clean/credentials.json。
@@ -587,7 +599,7 @@ function analyze(from, to, asJson) {
   const lv = data.level;
   const color = lv.id === 'L' ? C.red : (lv.id === 'M' ? C.yellow : C.green);
   console.log('  变更级别: ' + color + C.bold + lv.id + C.reset +
-    '  （S < 500 ≤ M ≤ 1000 < L）');
+    '  （S < 500 ≤ M < 1000 ≤ L）');
   console.log('  要求验证: ' + lv.verify);
   if (data.productNet === 0) {
     console.log('  ' + C.cyan + '产品代码（bin/lib/gui）净变更 0 行' + C.reset +

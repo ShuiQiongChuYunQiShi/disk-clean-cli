@@ -62,6 +62,29 @@ function runCli(args, home) {
       'T4 retention.reports 已实现，不应再登记为未接线');
     n++;
 
+    // ============ 配置写入必须有 schema：只允许已声明的标量叶子 ============
+    // 旧实现是通用 JSON path setter：MCP 客户端可写入任意键并落盘，还能碰原型键。
+    {
+      const base = config.DEFAULT_CONFIG;
+      const okSet = config.setKey(base, 'thresholds.staleMinDays', '30');
+      assert(okSet.ok && okSet.value === 30 && okSet.config.thresholds.staleMinDays === 30,
+        '合法叶子应被接受并转成数字，实际：' + JSON.stringify(okSet).slice(0, 200));
+      assert(base.thresholds.staleMinDays === 730, 'setKey 不得修改传入对象（应返回新对象）');
+      for (const key of ['nope', 'thresholds.nope', 'thresholds.staleMinDays.deep', 'exclude.0', '__proto__.polluted', 'thresholds.__proto__.x']) {
+        const r = config.setKey(base, key, '1');
+        assert(r.ok === false, '非法键必须被拒绝：' + key + '，实际：' + JSON.stringify(r).slice(0, 120));
+      }
+      assert({}.polluted === undefined, '原型不得被污染');
+      const badType = config.setKey(base, 'thresholds.staleMinDays', 'abc');
+      assert(badType.ok === false, '数字字段传非数字必须被拒绝');
+      const neg = config.setKey(base, 'thresholds.staleMinDays', '-1');
+      assert(neg.ok === false, '负数阈值必须被拒绝');
+      // 读取配置时也不得让原型键进入合并结果
+      const merged = config.deepMerge(config.DEFAULT_CONFIG, JSON.parse('{"__proto__":{"polluted":1}}'));
+      assert(merged.polluted === undefined && {}.polluted === undefined, 'deepMerge 不得合并 __proto__');
+      n++;
+    }
+
     // ============ T8：错误消息与引导（E1–E5）============
     // 这一组守的是"用户敲错了会得到什么"。此前的行为是 `未知清理类型: undefined`
     // 和一句干巴巴的"未知清理类型: junk"——既不说明问题，也不给下一步。
@@ -109,6 +132,19 @@ function runCli(args, home) {
       assert(/生成时间/.test(e5), 'E5 report 应显示生成时间，实际：\n' + e5);
       assert(/版本 v\d/.test(e5), 'E5 report 头部应显示版本（如 版本 v0.7.1），实际：\n' + e5);
       assert(/根目录/.test(e5), 'E5 report 应显示扫描范围');
+
+      // 扫描进度临时文件必须被清理：TEMP 指向隔离目录，结束后不应残留 dsk-progress-*.json。
+      {
+        const progTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-prog-'));
+        try {
+          execFileSync(process.execPath, [cli, 'scan', tree, '--report', path.join(progTmp, 'r.json'), '--lang', 'zh'], {
+            encoding: 'utf8', timeout: 120000, windowsHide: true,
+            env: Object.assign({}, process.env, { USERPROFILE: home, HOME: home, TEMP: progTmp, TMP: progTmp }),
+          });
+          const leftovers = fs.readdirSync(progTmp).filter((f) => /^dsk-progress-/.test(f));
+          assert(leftovers.length === 0, '扫描后不应残留进度文件：' + leftovers.join(', '));
+        } finally { fs.rmSync(progTmp, { recursive: true, force: true }); }
+      }
     }
     n++;
 

@@ -161,6 +161,8 @@ async function cmdScan(o) {
     proc.on('error', function(e) { stderrBuf += '\n' + e.message; resolve(-1) });
   });
   clearInterval(timer);
+  // 进度临时文件由本进程创建，必须由本进程销毁（否则每次 scan 都在临时目录留一个残留）。
+  try { fs.unlinkSync(progressPath); } catch (e) { /* 不存在或被占用：忽略 */ }
   // 只在 TTY 下清行：非 TTY 时输出里根本没有 \r，写控制字符反而会污染日志
   if (isTTY) process.stdout.write('\r\x1b[K');
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
@@ -599,7 +601,7 @@ async function cmdDrives() {
 
 // ---------- 命令: quota（每用户配额分析） ----------
 async function cmdQuota(o) {
-  const drive = /^[a-zA-Z]:/.test(o._[0] || '') ? o._[0] : 'C:';
+  const drive = drivesLib.parseDrive(o._[0]) || 'C:';
   console.log(col(C.cyan, '▶ 配额分析: ') + col(C.bold, drive) + '  (基于 MFT 直读, 需管理员)');
   const r = quotaLib.analyze(drive);
   if (!r.ok) return fail(r.error + '（需要管理员权限且为 NTFS 卷）');
@@ -654,16 +656,15 @@ async function cmdHealth() {
 
 // ---------- 命令: mftscan（NTFS $MFT 直读快速扫描，实验功能） ----------
 async function cmdMftScan(o) {
-  const drive = o._[0] || 'D:';
-  const d = /^([a-zA-Z]):/.exec(drive);
-  if (!d) return fail('用法: disk-clean mftscan <盘符>（如 D:；仅 NTFS，需管理员权限）');
-  console.log(col(C.cyan, '▶ MFT 直读扫描: ' + d[1].toUpperCase() + ':'));
+  const drive = drivesLib.parseDrive(o._[0] || 'D:');
+  if (!drive) return fail('用法: disk-clean mftscan <盘符>（如 D:；仅 NTFS，需管理员权限）');
+  console.log(col(C.cyan, '▶ MFT 直读扫描: ' + col(C.bold, drive)));
   const t0 = Date.now();
-  const r = mftLib.scan(d[1] + ':');
+  const r = mftLib.scan(drive);
   if (!r.ok) return fail(r.error + '（需要管理员权限且为 NTFS 卷）');
   const s = r.summary;
   console.log(col(C.green, '✔ 扫描完成  (' + ((Date.now() - t0) / 1000).toFixed(1) + 's)'));
-  console.log('  ' + d[1].toUpperCase() + ':  总大小: ' + fmtBytes(s.totalBytes) + '  文件: ' + s.totalFiles + '  目录: ' + s.totalDirs);
+  console.log('  ' + drive + '  总大小: ' + fmtBytes(s.totalBytes) + '  文件: ' + s.totalFiles + '  目录: ' + s.totalDirs);
   console.log('  MFT 记录: ' + s.mftRecords + '（含系统文件 ' + s.sysFiles + '）  扫描时间: ' + s.scannedAt);
   console.log('');
   console.log(col(C.cyan, '── 分类 Top 10 ──'));
@@ -770,18 +771,12 @@ async function cmdConfig(o) {
     const value = o._[2];
     if (!key || value === undefined) return fail('用法: disk-clean config set <json路径> <值>（如 thresholds.looseMinBytes 209715200）');
     const cfg = configLib.load(file);
-    const keys = key.split('.');
-    let cur = cfg;
-    for (let i = 0; i < keys.length - 1; i++) {
-      if (cur[keys[i]] === undefined || typeof cur[keys[i]] !== 'object') cur[keys[i]] = {};
-      cur = cur[keys[i]];
-    }
-    const last = keys[keys.length - 1];
-    const num = Number(value);
-    cur[last] = (value !== '' && !isNaN(num) && String(value).trim() !== '') ? num : value;
-    const r = configLib.save(cfg, file);
+    // 只允许 DEFAULT_CONFIG 已声明的标量叶子（拒绝未知键/数组对象/原型键）。
+    const r = configLib.setKey(cfg, key, value);
     if (!r.ok) return fail(r.error);
-    console.log(col(C.green, '✔ ') + key + ' = ' + JSON.stringify(cur[last]) + '  (' + r.file + ')');
+    const saved = configLib.save(r.config, file);
+    if (!saved.ok) return fail(saved.error);
+    console.log(col(C.green, '✔ ') + r.key + ' = ' + JSON.stringify(r.value) + '  (' + saved.file + ')');
     return 0;
   }
   if (sub === 'reset') {

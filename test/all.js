@@ -74,7 +74,8 @@ const guardBefore = homeGuard.snapshot();
 
 for (const s of suites) {
   try {
-    const out = execFileSync('node', [path.join(__dirname, s)], { encoding: 'utf8', timeout: 300000, windowsHide: true });
+    // process.execPath 而不是裸 'node'：wharf job 等受限 PATH 下没有 node 也能跑。
+    const out = execFileSync(process.execPath, [path.join(__dirname, s)], { encoding: 'utf8', timeout: 300000, windowsHide: true });
     results.push({ name: s, ok: true, out: out.trim() });
     console.log('PASS ' + s);
   } catch (e) {

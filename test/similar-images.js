@@ -76,6 +76,9 @@ try {
   assert(r.groupCount === 1 && r.groups[0].count === 2, 'scan 应给出一组 2 张相似图，实际 ' + JSON.stringify(r.groups));
   const names = r.groups[0].files.map((f) => path.basename(f.path)).sort();
   assert(names.join(',') === 'a.png,b.png', '相似组应是 a.png+b.png，实际 ' + names.join(','));
+  // 8 段索引的鸽巢保证只在距离 <= 7 时成立：更大的阈值必须被 clamp。
+  const clamped = similar.scan([dir], { minBytes: 0, threshold: 99 });
+  assert(clamped.threshold === 7, '阈值必须 clamp 到 7，实际 ' + clamped.threshold);
 } finally {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
