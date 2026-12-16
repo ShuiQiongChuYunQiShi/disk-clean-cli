@@ -1,4 +1,47 @@
 
+# AGENTS.md
+
+> 维护元数据：最后校验 2026-12-16 ｜ 维护人：仓库维护者
+
+## 项目概述
+
+- Windows 磁盘清理与分析工具（Node >= 18.15）：CLI + MCP server + WebView2 GUI。
+- 入口：`bin/disk-clean.js`（CLI）、`bin/disk-clean-mcp.js`（MCP）、`gui/`（桌面端）、`lib/`（引擎）。
+- 安全模型：破坏性操作默认 dry-run；CLI 需 `--yes`，MCP 需 `confirm:true` + dry-run 签发的
+  `confirmToken`；受保护路径/云同步/扫描根归属只在 `lib/guard.js`。
+- 版本状态：v0.9.0 已提交，截至 2026-12-16 **无 tag/Release**；npm 最新 0.7.1
+  （见 `docs/release-guide-v0.9.0.md`）。
+
+## 标准命令
+
+```powershell
+npm ci
+npm run check            # 语法门禁（scripts/check-syntax.js）
+node test/all.js         # 全量套件（权威清单）
+npm run coverage:check   # 覆盖率门禁
+node scripts/dev.js verify
+node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树）
+```
+
+## 平台限制
+
+- 仅 Windows（`os: win32`）；PowerShell 负责 COM 快捷方式、SMART、任务计划。
+- `engines.node >= 18.15`；CI 使用 Node 22。
+
+## Agent 权限边界（硬性）
+
+- **不得自行执行**：`approval.js confirm`、`publish-release.ps1`、`git push --tags`、
+  任何 GitHub Release 或 npm 发布。这些是外发或不可逆动作，必须停下交由人批准。
+- 不得修改 `lib/guard.js` 的安全规则、`scripts/approval.js` 或发布门禁来绕过检查。
+- 本地 commit 可以（用户已授权）；push、发布、删除仍需确认。
+
+## 文档地图
+
+- 索引：`docs/README.md`。现行依据：`RELEASE-PLAYBOOK.md`、`CAPABILITY-MATRIX.md`、
+  `COVERAGE-BASELINE.md`、`WHARF-APPROVAL.md`、`DIRECTION-REVIEW-2026-12-12.md`。
+- 历史归档：`OPTIMIZATION-PLAN.md`、`PROCESS-REVIEW.md`、`PRODUCT-REVIEW.md`、`GUI-PLAN.md`、`PLAN-v0.7.md`。
+- 版本记录：`CHANGELOG.md`、`docs/RELEASE_NOTES-v<ver>.md`、`docs/release-guide-v<ver>.md`。
+
 ## 工作规则
 
 - **修复按类别收口**：同一失败模式出现两次以上时，修"类"（所有子进程、所有消费者、所有可达分支），不只修当前报错的实例。

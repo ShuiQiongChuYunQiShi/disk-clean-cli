@@ -11,9 +11,17 @@ on:
 permissions:
   contents: read
 
+# 同一分支的新推送取消旧运行：SEA 构建 + 全量测试 + 覆盖率会跑几分钟，
+# 排队中的旧提交没有继续验证的价值。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
+    # 没有上限时，卡死的构建会占满 runner 配额直到 GitHub 的默认 6 小时。
+    timeout-minutes: 45
     # `permissions` is valid only at workflow or job level -- putting it on a
     # step makes the whole workflow file invalid, and GitHub then fails every
     # run immediately with the file path as the run name instead of a real job.
@@ -93,6 +101,16 @@ jobs:
         # This reruns the suite (~60s): a recorded percentage that nothing judges
         # did not catch the organize-plan P0 that shipped in three versions.
         run: npm run coverage:check
+
+      - name: Upload coverage summary
+        # 阈值校准的原始输出曾丢失（docs/COVERAGE-BASELINE.md 的证据缺口）。
+        # 每次运行都把摘要留在 artifact 里，阈值变更时能对得上具体运行。
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
+          if-no-files-found: ignore
 
       - name: Build exe (Node SEA)
         run: powershell -ExecutionPolicy Bypass -File scripts\build-sea.ps1

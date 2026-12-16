@@ -106,6 +106,12 @@ try {
   ], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120000 });
   assert(bad.status !== 0, '非法 commit 值应当让 build-bundle.js 失败，实际 exit ' + bad.status);
 
+  // 2f) 负向：没有 --commit 时不得静默产出无指纹产物
+  const noCommit = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'build-bundle.js'), '--outfile', path.join(tmpDir, 'nocommit.js'),
+  ], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120000 });
+  assert(noCommit.status === 2, '缺少 --commit 应以 exit 2 失败，实际 exit ' + noCommit.status);
+
   console.log('PASS build-fingerprint: 注入生效（commit=' + expect.commit +
     '），一致产物通过；commit 过期 / 脏树 / 非法值三类均被拒绝');
 } finally {

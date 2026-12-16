@@ -22,8 +22,17 @@ function argOf(name, fallback) {
 const ROOT = path.resolve(__dirname, '..');
 const outfile = path.resolve(ROOT, argOf('outfile', path.join('dist', 'sea-bundle.js')));
 const commit = argOf('commit', '');
+const allowNoFingerprint = process.argv.indexOf('--allow-no-fingerprint') >= 0;
 const dirty = String(argOf('dirty', 'false')).toLowerCase() === 'true';
 const builtAt = argOf('built-at', '');
+
+// 没有 commit 就等于产物无法追溯（"built before the last edit" 是看不见的）。
+// 默认硬失败；确实在无 git 环境下打包时必须显式 --allow-no-fingerprint，
+// 让"没有指纹"是一个被写下来的决定，而不是一次静默。
+if (!commit && !allowNoFingerprint) {
+  console.error('build-bundle: 缺少 --commit（无指纹产物无法追溯到源码）；无 git 环境请显式加 --allow-no-fingerprint');
+  process.exit(2);
+}
 
 // commit 由 git 短哈希或 "unknown" 组成；出现别的字符说明调用方传错了参数，
 // 与其把奇怪的值注入进制品，不如在这里就失败。

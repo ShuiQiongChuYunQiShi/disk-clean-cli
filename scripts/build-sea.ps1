@@ -11,6 +11,15 @@ if (-not $Version) {
   try { $Version = (Get-Content (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version } catch { $Version = "0.0.0" }
 }
 
+# Node 版本断言：SEA 的基二进制就是当前 node.exe，不同版本会产出不同哈希。
+# package.json engines 是 >= 18.15；CI 固定 22。这里只拦"明显太旧"，并把版本写进输出。
+$nodeVer = (& node -p "process.versions.node").Trim()
+$parts = $nodeVer.Split('.')
+if ([int]$parts[0] -lt 18 -or ([int]$parts[0] -eq 18 -and [int]$parts[1] -lt 15)) {
+  throw "Node v$nodeVer 太旧：需要 >= 18.15（package.json engines）"
+}
+Write-Host "    node: v$nodeVer"
+
 # Build fingerprint (S9). The exe carries "which commit produced me" so a published
 # artifact can be asserted against the source tree; without it, "built before the last
 # edit" is invisible and a stale binary ships as the new version.

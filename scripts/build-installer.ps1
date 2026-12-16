@@ -40,7 +40,9 @@ if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
 
 Write-Host "==> 5/5 checksums ..." -ForegroundColor Cyan
 $setup = Get-ChildItem (Join-Path $dist "disk-clean-setup-$Version.exe") -ErrorAction SilentlyContinue
-if (-not $setup) { $setup = Get-ChildItem (Join-Path $dist "*.exe") | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
+# 以前这里会回退到“最新的 *.exe”：版本名不匹配时会把旧安装包当成本次产物算哈希。
+# 宁可直接失败，也不要让一个旧包混进发布。
+if (-not $setup) { throw "安装包不存在：$dist\disk-clean-setup-$Version.exe（ISCC 未生成或 .iss 里的版本号不一致）" }
 $hash = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLower()
 [System.IO.File]::WriteAllText("$($setup.FullName).sha256", "$hash  $($setup.Name)`n", (New-Object System.Text.UTF8Encoding($false)))
 

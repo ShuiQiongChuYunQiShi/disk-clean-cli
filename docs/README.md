@@ -1,0 +1,36 @@
+# docs 索引
+
+> 维护元数据：最后校验 2026-12-16 ｜ 维护人：仓库维护者
+> 本文件只做地图：每份文档标注**状态**（现行 / 历史 / 版本快照 / 计划），避免把旧结论当现状。
+
+## 现行（当前依据）
+
+| 文档 | 内容 | 维护方式 |
+|---|---|---|
+| [RELEASE-PLAYBOOK.md](RELEASE-PLAYBOOK.md) | 制作与发布 SOP（构建、门禁、发布、编码铁律） | 发布流程变更时更新 |
+| [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md) | 能力 × 入口矩阵（CLI/MCP/GUI） | `test/capability-matrix.js` 双向守门 |
+| [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md) | 覆盖率阈值、校准记录与证据缺口 | 阈值变更必须附原始输出 |
+| [WHARF-APPROVAL.md](WHARF-APPROVAL.md) | 码头审批强度与命令风险分级 | `test/wharf-doc-consistency.js` 守门 |
+| [DIRECTION-REVIEW-2026-12-12.md](DIRECTION-REVIEW-2026-12-12.md) | 方向复盘快照：竞品、MCP 协议差距、下一步排序 | 快照；新一轮复盘另建文件 |
+| [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
+
+## 历史 / 归档（记录当时，不代表现状）
+
+| 文档 | 当时内容 | 为什么保留 |
+|---|---|---|
+| [OPTIMIZATION-PLAN.md](OPTIMIZATION-PLAN.md) | v0.4–v0.5 优化计划 | 文首已标注历史归档；引用的路径多已删除 |
+| [PROCESS-REVIEW.md](PROCESS-REVIEW.md) | v0.1.0–v0.3.1 制作/发布复盘与错误清单 | 可复用教训；§7 为 GUI 历史错误表 |
+| [PRODUCT-REVIEW.md](PRODUCT-REVIEW.md) | 2026-09-12 产品评估 | 部分结论已被后续版本解决 |
+| [GUI-PLAN.md](GUI-PLAN.md) | GUI 设计与验收点 | 设计来源；部分实现已变（如 `asInvoker`） |
+| [PLAN-v0.7.md](PLAN-v0.7.md) | v0.7 迭代计划 | 已完成 |
+| [SOP-UPGRADE-PLAN.md](SOP-UPGRADE-PLAN.md) | 流程约束升级记录 | 历史 |
+| [COMPETITIVE-ANALYSIS-2026-11-12.md](COMPETITIVE-ANALYSIS-2026-11-12.md) | 2026-11-12 竞品分析 | 数据快照；最新见 DIRECTION-REVIEW |
+| [demo-report.md](demo-report.md) / [demo-scan.txt](demo-scan.txt) | 示例输出 | 展示用 |
+
+## 版本快照（按版本，不可回改）
+
+- 根目录 [CHANGELOG.md](../CHANGELOG.md)：按版本倒序的变更记录。
+- `RELEASE_NOTES-v<ver>.md`：每个版本面向用户的说明（v0.2.0 起）。
+- `release-guide-v<ver>.md`：每次发布的执行指南（v0.7.1 起），顶部状态由发布人回填。
+
+> v0.8.0 未单独发布（内容并入 v0.8.1）；v0.9.0 已提交但截至 2026-12-16 尚无 tag/Release。
