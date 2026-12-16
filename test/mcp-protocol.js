@@ -256,6 +256,41 @@ async function main() {
   assert(typeof rbDry.note === 'string' && /不可恢复/.test(rbDry.note), 'A6 recycle-bin 明示不可恢复');
   assert(typeof rbDry.confirmToken === 'string' && rbDry.confirmToken.length > 20, 'A6 dry-run 签发 confirmToken');
 
+  // A6b. 硬链接回滚记录逐组持久化：中途中断时，已完成组必须已有记录
+  {
+    const dedupLib = require('../lib/dedup.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-dedup-persist-'));
+    const mapBefore = dedupLib.readDedupMap().entries;
+    try {
+      const data = Buffer.alloc(2048, 0x11);
+      const files = ['a.bin', 'b.bin', 'c.bin', 'd.bin'].map(function (n) {
+        const p = path.join(dir, n); fs.writeFileSync(p, data); return p;
+      });
+      const groups = [
+        { size: data.length, files: [{ path: files[0] }, { path: files[1] }] },
+        { size: data.length, files: [{ path: files[2] }, { path: files[3] }] },
+      ];
+      let done = 0, err = null;
+      try {
+        dedupLib.hardlinkGroupsPersisting(groups, function () {
+          done++;
+          if (done === 1) throw new Error('simulated crash');
+        });
+      } catch (e) { err = e; }
+      assert(err && /simulated crash/.test(err.message), '应模拟出中断（实际：' + (err && err.message) + '）');
+      const mapAfter = dedupLib.readDedupMap().entries;
+      assert(mapAfter.length === mapBefore.length + 1,
+        '第一组成功后必须立即持久化回滚记录（before=' + mapBefore.length + ' after=' + mapAfter.length + '）');
+      const added = mapAfter.slice(mapBefore.length);
+      assert(added[0].keep && added[0].size === data.length,
+        '回滚记录必须含真实 keep/size，实际：' + JSON.stringify(added[0]));
+      dedupLib.rollbackHardlinks(added);      // 还原硬链接为独立副本
+      dedupLib.writeDedupMap(mapBefore);      // 恢复原 map
+    } finally {
+      rmrf(dir);
+    }
+  }
+
   // A7. 报告类工具
   const rep0 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
   assert(rep0.ok && rep0.summary && rep0.summary.totalBytes === 4096, 'A7 disk_report 读取合成报告');

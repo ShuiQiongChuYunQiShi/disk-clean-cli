@@ -523,22 +523,18 @@ async function cmdDedup(o) {
       return 0;
     }
     let ok = 0, failN = 0, refusedN = 0;
-    const merged = [];
-    for (const g of r.groups) {
-      const rr = dedupLib.hardlinkGroup(g, false);
+    // 逐组落盘回滚记录（含真实 keep/size）：中途崩溃时已完成组仍可回滚，
+    // 回滚也能从保留副本复制而不是退化为流式复制。
+    dedupLib.hardlinkGroupsPersisting(r.groups, function (rr) {
       for (const x of rr) {
-        if (x.action === 'hardlink') { ok++; merged.push(x.to); }
+        if (x.action === 'hardlink') { ok++; }
         else if (x.action === 'refused') { refusedN++; if (refusedN <= 5) console.log(col(C.yellow, '  ⊘ ' + x.to + ': ' + (x.error || ''))); }
         else if (x.action === 'fail') { failN++; console.log(col(C.yellow, '  ✗ ' + x.to + ': ' + (x.error || ''))); }
       }
-    }
+    });
     console.log(col(C.green, '✔ 硬链接合并完成: 成功 ' + ok + '，失败 ' + failN + '，因近似组拒绝 ' + refusedN + '，释放约 ' + fmtBytes(r.totalSaveBytes)));
     if (refusedN > 5) console.log(col(C.gray, '  （以上仅显示前 5 条拒绝明细，共 ' + refusedN + ' 条）'));
-    if (ok > 0) {
-      // 统一 map schema（评审 A6）：一律写 entries，旧 merged 仅兼容读
-      dedupLib.appendDedupEntries(merged.map(function (p) { return { victim: p, keep: null, size: 0, at: new Date().toISOString() }; }));
-      console.log(col(C.gray, '  回滚: disk-clean dedup --rollback-hardlinks'));
-    }
+    if (ok > 0) console.log(col(C.gray, '  回滚: disk-clean dedup --rollback-hardlinks'));
   }
   return 0;
 }
