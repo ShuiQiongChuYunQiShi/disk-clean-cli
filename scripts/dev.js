@@ -197,6 +197,8 @@ function doctor() {
     tagged ? '继续开发前先核对：该版本是否已发布？若是，先 bump 再改（v0.8.0 曾从未发布就被覆盖）' : null);
 
   // --- 新版本检查（只提示，不下载、不更新）---
+  // 两个渠道必须分开报：GitHub Release 与 npm 各自独立发布，混在一个“已是最新”
+  // 里会误导（2026-12-16 复盘：Release 最新 v0.8.1、npm 仍 0.7.1，却显示“已是最新”）。
   {
     const ghBin = ghCli || 'gh';
     const apiArgs = ['api', 'repos/ShuiQiongChuYunQiShi/disk-clean-cli/releases/latest', '--jq', '.tag_name'];
@@ -208,15 +210,34 @@ function doctor() {
     }
     const tag = latest.code === 0 ? latest.out.trim() : '';
     function verParts(v) { return String(v).replace(/^v/, '').split('.').map(function (x) { return Number(x) || 0; }); }
-    function newerThan(a, b) {
+    // 返回 a 相对 b：1=a 更新，0=相同，-1=a 更旧
+    function cmpVer(a, b) {
       const pa = verParts(a), pb = verParts(b);
-      for (let i = 0; i < 3; i++) { if (pa[i] > pb[i]) return true; if (pa[i] < pb[i]) return false; }
-      return false;
+      for (let i = 0; i < 3; i++) { if (pa[i] > pb[i]) return 1; if (pa[i] < pb[i]) return -1; }
+      return 0;
     }
-    const hasNewer = !!tag && newerThan(tag, currentVersion);
-    rec(hasNewer ? 'warn' : 'ok', '新版本检查',
-      tag ? (hasNewer ? '最新发布 ' + tag + '，当前 v' + currentVersion : '已是最新（' + tag + '）') : '无法查询最新版本',
-      hasNewer ? '有更新版本可用：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases（本检查不会自动更新）' : null);
+    if (!tag) {
+      rec('ok', 'GitHub Release', '无法查询最新版本', null);
+    } else {
+      const c = cmpVer(tag, currentVersion);
+      if (c > 0) rec('warn', 'GitHub Release', '最新发布 ' + tag + '，当前 v' + currentVersion,
+        '有更新版本可用：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases（本检查不会自动更新）');
+      else if (c === 0) rec('ok', 'GitHub Release', '已发布（' + tag + '）', null);
+      else rec('warn', 'GitHub Release', 'v' + currentVersion + ' 尚未发布（最新 ' + tag + '）',
+        '按 docs/release-guide-v' + currentVersion + '.md 完成审批与发布；未发布前不要把下一个版本 bump 上去');
+    }
+
+    // Windows 上 npm 是 npm.cmd，不经 shell 无法直接 spawn（与上面的 npm whoami 同理）。
+    const npmr = run('npm', ['view', 'disk-clean', 'version'], { timeout: 20000, shell: true });
+    const npmLatest = npmr.code === 0 ? (npmr.out || '').trim() : '';
+    if (!npmLatest) {
+      rec('ok', 'npm 渠道', '无法查询（不影响发布）', null);
+    } else if (cmpVer(npmLatest, currentVersion) < 0) {
+      rec('warn', 'npm 渠道', 'npm 最新 ' + npmLatest + '，落后于 v' + currentVersion,
+        'npm 渠道需显式发布（publish-release.ps1 <ver> -PublishNpm），或明确放弃该渠道并在 README 写清');
+    } else {
+      rec('ok', 'npm 渠道', 'npm 最新 ' + npmLatest, null);
+    }
   }
 
   // --- 输出 ---
