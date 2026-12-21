@@ -1,13 +1,13 @@
 # 发版指南 v0.9.0
 
-> ## ⏳ 已提交、待发布（2026-12-21 复核）
+> ## ✅ 已发布（2026-12-21 回填）
 >
-> - 代码：v0.9.0 已在 `master`（`181fbf4` 及之后至 `f0ad003` 的复盘与发布收口提交；生成本指南时 `v0.8.1..HEAD` 共 43 个提交，基线 `f0ad003`；提交本指南后多 1 条文档提交，doctor 的发布指南新鲜度检查会忽略仅修改本指南的提交）。**没有 v0.9.0 tag / GitHub Release**（最新 Release 仍为 v0.8.1）。
-> - npm：`dist-tags.latest` 仍为 **0.7.1**，v0.9.0 未发布。
-> - `GH_TOKEN` / `NPM_TOKEN` 当前均返回 401，发布审批必须由人执行；下面的清单保留为执行记录。
-> - `[Unreleased]` 已并入 `[0.9.0]`；发布前仍需人工构建最终产物、审批与发布（按下方清单）。
-> - 发布后：更新 WinGet 清单（`node scripts/sync-winget.js --version 0.9.0 --sha256 <hex> --date <YYYY-MM-DD>` → `--check` → `winget validate`）并提交 `microsoft/winget-pkgs` PR；回填本文件顶部状态头。
-> - 发布完成后在本文件顶部回填 tag、资产、commit 与校验结果（格式参考 `docs/release-guide-v0.8.1.md`）。
+> - GitHub Release：**v0.9.0**（非 draft / 非 prerelease），tag `v0.9.0` → commit `5af7f1abfd88dbe2118f0d6590816bf75f582ebc`，6 个资产齐全（引擎 / 安装器 / 两个 `.sha256` / `SHA256SUMS.txt` / `checksums.txt`）：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.9.0
+> - 校验：安装器 sha256 `a55bcea2f90c7477db56d5031e900da91a8b5c3c22ef24bc03a72ed22a2f8846`；引擎 exe sha256 `ca91790530b7bbf4f7415dacf86e6c55b42cd7f8c0890534dff1b8bed8494060`；`publish-release.ps1` 回下载断言通过。
+> - 审批/执行：码头看板审批 `AR-20261221-0006-4f85`（批准人 杜泽军）；wharf job `J-20261221-000178-f872` succeeded；测试证据 `EV-20261221-001`（34/34）。
+> - npm：**仍为 0.7.1**（本次码头 provider 不带 `-PublishNpm`，且 `NPM_TOKEN` 当前 401）；需刷新 token 后另行发布。
+> - WinGet：三份清单已同步到 0.9.0（`scripts/sync-winget.js --check` 通过；临时目录 `winget validate` 通过）；`microsoft/winget-pkgs` PR 尚未提交。
+> - 过程记录：首次看板审批 job `J-20261221-000177-e290` 因凭据文件里的旧 GH token 401 在 preflight 失败（零副作用、审批已消费）；用 `gh` keyring 的 token 修复凭据文件后，重新生成 `AR-20261221-0006-4f85` 并成功。
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。

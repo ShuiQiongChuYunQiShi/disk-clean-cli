@@ -22,7 +22,7 @@
 - **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
 - `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
 
-> The npm channel is still at **0.7.1**, and the latest GitHub Release is **v0.8.1**: v0.9.0 is committed on `master` but has not been tagged or released yet. To try v0.9.0 today, build from source (`git clone` + `npm ci`); the Release exe will include it once v0.9.0 ships.
+> The npm channel is still at **0.7.1**: use the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page to download **v0.9.0** (tag `v0.9.0`, released 2026-12-21) until the npm package is updated.
 
 ## What's new in v0.7.2
 
@@ -133,9 +133,9 @@ disk-clean scan D:\
 ```
 
 > The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
-> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.8.1**;
-> v0.9.0 is not tagged or released yet. Build from source for current capabilities;
-> `npm install -g disk-clean@latest` only gives the older published build.
+> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.9.0**
+> (released 2026-12-21) with the Windows exe and installer; use the Release exe or build from
+> source for current capabilities; `npm install -g disk-clean@latest` still gives the older published build.
 
 ### Option C — MCP server (AI-driven, works with any client)
 

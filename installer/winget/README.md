@@ -8,15 +8,15 @@
 | `ShuiQiongChuYunQiShi.disk-clean.installer.yaml` | 安装包 URL / SHA256 / 安装方式 |
 | `ShuiQiongChuYunQiShi.disk-clean.locale.en-US.yaml` | 英文展示信息 |
 
-## 提交前必须核对（当前清单为 v0.8.1；v0.9.0 已提交但截至 2026-12-21 尚未发布）
+## 提交前必须核对（当前清单已同步到 v0.9.0，2026-12-21；PR 尚未提交）
 
-1. **InstallerUrl 必须是已发布的 Release 资产地址**。当前三份 manifest 指向 v0.8.1。
-   发布后要验证它真的能下载（`curl -I`）——WinGet 的自动校验会拉这个 URL，404 会让 PR 直接失败。
-2. **InstallerSha256 必须与 Release 上那份文件一致**。当前值在
-   `ShuiQiongChuYunQiShi.disk-clean.installer.yaml` 里，取自 v0.8.1 Release 的 `SHA256SUMS.txt`。
+1. **InstallerUrl 必须是已发布的 Release 资产地址**。当前三份 manifest 指向 v0.9.0
+   （2026-12-21 发布，资产已存在）；验证它真的能下载（`curl -I`）——WinGet 的自动校验会拉这个 URL。
+2. **InstallerSha256 必须与 Release 上那份文件一致**。当前值与 v0.9.0 Release 的
+   `disk-clean-setup-0.9.0.exe` 一致，由 `scripts/sync-winget.js` 写入。
    - 不在本文件复制哈希：清单才是唯一事实源，文档里的副本每次都会漂移（本文件曾长期写着 v0.7.2 的值）。
    - 提交 PR 前若 Release 有变动，以 Release 的 `SHA256SUMS.txt` 为准重核。
-   - **v0.9.0 发布后**（顺序不可颠倒，Release 不存在时 SHA/URL 没有真值）：
+   - **下次发布顺序**（Release 不存在时 SHA/URL 没有真值）：
      1. 人工完成审批与 `scripts/publish-release.ps1 0.9.0 -PublishNpm`，确认 Release 资产可下载；
      2. 取 Release 的 `SHA256SUMS.txt`，或本地 `gui/dist/disk-clean-setup-0.9.0.exe.sha256`；
      3. 同步三份清单（自动更新版本/日期/URL/SHA）：
@@ -35,8 +35,15 @@
 ## 本地校验
 
 ```powershell
-node scripts/sync-winget.js --check --allow-pending   # 发布前：内部一致性
-winget validate installer/winget
+node scripts/sync-winget.js --check                   # 已发布：内部一致 + 版本匹配
+node scripts/sync-winget.js --check --allow-pending   # 发布前：仅内部一致
+# winget validate 要求目录里只有 manifest 文件（README.md 会导致校验失败）
+$tmp = Join-Path $env:TEMP "winget-validate-disk-clean"
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $tmp | Out-Null
+Copy-Item installer\winget\*.yaml $tmp
+winget validate $tmp
+Remove-Item $tmp -Recurse -Force
 winget install --manifest installer/winget
 ```
 

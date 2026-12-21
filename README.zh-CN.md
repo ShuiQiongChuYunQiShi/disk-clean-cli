@@ -18,7 +18,7 @@
 - **运行期依赖不再是零。** 仅有 `jpeg-js` 与 `pngjs`（纯 JS 图片解码）；CI 断言白名单。
 - `npm run bench` 同根目录对比 walk 与 MFT；`exports` map 暴露稳定 API；GitHub Actions 固定 commit SHA，并接入 zizmor 与 Dependabot。
 
-> npm 渠道仍停留在 **0.7.1**，GitHub 最新 Release 仍为 **v0.8.1**：v0.9.0 已提交在 `master`，但**尚未打 tag、尚未发布**。现在要试用 v0.9.0 请从源码构建（`git clone` + `npm ci`）；发布后 Release 的 exe 才会包含这些能力。
+> npm 渠道仍停留在 **0.7.1**；GitHub Release **v0.9.0** 已于 2026-12-21 发布（tag `v0.9.0`），Windows exe/安装器可从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载，npm 包待更新。
 
 ## v0.7.2 更新内容
 
@@ -135,8 +135,8 @@ disk-clean scan D:\
 ```
 
 > npm 渠道停留在 **0.7.1**（最后发布于 2026-09-12），早于 GUI 拆分、MCP 两阶段 token 与相似图片检测。
-> GitHub 最新 Release 为 **v0.8.1**，v0.9.0 尚未打 tag / 尚未发布。需要当前能力请从源码构建；
-> `npm install -g disk-clean@latest` 只会装到旧的已发布版本。
+> GitHub 最新 Release 为 **v0.9.0**（2026-12-21），含 Windows exe 与安装器；需要当前能力可用 Releases 的 exe 或从源码构建；
+> `npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 

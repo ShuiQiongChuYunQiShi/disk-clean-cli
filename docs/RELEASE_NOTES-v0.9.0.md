@@ -95,15 +95,18 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 - 门禁：CHANGELOG 覆盖 + release-guide 新鲜度、`.ps1` ASCII 进套件、CI 跑 MCP E2E 且拉全历史、
   CI build attestation（仅 CI 产物）、WinGet 清单同步/校验工具。
 - 新增门禁均做注入验证（放回缺陷必红）；runner 不触碰真实 `~/.disk-clean`（T1 通过）。
+- 发布：2026-12-21 经码头看板审批（`AR-20261221-0006-4f85`，批准人 杜泽军）与 wharf job
+  `J-20261221-000178-f872` 发布 GitHub Release v0.9.0（非 draft，6 资产；tag `v0.9.0` → `5af7f1a`）。
 
 ## 七、已知限制
 
 - MCP 仍是同步 `tools/call`，没有流式进度或 job id；渐进式读取是分页，不是推送。
 - 相似图片只支持 JPEG/PNG；HEIC/WebP 等未支持。
-- 发布脚本的 `-ApprovalFile` 路径目前只有伪造审批文件的测试，
-  真实端到端发布仍是发布时的最终验证。
-- WinGet PR 尚未提交；三份清单仍为 0.8.1，等待 v0.9.0 Release 存在后运行
-  `node scripts/sync-winget.js --version 0.9.0 --sha256 <hex> --date <YYYY-MM-DD>` 更新并校验。
+- 发布审批：v0.9.0 已通过码头看板审批（commit 级）并走通真实 `publish-release.ps1`；
+  本机命令行 `approval.js confirm` 路径仍只有测试覆盖。
+- WinGet 三份清单已同步到 0.9.0 并通过 `winget validate`（临时目录）；`microsoft/winget-pkgs` PR 尚未提交。
+- npm 渠道尚未发布 v0.9.0（`dist-tags.latest` 仍为 0.7.1）：当前 `NPM_TOKEN` 401，且本次码头 provider
+  不带 `-PublishNpm`；需刷新 token 后另行发布。
 - Build attestation 目前只覆盖 CI 构建的 exe；`publish-release.ps1` 上传的本机 Release 资产
   字节不同，不在此证明范围内（见 `SECURITY.md` 与 `docs/RELEASE-PLAYBOOK.md`）。
 - 无代码签名。
