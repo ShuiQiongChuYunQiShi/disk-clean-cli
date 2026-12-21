@@ -9,10 +9,10 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
-## [Unreleased]
+## [0.9.0] - 2026-12-21
 
-> v0.9.0 尚未打 tag / Release。以下是 `181fbf4` 之后的发布前整改与 2026-12-21 复盘整改；
-> 并入 v0.9.0 还是另发 0.9.1 需人工决定（见 `docs/RETROSPECTIVE-2026-12-21.md`）。
+> v0.9.0 尚未打 tag / Release。本节包含 2026-12-12 主体提交，以及 `181fbf4` 之后的
+> 发布前整改与 2026-12-21 复盘/发布收口提交（全部随 v0.9.0 一并交付）。
 
 ### 2026-12-16 发布前整改（`181fbf4` 之后 11 个提交）
 
@@ -68,7 +68,7 @@
   - `.github/workflows/build.yml`：新增源码形态 MCP E2E 步骤（此前只在本地 dev verify 跑，
     v0.9.0 契约变更因此长期未被发现）。
   - `test/release-env.js`：不再硬编码 0.8.1，改读 `lib/version.js` 的 `VERSION`。
-- 全量套件增至 33/33（新增 2 个套件），覆盖率复跑 84.11%（阈值 81%）；
+- 复盘批次全量套件增至 33/33（新增 2 个套件），覆盖率复跑 84.11%（阈值 81%）；
   `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 移除过期条目 `scripts/mcp-e2e.js`
   （新测试以子进程运行它，已进入采集，过期登记按门禁规则报错后清理）。
 
@@ -78,14 +78,23 @@
 - **GUI 相似图片视图与 `POST /api/similar`**（`ddd2223`）：只读端点，roots 缺省复用最近报告范围、绝不默认全盘，
   groups 默认上限 50/最大 200；新增高级页「相似图片」Tab（阈值 0–7、加载/空/错误/截断态、只读提示），
   相似组携带每文件 `bytes` 与 `totalBytes`；关闭能力矩阵 §3 唯一未修欠债。
+- **WinGet 清单工具链**（`705e11f`）：新增 `scripts/sync-winget.js`（发布后用一条命令同步
+  `PackageVersion`/`ReleaseDate`/`InstallerUrl`/`InstallerSha256`，`--check` 校验三份清单内部一致与
+  `--allow-pending` 待发布语义）与 `test/winget-manifest.js`（套件 31→32，总数 34/34）；
+  `installer/winget/README.md` 写明 0.9.0 发布后步骤与 `microsoft/winget-pkgs` PR 路径；
+  当前清单仍为 0.8.1（发布前不预填假 SHA）。
 
 #### Changed
 - **MFT 概览预扫默认化**（`1acea6c`）：单盘符根扫描不再要求 `--suggest` 即默认尝试 MFT 概览（失败/无权限/非 NTFS
   自动降级）；新增配置 `scan.mftPrepass`（默认 true），`--no-mft` / MCP `mft:false` / GUI 复选框均可关闭；
   CLI 修复 `--no-*` 开关吞根路径；MCP `disk_scan` 单独返回 `mftOverview`/`mftSkippedReason`（绝不混入决策字段）；
   `/api/config` 改用 `configLib.setKey`（布尔不再存成字符串、拒绝原型键）。
-
-## [0.9.0] - 2026-12-12
+- **发布文档门禁**（`87ff821`）：新增 `scripts/release-docs.js`；`docs-consistency` 检查当前版本范围内的
+  `feat`/`fix` 提交短 hash 是否出现在待发布文本（支持提交正文 `Changelog: none` 豁免）；`dev.js doctor`
+  增加「发布指南新鲜度」软警告；`release-guide` 输出「生成基线」；CI checkout 改 `fetch-depth: 0`。
+- **CI 构建证明**（`b1c87c8`）：tag push / workflow_dispatch 对 CI 构建的 `dist/disk-clean-win-x64.exe`
+  生成 `actions/attest-build-provenance`（pin 到 v4.2.2）；范围限制已写明：发布脚本上传的本机产物
+  字节不同，attestation 只覆盖 CI 产物（不声称覆盖 Release 资产）。
 
 > 主题：**AI 接入从"命令封装"变成"可审计的两阶段代理协议"，并补上相似图片检测。**
 > 本版有一个 breaking change：MCP 破坏性工具执行必须携带 dry-run 签发的一次性

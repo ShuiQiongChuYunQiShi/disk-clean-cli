@@ -5,7 +5,7 @@ description: disk-clean 的制作与发布速查。加载时机：做/改 CLI、
 
 # release-sop —— disk-clean 制作与发布流程（速查 + 指针）
 
-> 维护元数据：适用版本 v0.9.x ｜ 最后校验 2026-12-16 ｜ 维护人：仓库维护者
+> 维护元数据：适用版本 v0.9.x ｜ 最后校验 2026-12-21 ｜ 维护人：仓库维护者
 > 完整权威流程：`docs/RELEASE-PLAYBOOK.md`。GUI 专项细节：`skills/gui-development/SKILL.md`。
 > 历史归档（**不是当前待办**）：`docs/OPTIMIZATION-PLAN.md`、`docs/PROCESS-REVIEW.md`、`docs/GUI-PLAN.md`。
 

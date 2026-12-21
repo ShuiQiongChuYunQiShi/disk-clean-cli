@@ -12,7 +12,8 @@
 
 - **两阶段确认 token。** 破坏性 MCP 工具的 dry-run 现在返回一次性 `confirmToken`；执行必须传 `confirm:true` **加** 该 token，且 token 绑定工具、动作、规范化后的 type/paths、当前报告指纹与会话（10 分钟过期、成功即作废）。**对只传 `confirm:true` 的 MCP 客户端是破坏性变更。**
 - **渐进式读取。** `disk_report` 的数组 section 支持 `offset`，并返回 `total` / `nextOffset`。
-- **相似图片。** `disk-clean similar [roots...]` 与 MCP `disk_similar_images`（只读；dHash + 分段索引；JPEG/PNG）。
+- **相似图片。** `disk-clean similar [roots...]`、MCP `disk_similar_images` 与 GUI「相似图片」Tab（`POST /api/similar`），全部只读（dHash + 分段索引；JPEG/PNG）。
+- **MFT 概览默认开启。** 单个 NTFS 盘符根扫描会先尝试 MFT 概览预扫（需管理员，失败自动降级）；可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。概览为粗分类，绝不作为清理决策依据。
 - **当前 15 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`。
 - **运行期依赖不再是零。** 仅有 `jpeg-js` 与 `pngjs`（纯 JS 图片解码）；CI 断言白名单。
 - `npm run bench` 同根目录对比 walk 与 MFT；`exports` map 暴露稳定 API；GitHub Actions 固定 commit SHA，并接入 zizmor 与 Dependabot。

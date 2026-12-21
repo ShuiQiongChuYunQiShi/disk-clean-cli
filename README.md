@@ -16,7 +16,8 @@
 
 - **Two-phase confirmation tokens.** A destructive MCP tool's dry-run now returns a one-shot `confirmToken`; executing requires `confirm:true` **plus** that token, bound to the tool, the action, the normalized type/paths, the current report fingerprint and the session (10-minute expiry, consumed once). **Breaking change for MCP clients that sent `confirm:true` alone.**
 - **Progressive reads.** `disk_report` array sections accept `offset` and return `total` / `nextOffset`.
-- **Similar images.** `disk-clean similar [roots...]` and the `disk_similar_images` MCP tool (read-only; dHash + a segment index; JPEG/PNG).
+- **Similar images.** `disk-clean similar [roots...]`, the `disk_similar_images` MCP tool, and a **Similar Images** GUI tab (`POST /api/similar`), all read-only (dHash + a segment index; JPEG/PNG).
+- **MFT overview is on by default.** A single NTFS drive-root scan first tries an MFT overview prepass (needs admin; falls back automatically). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. The overview is coarse and is never used for cleanup decisions.
 - **15 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`.
 - **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
 - `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
