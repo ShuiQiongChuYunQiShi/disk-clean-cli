@@ -1,31 +1,44 @@
 # 发版指南 v0.9.0
 
-> ## ⏳ 已提交、待发布（2026-12-16 复核）
+> ## ⏳ 已提交、待发布（2026-12-21 复核）
 >
-> - 代码：v0.9.0 已在 `master`（`181fbf4` 及之后的复盘整改提交），**没有 v0.9.0 tag / GitHub Release**（最新 Release 仍为 v0.8.1）。
+> - 代码：v0.9.0 已在 `master`（`181fbf4` 及之后的复盘整改提交；生成本指南时 HEAD=`127cdd7`，`v0.8.1..HEAD` 共 35 个提交；提交本指南后多 1 条文档提交），**没有 v0.9.0 tag / GitHub Release**（最新 Release 仍为 v0.8.1）。
 > - npm：`dist-tags.latest` 仍为 **0.7.1**，v0.9.0 未发布。
 > - `GH_TOKEN` / `NPM_TOKEN` 当前均返回 401，发布审批必须由人执行；下面的清单保留为执行记录。
+> - 发布前需人工决定版本策略：`[Unreleased]` 并入 v0.9.0，还是另发 0.9.1（见 `docs/RETROSPECTIVE-2026-12-21.md` §9）。
 > - 发布完成后在本文件顶部回填 tag、资产、commit 与校验结果（格式参考 `docs/release-guide-v0.8.1.md`）。
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-16T10:37:45.746Z
+> 生成时间：2026-12-21T10:25:29.582Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.8.1..HEAD`（previous tag），共 23 个提交
-- 净变更：1804 行（+2237 / -433），变更级别 **L**
-- 产品代码（bin/lib/gui）净变更：510 行
+- 区间：`v0.8.1..HEAD`（previous tag），共 35 个提交
+- 净变更：3223 行（+4032 / -809），变更级别 **L**
+- 产品代码（bin/lib/gui）净变更：633 行
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | feat | 3 | 新能力 |
-| fix | 6 | 缺陷修复 |
-| 其他 | 14 | 文档/测试/构建等 |
+| fix | 12 | 缺陷修复 |
+| 其他 | 20 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `127cdd7` docs: add the 2026-12-21 retrospective and register it
+- `5faad52` docs: record the post-v0.9.0 remediation in the changelog and release notes
+- `15ed1a4` fix: close retrospective findings and gate the regressions
+- `452b867` fix(build): keep build-installer.ps1 ASCII-only
+- `22bb374` fix(build): keep build-sea.ps1 ASCII-only for PowerShell 5.1
+- `f83bb42` chore: make the build chain and repo governance fail closed
+- `a17cbf0` fix: harden the P2 edges found by the retrospective
+- `5e9687f` chore: group Dependabot updates and classify every CLI command
+- `de8bc9d` docs: correct current-state claims and gate them
+- `57fde60` fix(dedup): persist rollback records per group, with real keep/size
+- `f192e5a` fix(gates): close four blind spots found by the retrospective
+- `4d19589` docs(release): mark v0.9.0 as committed but unpublished
 - `5450b66` fix(dev): report Release and npm channels separately in doctor
 - `214bf09` test(e2e): make MCP E2E follow the two-phase token contract
 - `181fbf4` release: v0.9.0 - MCP two-phase tokens, similar images, CI hardening
