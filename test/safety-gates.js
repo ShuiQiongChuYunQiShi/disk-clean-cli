@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const guard = require('../lib/guard.js');
 const dedup = require('../lib/dedup.js');
+const audit = require('../lib/audit.js');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
@@ -211,6 +212,16 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       fs.writeFileSync(t, JSON.stringify([{ a: 1 }]), 'utf8');
       const parsed = JSON.parse(fs.readFileSync(t, 'utf8'));
       assert(Array.isArray(parsed) && parsed[0].a === 1, 'B3 映射文件应可正常解析');
+      // 同一类问题：audit.writeJson 也被 dedup-map 使用（现在每组硬链接后都落盘）。
+      // 半截 JSON 会让 readJson 静默返回 null，之前的回滚记录全部丢失。
+      const auditSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'audit.js'), 'utf8');
+      assert(/function writeJson[\s\S]{0,400}renameSync/.test(auditSrc),
+        'B3 writeJson 必须原子写（临时文件 + rename）；dedup-map 逐组落盘，半截 JSON 会丢全部回滚记录');
+      const t2 = path.join(tmp, 'atomic2.json');
+      assert(audit.writeJson(t2, { ok: true }) === true, 'B3 audit.writeJson 应成功');
+      assert(JSON.parse(fs.readFileSync(t2, 'utf8')).ok === true, 'B3 audit.writeJson 应写出完整 JSON');
+      assert(!fs.readdirSync(tmp).some(function (f) { return f.indexOf('atomic2.json.tmp-') === 0; }),
+        'B3 原子写不应残留临时文件');
     }
     n++;
 

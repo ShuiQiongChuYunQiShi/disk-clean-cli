@@ -34,7 +34,7 @@
 - 其他文件必须在 `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 登记原因，否则失败。
 - 登记项一旦被实际采集到 → 按“登记过期”失败，避免白名单变成永久借口。
 
-当前登记：`lib/serve.js`（长驻 serve 子进程被测试 kill，V8 无法 flush），以及 6 个以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`coverage`、`dev`、`mcp-e2e`）。
+当前登记：`lib/serve.js`（长驻 serve 子进程被测试 kill，V8 无法 flush），以及 5 个以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`coverage`、`dev`）。`scripts/mcp-e2e.js` 因 `test/e2e-cleanup.js` 以子进程运行失败路径而进入采集，已按"登记过期"规则从白名单移除（2026-12-21）。
 
 注入验证（2026-12-16 实测）：临时把 `lib/serve.js` 加入 `KEY_FILES` 并从白名单删除，`--check` 输出
 `FAIL coverage: key module(s) have no coverage data at all: lib/serve.js` 与

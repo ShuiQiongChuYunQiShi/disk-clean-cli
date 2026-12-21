@@ -95,6 +95,14 @@ jobs:
         # there (an unregistered test never runs, locally or in CI).
         run: node test/all.js
 
+      - name: MCP E2E (source form)
+        # Not part of test/all.js: it starts the real stdio server and walks the
+        # two-phase confirmToken contract end to end. v0.9.0 changed that contract
+        # and the stale E2E script went unnoticed because it only ran in local
+        # `dev verify` (fixed in 214bf09). Run it in CI so the contract cannot
+        # drift silently again.
+        run: node scripts/mcp-e2e.js
+
       - name: Coverage gate
         # The global threshold is blind to a single untested branch, so coverage.js
         # also enforces a per-file floor and higher thresholds for key modules.

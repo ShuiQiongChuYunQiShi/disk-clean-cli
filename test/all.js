@@ -38,6 +38,8 @@ const suites = [
   'capability-matrix.js',
   'wharf-doc-consistency.js',
   'similar-images.js',
+  'e2e-cleanup.js',
+  'ps1-ascii.js',
 ];
 
 let failed = 0;

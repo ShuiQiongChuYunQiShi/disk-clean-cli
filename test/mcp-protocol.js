@@ -464,6 +464,26 @@ async function main() {
   assert(byId[2] && byId[2].result.tools.length >= 12, 'B 子进程 tools/list');
   assert(byId[3] && byId[3].result && !byId[3].result.isError, 'B 子进程 tools/call disk_drives');
 
+  // B2. stdin 关闭后必须等已入队的异步 tools/call 跑完并写出响应
+  // 旧实现 close 时直接 process.exit(0)：一个慢工具会被半途杀掉、响应丢失。
+  {
+    const serverEntry = path.join(__dirname, '..', 'lib', 'mcp', 'server.js');
+    const script = "const {createServer}=require(" + JSON.stringify(serverEntry) + ");" +
+      "const s=createServer({tools:[{name:'slow',description:'slow',inputSchema:{type:'object',properties:{}}," +
+      "handler:async function(){await new Promise(function(r){setTimeout(r,150)});return {ok:true,slow:true};}}]});s.start();";
+    const slow = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let slowOut = '';
+    slow.stdout.on('data', function (d) { slowOut += d.toString('utf8'); });
+    slow.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'slow', arguments: {} } }) + '\n');
+    slow.stdin.end();
+    const slowCode = await new Promise(function (resolve) {
+      const t = setTimeout(function () { try { slow.kill() } catch (e) {} resolve('timeout') }, 15000);
+      slow.on('close', function (code) { clearTimeout(t); resolve(code) });
+    });
+    assert(slowCode === 0, 'B2 stdin 关闭后应等队列完成再以 0 退出，实际 ' + slowCode);
+    assert(/slow[\s\S]{0,20}true/.test(slowOut), 'B2 已入队的慢 tools/call 必须在退出前写出响应，实际输出：' + slowOut.slice(0, 200));
+  }
+
   // A13. 工具执行路径不得读 stdin，也不得 process.exit（静态检查）
   //
   // 这条来自参考项目的一个真实缺陷：它的 MCP 部署工具在没有 approvalFile 时会去读

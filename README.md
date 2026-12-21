@@ -21,7 +21,7 @@
 - **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
 - `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
 
-> The npm channel is still at **0.7.1**: use the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) exe (or build from source) to get v0.9.0 capabilities.
+> The npm channel is still at **0.7.1**, and the latest GitHub Release is **v0.8.1**: v0.9.0 is committed on `master` but has not been tagged or released yet. To try v0.9.0 today, build from source (`git clone` + `npm ci`); the Release exe will include it once v0.9.0 ships.
 
 ## What's new in v0.7.2
 
@@ -132,8 +132,9 @@ disk-clean scan D:\
 ```
 
 > The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
-> two-phase MCP tokens and similar-image detection. Use the Releases exe or build from source
-> for current capabilities; `npm install -g disk-clean@latest` only gives the older published build.
+> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.8.1**;
+> v0.9.0 is not tagged or released yet. Build from source for current capabilities;
+> `npm install -g disk-clean@latest` only gives the older published build.
 
 ### Option C — MCP server (AI-driven, works with any client)
 
@@ -323,7 +324,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (29 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
+npm test          # full suite (31 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```
@@ -339,7 +340,7 @@ See [docs/RELEASE-PLAYBOOK.md](docs/RELEASE-PLAYBOOK.md) — the step-by-step SO
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete (config rules, scheduled scans, MFT fast scan, SMART health, full-disk dedup, per-user quota, restore points, i18n); what comes next is in its §18 successor section.
+See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete; the file is kept as a history of capability development. Next steps are in [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md).
 
 ## License
 

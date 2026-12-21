@@ -38,7 +38,10 @@ for (const line of section.split('\n')) {
   if (cells.length < 4) continue;
   if (cells[0] === '能力') continue;                                   // 表头
   if (/^-+$/.test(cells[1].replace(/[-\s]/g, ''))) continue;           // 分隔行
-  rows.push({ name: cells[0], cli: ticks(cells[1]), mcp: ticks(cells[2]), gui: ticks(cells[3]) });
+  rows.push({
+    name: cells[0], cli: ticks(cells[1]), mcp: ticks(cells[2]), gui: ticks(cells[3]),
+    raw: { cli: cells[1], mcp: cells[2], gui: cells[3] },
+  });
 }
 assert(rows.length >= 15, '矩阵解析出的能力行太少（' + rows.length + '），解析可能有误');
 
@@ -97,7 +100,9 @@ const debt = doc.slice(doc.indexOf('## 3.'), doc.indexOf('## 4.'));
 // 当前没有未修复的欠债。留空数组不是"检查被关掉了"：下面的循环仍然会校验每一项
 // （将来新增欠债时在这里登记即可），而且额外断言 §3 必须**保留已修复记录**——
 // 修好一项就从欠债表移走，但不能连"它曾经存在"一起删掉，否则同一个不对称会被重新引入。
-const DEBT_PATTERNS = [];
+const DEBT_PATTERNS = [
+  { key: 'GUI 没有相似图片检测', match: /GUI 没有相似图片检测/ },
+];
 for (const d of DEBT_PATTERNS) {
   assert(d.match.test(debt),
     '§3 里登记的「' + d.key + '」不见了。若确实已修复，请把该行移入"已修复"小节；' +
@@ -106,6 +111,42 @@ for (const d of DEBT_PATTERNS) {
 assert(/已修复/.test(debt),
   '§3 必须保留"已修复"记录：欠债修好后从待办表移走是对的，但连它曾经存在也删掉，' +
   '同一个能力不对称就会在下次重构时被重新引入。');
+
+// ---------------------------------------------------------------- ③b. §2 散文不得与 §1 矛盾
+// 旧文里 §2 写着「GUI 没有报告历史」，而 §1 那一行的 GUI 列早已是 `/api/reports`、
+// §3 也把它记为"已修"。§3 的守门管不到 §2 的说明文字。这里机械核对：
+// §2 里每一条「GUI 没有 X」，矩阵中含 X 的能力行 GUI 列必须真的是空的。
+const sec2Start = doc.indexOf('## 2.');
+const sec3Start = doc.indexOf('## 3.');
+const sec2 = doc.slice(sec2Start, sec3Start);
+for (const line of sec2.split('\n')) {
+  if (!/^\|/.test(line)) continue;
+  const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+  if (cells.length < 2) continue;
+  const m = /GUI\s*没有\s*([^（|]+)/.exec(cells[0]);
+  if (!m) continue;
+  const what = m[1].replace(/`/g, '').trim();
+  if (!what) continue;
+  const contradicted = rows.find((r) => r.name.indexOf(what) >= 0 && r.gui.length > 0);
+  assert(!contradicted,
+    '§2 写着「GUI 没有' + what + '」，但 §1 的「' + (contradicted && contradicted.name) +
+    '」行已声明 GUI 入口：' + (contradicted ? contradicted.gui.join(', ') : '') +
+    '（文档自相矛盾，改一边必须同步另一边）');
+}
+
+// ---------------------------------------------------------------- ③c. 每个空单元格都要有解释
+// 矩阵开头约定：`—` 要么是 §2 的有理由差异，要么是 §3 的待补能力。
+// 旧文档的「相似图片 GUI —」两处都没写，读者无法区分"设计"还是"遗漏"。
+// 现在强制：任何一列为 — 的能力行，其名称（去掉括号说明）必须出现在 §2 或 §3 里。
+const sec23 = doc.slice(sec2Start, doc.indexOf('## 4.'));
+for (const r of rows) {
+  const emptyFaces = ['cli', 'mcp', 'gui'].filter((k) => r.raw[k] === '—' || r.raw[k] === '');
+  if (!emptyFaces.length) continue;
+  const base = r.name.replace(/（[^）]*）/g, '').trim();
+  assert(sec23.indexOf(base) >= 0,
+    '§1 的「' + r.name + '」在 ' + emptyFaces.join('/') + ' 列是空的（—），但 §2/§3 没有解释原因。' +
+    '有理由的差异写进 §2，待补的能力登记进 §3——不要让读者猜。');
+}
 
 // ---------------------------------------------------------------- ④ 反向一致性：修好了就要登记
 // 只做一条可机器判定的：报告历史在 CLI 与 MCP 都已可用，那么 §3 第 1 项

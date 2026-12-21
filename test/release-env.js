@@ -15,6 +15,7 @@ const { spawnSync } = require('child_process');
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
 const ROOT = path.join(__dirname, '..');
+const { VERSION } = require('../lib/version.js');
 const SCRIPT = path.join(ROOT, 'scripts', 'publish-release.ps1');
 const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';
 const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -27,7 +28,7 @@ for (const k of Object.keys(process.env)) {
 }
 env.PATH = path.join(SYSTEM_ROOT, 'System32');
 
-const r = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '0.8.1', '-EnvCheck'], {
+const r = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, VERSION, '-EnvCheck'], {
   env: env,
   encoding: 'utf8',
   timeout: 120000,

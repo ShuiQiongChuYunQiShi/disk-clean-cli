@@ -29,6 +29,16 @@ function assert(cond, msg) { if (!cond) throw new Error('ASSERT: ' + msg) }
 // 自动测试树：故意不放在系统临时目录下。整棵树若位于 ...\Temp\ 下，
 // 所有文件都会被 junk 规则当成临时垃圾，白名单负例和 dedup 场景就失去意义。
 let autoTree = null;
+let HOME = null;
+let child = null;
+// 失败路径必须也清理：.catch 里的 process.exit(1) 会跳过挂在 Promise 上的 .finally，
+// 2026-12-16 就因此在仓库根留下过 .dsk-e2e-* 隔离树（另一个是 dsk-e2e-home-* 临时目录）。
+// process.on('exit') 在 process.exit() 时同样会同步执行。
+function cleanup() {
+  if (autoTree) { try { fs.rmSync(autoTree, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ } }
+  if (HOME) { try { fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ } }
+}
+process.on('exit', cleanup);
 function makeTree() {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(repoRoot, '.dsk-e2e-')));
   const mk = (p) => fs.mkdirSync(path.join(base, p), { recursive: true });
@@ -56,10 +66,10 @@ if (!root) { autoTree = makeTree(); root = autoTree; console.log('# auto test tr
 else if (!fs.existsSync(root)) { console.error('test root not found: ' + root); process.exit(1) }
 
 // 隔离状态目录，避免污染真实 ~/.disk-clean
-const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-e2e-home-'));
+HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-e2e-home-'));
 const entry = exe ? path.resolve(exe) : path.join(__dirname, '..', 'bin', 'disk-clean-mcp.js');
 const childArgs = exe ? ['mcp'] : [entry];
-const child = spawn(exe || process.execPath, childArgs, {
+child = spawn(exe || process.execPath, childArgs, {
   env: Object.assign({}, process.env, { USERPROFILE: HOME, HOME: HOME }),
   stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
 });
@@ -259,13 +269,10 @@ const log = console.log;
   log('== stderr（诊断信息，应非空但只出现在这里）');
   log('   ' + err.trim().split('\n').join('\n   '));
 
-  try { fs.rmSync(HOME, { recursive: true, force: true }) } catch (e) {}
   if (bad > 0) { console.error('FAIL: stdout 混入了非协议输出'); process.exit(1) }
   console.log('\nE2E PASS');
 })().catch(function (e) {
   console.error('E2E FAIL: ' + (e && e.stack ? e.stack : String(e)));
-  try { child.kill() } catch (e2) {}
+  try { if (child) child.kill() } catch (e2) {}
   process.exit(1);
-}).finally(function () {
-  if (autoTree) { try { fs.rmSync(autoTree, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ } }
-});
+}).finally(cleanup);

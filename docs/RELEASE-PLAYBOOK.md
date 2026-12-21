@@ -137,7 +137,7 @@ v0.7.0 在 MCP 工具描述里承诺了三个从未被读取的配置项，而�
    │     stdio JSON-RPC 2.0，15 个工具全是 lib/* 的薄封装
    │     任意 MCP 客户端可用：DeepSeek Harness / Claude Desktop / Cursor
    └─► GUI 桌面端（WebView2 原生窗口）：gui/ + lib/serve.js（前端 + HTTP 服务层）
-            ├─ C# 壳（WinForms+WebView2，.NET 8 框架依赖单 exe ~24MB，UAC 提权）
+            ├─ C# 壳（WinForms+WebView2，.NET 8 框架依赖单 exe ~24MB，asInvoker 按需提权）
             │    spawn engine.exe serve --port <p> --token <t> --web <dir>
             ├─ lib/serve.js：REST 化（仅绑 127.0.0.1 + Bearer 鉴权）
             └─ gui/web/：零依赖暗色仪表盘（主页极简 + 高级 Tab，双语）
@@ -265,7 +265,7 @@ v0.7.0 在 MCP 工具描述里承诺了三个从未被读取的配置项，而�
 
 ```
 disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB）
-  ├─ app.manifest requireAdministrator（UAC 提权，磁盘分析必需）
+  ├─ app.manifest asInvoker（按需提权；MFT/SMART/配额 缺权限时明确提示）
   ├─ TcpListener(IPAddress.Loopback, 0) → 找空闲端口 + Guid 生成 token
   ├─ spawn engine.exe serve --port <p> --token <t> --web <dir>
   │    （CreateNoWindow + 隐藏窗口 + 重定向 stdout/stderr UTF-8）
@@ -273,7 +273,7 @@ disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB�
   └─ WebView2 窗口加载 http://127.0.0.1:<port>/（窗口关闭 → KillEngine 整进程树）
 ```
 
-- **壳零业务逻辑**：C# 只做「提权 + 拉起引擎 + 托管 WebView2」三件事，8 个工具全部
+- **壳零业务逻辑**：C# 只做「拉起引擎 + 托管 WebView2 + 权限提示」三件事，所有功能全部
   复用 CLI 引擎 `lib/serve.js` HTTP 层 —— GUI 永远与服务层/CLI 同源。
 - **WebView2 环境**：`CoreWebView2Environment.CreateAsync(userDataFolder=%LOCALAPPDATA%\disk-clean\webview2)`
   → `EnsureCoreWebView2Async` → `AddScriptToExecuteOnDocumentCreatedAsync` 注入

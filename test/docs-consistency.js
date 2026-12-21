@@ -138,11 +138,48 @@ const FORBIDDEN_CLAIMS = [
   { re: /gui\/web\/app\.js/, files: ['skills/gui-development/SKILL.md', 'docs/RELEASE-PLAYBOOK.md'],
     why: 'gui/web/app.js 已在 4454ae4 拆分删除' },
   { re: /windowClear/, files: ['skills/gui-development/SKILL.md'], why: '项目名是 disk-clean' },
+  { re: /requireAdministrator|UAC 提权/, files: ['docs/RELEASE-PLAYBOOK.md'],
+    why: 'GUI 自 T11 起 manifest 是 asInvoker（按需提权），PLAYBOOK 仍写恒定提权' },
 ];
 for (const rule of FORBIDDEN_CLAIMS) {
   for (const rel of rule.files) {
     assert(!rule.re.test(read(rel)), rel + ' 仍引用旧表述（' + rule.why + '）');
   }
+}
+
+// ---------------------------------------------------------------- C4. README 的发布状态与方向指针
+// 教训 1：README 曾写「（npm 0.7.1）需要 v0.9.0 能力请用 Releases 的 exe」，但最新 Release
+// 是 v0.8.1、v0.9.0 连 tag 都没有——读者照着点开只会拿到旧版。
+// 教训 2：README 曾指向 ROADMAP「§18 后继章节」，而 ROADMAP 文首已声明它是历史文件、
+// 后续方向看 DIRECTION-REVIEW，且 ROADMAP 最高只记录到 Phase 18（没有“后继章节”）。
+const VERSION_NOW = require('../lib/version.js').VERSION;
+const guideRel = 'docs/release-guide-v' + VERSION_NOW + '.md';
+if (exists(guideRel)) {
+  const guideHead = read(guideRel).split(/\r?\n/).slice(0, 25).join('\n');
+  if (/待发布/.test(guideHead)) {
+    const escVer = VERSION_NOW.replace(/\./g, '\\.');
+    const releaseClaimRe = new RegExp(
+      'to get\\s+v?' + escVer + '\\s+capabilities|' +
+      '(?:需要|获取)\\s*v?' + escVer + '\\s*能力[^\\n]{0,80}Releases|' +
+      'Releases[^\\n]{0,80}v?' + escVer + '\\s*能力', 'i');
+    for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
+      const label = pair[0], text = pair[1];
+      assert(/(?:尚未|未)发布|not[^.\n]{0,30}(?:tagged|released)/i.test(text),
+        label + ' 未说明当前版本 v' + VERSION_NOW + ' 尚未发布；发布指南头部写着“待发布”，' +
+        'README 不能暗示它已经可下载');
+      assert(!releaseClaimRe.test(text),
+        label + ' 声称可从 Releases 获取 v' + VERSION_NOW + ' 的能力，但发布指南仍标记“待发布”（' +
+        guideRel + '）');
+    }
+  }
+}
+for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
+  const label = pair[0], text = pair[1];
+  assert(text.indexOf('DIRECTION-REVIEW-2026-12-12.md') >= 0,
+    label + ' 未指向 docs/DIRECTION-REVIEW-2026-12-12.md；ROADMAP.md 文首已声明它是历史文件，' +
+    '后续方向不看它');
+  assert(!/§18\s*(?:后继|successor)/.test(text),
+    label + ' 仍指向 ROADMAP 的 §18 后继章节（该节不存在，ROADMAP 已归档为历史）');
 }
 
 // README 里列举的工具名必须与真实注册名一一对应（列错/漏列/多列都失败）

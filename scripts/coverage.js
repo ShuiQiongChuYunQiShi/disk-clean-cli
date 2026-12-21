@@ -68,7 +68,6 @@ const NOT_MEASURED_ALLOW = {
   'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
   'scripts/coverage.js': '由 npm script 运行，自身不在采集范围',
   'scripts/dev.js': '人工研发入口，以子进程方式调用',
-  'scripts/mcp-e2e.js': '由 dev verify 以子进程运行',
 };
 
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
