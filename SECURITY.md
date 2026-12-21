@@ -23,6 +23,22 @@ Only the latest release on GitHub Releases is supported. The npm channel may lag
 - Whether anything was unexpectedly moved or deleted (include `organize-map.json` if relevant).
 - A minimal reproduction, if you have one.
 
+## Build provenance
+
+CI builds `disk-clean-win-x64.exe` and attaches a GitHub build-provenance attestation
+(`actions/attest-build-provenance`) on version tag pushes and manual dispatches. A CI-built
+artifact can be verified with:
+
+```powershell
+gh attestation verify disk-clean-win-x64.exe --repo ShuiQiongChuYunQiShi/disk-clean-cli
+```
+
+**Scope limit:** GitHub Release assets are currently produced by the local, human-approved
+`scripts/publish-release.ps1` flow; their bytes differ from the CI build (`builtAt` and build
+environment differ). The attestation therefore covers the **CI artifact only**, not the
+downloaded Release asset, until the release pipeline is aligned with the attested CI build.
+Release assets remain verifiable through `build-info` plus `checksums.txt` as before.
+
 ## Disclosure
 
 Please give the maintainer time to release a fix before public disclosure. Once a fix is

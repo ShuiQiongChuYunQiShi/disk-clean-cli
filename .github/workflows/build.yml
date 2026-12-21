@@ -34,6 +34,10 @@ jobs:
     # and uploads a workflow artifact so the tag can still be verified here.
     permissions:
       contents: read
+      # Job-scoped write permissions for build provenance attestation only.
+      # Top-level workflow permissions stay contents: read.
+      id-token: write
+      attestations: write
     steps:
       # Actions are pinned to commit SHAs (zizmor unpinned-uses): a tag can be
       # moved, a SHA cannot. .github/dependabot.yml keeps them current.
@@ -129,7 +133,17 @@ jobs:
       - name: Assert build fingerprint
         # The exe must carry the commit it was built from, and the tree must be
         # clean. Otherwise "this artifact came from this source" is unverifiable.
-        run: node scripts\fingerprint.js check --exe dist\disk-clean-win-x64.exe
+        run: node scripts/fingerprint.js check --exe dist\disk-clean-win-x64.exe
+
+      - name: Attest CI-built engine provenance
+        # Attests ONLY the CI-built exe. Published Release assets are built locally
+        # by publish-release.ps1 and have different bytes, so this does not attest
+        # the Release asset yet (scope documented in SECURITY.md and
+        # docs/RELEASE-PLAYBOOK.md).
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/disk-clean-win-x64.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

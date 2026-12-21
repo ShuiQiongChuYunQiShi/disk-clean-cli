@@ -462,6 +462,13 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - **制品指纹断言（S9）**：上传前跑 `scripts/fingerprint.js check`，要求 exe 自述的 commit
   等于 HEAD、且构建时树是干净的。它拦住的是"先构建、再改代码、再发布"——
   那种情况下版本号一致、哈希自洽、下载回验也通过，但用户拿到的 exe 里没有最后那次修改。
+- **CI 构建证明（attestation）**：`build.yml` 在 tag push / workflow_dispatch 上对 CI 构建的
+  `dist/disk-clean-win-x64.exe` 生成 `actions/attest-build-provenance`（pin 到 v4.2.2 的 commit SHA，
+  job 级权限 `id-token: write` + `attestations: write`）。验证命令：
+  `gh attestation verify disk-clean-win-x64.exe --repo ShuiQiongChuYunQiShi/disk-clean-cli`。
+  **范围限制（必须如实告诉用户）**：Release 资产由本机 `publish-release.ps1` 上传，字节与 CI 构建不同
+  （`builtAt`/环境不同），所以该 attestation **只覆盖 CI 产物**，不覆盖已发布的 Release 资产；
+  要对 Release 资产也 attest，需要让发布链改用 CI 产物或对发布资产单独 attest（尚未做）。
 - 上传一律后台任务 + `--clobber` 覆盖；**上传期间不要重建源文件**（会破坏半传文件），
   需重传先 kill 上传 job 再重建再传。
 - Release 必须**非 draft**；CI workflow 手动验证（`gh workflow run` 在 CI 修复后重新触发，不删 tag 重推）。
@@ -475,7 +482,8 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - **CI 不创建 Release（2026-09-12 起）**。此前 `push tags: v*` 会走 `softprops/action-gh-release`
   自动发布一个未获批、且只有引擎（没有 GUI 安装器）的半成品 Release——
   等于 `git push --tags` 就能绕过审批门禁。**一个可以被 `git push` 绕过的门禁不是门禁。**
-  现在 CI 只构建、断言指纹、上传 workflow artifact；job 的 `permissions` 相应降到 `contents: read`。
+  现在 CI 只构建、断言指纹、上传 workflow artifact；job 的 `permissions` 只保留 `contents: read`
+  （外加 attestation 所需的 job 级 `id-token: write` / `attestations: write`）。
   发布只能由 `scripts/publish-release.ps1` 完成。
 - `npm ci` 排在测试**之前**：产品测试是零依赖的，但 `test/build-fingerprint.js` 必须真的打包一次
   才能证明指纹注入生效（只断言"脚本里写了 --define"抓不到写错的 flag 名）。

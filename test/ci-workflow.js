@@ -121,6 +121,13 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
   const buildYml = fs.readFileSync(path.join(wfDir, 'build.yml'), 'utf8');
   assert(/actions\/checkout@[0-9a-f]{40}[\s\S]{0,240}fetch-depth:\s*0/.test(buildYml),
     'build.yml 的 checkout 需要 fetch-depth: 0（否则 CHANGELOG 覆盖门禁只能 SKIP，回归会漏掉）');
+  // Build provenance attestation: pinned action, job-scoped write perms, CI artifact path.
+  assert(/name:\s*Attest CI-built engine provenance[\s\S]{0,600}uses:\s*actions\/attest-build-provenance@[0-9a-f]{40}/.test(buildYml),
+    'build.yml 缺少 pin 到 commit SHA 的 attest-build-provenance 步骤');
+  assert(/id-token:\s*write/.test(buildYml) && /attestations:\s*write/.test(buildYml),
+    'build.yml 的 attestation 需要 job 级 id-token: write 与 attestations: write');
+  assert(/subject-path:\s*dist\/disk-clean-win-x64\.exe/.test(buildYml),
+    'attestation 的 subject-path 应为 CI 构建的 dist/disk-clean-win-x64.exe');
 }
 
 console.log('PASS ci-workflow: ' + files.length + ' 个工作流文件结构合法，共校验 ' + checked + ' 个 step；层级用键无误');
