@@ -17,12 +17,11 @@ require('./_isolate.js');
 
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
+const serve = require('../lib/serve.js');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
 const repo = path.join(__dirname, '..');
-const PORT = 19500 + Math.floor(Math.random() * 300);
 const TOKEN = 'goldentoken123';
 
 function req(port, pathname, opts) {
@@ -67,7 +66,7 @@ const ROUTES = [
   ['GET', '/api/config'],
   ['GET', '/api/scan/status?job=__nonexistent__'],
   ['POST', '/api/similar', {}],
-  ['GET', '/api/quota'],
+  ['POST', '/api/quota', {}],
   ['POST', '/api/scan/cancel', { job: '__nonexistent__' }],
   ['POST', '/api/schedule', { action: 'list' }],
 ];
@@ -87,35 +86,23 @@ const EXPECTED = {
   '/api/schedule': { status: 200, keys: ['items', 'ok'] },
   '/api/scan/status?job=__nonexistent__': { status: [400, 404], keys: ['error', 'ok'] },
   '/api/similar': { status: [400], keys: ['error', 'ok'] },   // 隔离环境无报告且未传 roots
-  '/api/quota': { status: [200, 400], keys: null },
+  '/api/quota': { status: [200, 400, 403], keys: null },     // 非管理员 403；管理员视卷状态 200/400
   '/api/scan/cancel': { status: [404], keys: ['error', 'ok'] },  // 不存在的 job → 404
 };
 
-function waitForServer(deadlineMs) {
-  const deadline = Date.now() + (deadlineMs || 20000);
-  return new Promise(function (resolve, reject) {
-    (function poll() {
-      req(PORT, '/api/health').then(function (r) {
-        if (r.status === 200) resolve(); else retry();
-      }).catch(retry);
-      function retry() {
-        if (Date.now() > deadline) reject(new Error('serve not ready'));
-        else setTimeout(poll, 300);
-      }
-    })();
-  });
-}
-
 (async function () {
   const webDir = path.join(repo, 'gui', 'web');
-  const proc = spawn(process.execPath, [
-    path.join(repo, 'bin', 'disk-clean.js'),
-    'serve', '--port', String(PORT), '--token', TOKEN, '--web', webDir,
-  ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  // 进程内启动：与 serve-integration 相同，套件正常退出时让 V8 flush lib/serve.js 覆盖率。
+  const server = serve.start({ port: 0, token: TOKEN, web: webDir, handleSignals: false });
+  await new Promise(function(resolve, reject) {
+    if (server.listening) return resolve();
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const PORT = server.address().port;
 
   const failures = [];
   try {
-    await waitForServer();
 
     for (const [method, p, body] of ROUTES) {
       const r = await req(PORT, p, { method: method, body: body });
@@ -144,7 +131,8 @@ function waitForServer(deadlineMs) {
     }
     console.log('PASS serve-routes-golden.js（' + ROUTES.length + ' 条只读路由形状一致）');
   } finally {
-    try { proc.kill(); } catch (e) { /* ignore */ }
+    try { if (server.closeAllConnections) server.closeAllConnections(); } catch (e) { /* ignore */ }
+    await new Promise(function(resolve) { server.close(function() { resolve(); }); });
   }
 })().catch(function (e) {
   console.error('FAIL serve-routes-golden.js — ' + (e && e.message ? e.message : e));

@@ -5,13 +5,22 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
-const { spawn } = require('child_process');
+const net = require('net');
 const { PNG } = require('pngjs');
+const serve = require('../lib/serve.js');
+const auditLib = require('../lib/audit.js');
+const reportLib = require('../lib/report.js');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
-
 const repo = path.join(__dirname, '..');
-const PORT_BASE = 21000 + (process.pid % 20000);
+
+// 静态契约：token 必须恒定时间比较（行为测试只能覆盖 401，无法区分普通字符串比较）。
+{
+  const serveSrc = fs.readFileSync(path.join(repo, 'lib', 'serve.js'), 'utf8');
+  assert(/crypto\.timingSafeEqual\(/.test(serveSrc), 'serve token 比较必须使用 timingSafeEqual');
+  assert(/!host \|\|/.test(serveSrc) && /forbidden host/.test(serveSrc), 'serve 必须拒绝缺失/伪造 Host');
+  assert(/r\.methods && r\.methods\.indexOf\(m\) < 0/.test(serveSrc), 'serve 路由必须声明并校验 HTTP method');
+}
 
 function req(port, pathname, opts) {
   opts = opts || {};
@@ -23,7 +32,7 @@ function req(port, pathname, opts) {
     }, function(res) {
       let body = '';
       res.on('data', c => body += c);
-      res.on('end', () => resolve({ status: res.statusCode, body: body }));
+      res.on('end', () => resolve({ status: res.statusCode, body: body, headers: res.headers }));
     });
     rq.on('error', reject);
     if (opts.body) rq.write(opts.body);
@@ -31,31 +40,39 @@ function req(port, pathname, opts) {
   });
 }
 
-function waitForServer(port, token, deadlineMs) {
-  const deadline = Date.now() + (deadlineMs || 15000);
+function rawHttp(port, requestText) {
   return new Promise(function(resolve, reject) {
-    (function poll() {
-      req(port, '/api/health').then(function(r) {
-        if (r.status === 200) resolve(); else retry();
-      }).catch(retry);
-      function retry() {
-        if (Date.now() > deadline) reject(new Error('serve not ready')); else setTimeout(poll, 300);
-      }
-    })();
+    const s = net.connect(port, '127.0.0.1', function() { s.write(requestText); });
+    let data = '';
+    s.on('data', function(d) { data += d.toString('utf8'); });
+    s.on('end', function() { resolve(data); });
+    s.on('error', reject);
+    s.setTimeout(5000, function() { s.destroy(); resolve(data); });
   });
 }
 
 (async () => {
-  const port = PORT_BASE;
   const token = 'testtoken123';
   const webDir = path.join(repo, 'gui', 'web');
-  const proc = spawn(process.execPath, [
-    path.join(repo, 'bin', 'disk-clean.js'),
-    'serve', '--port', String(port), '--token', token, '--web', webDir
-  ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  // 进程内启动 serve：套件正常退出时 V8 才能 flush lib/serve.js 覆盖率
+  // （子进程被 proc.kill() 硬杀时无法写出覆盖率，这是此前 serve.js 未采集的根因）。
+  const server = serve.start({ port: 0, token, web: webDir, handleSignals: false });
+  await new Promise(function(resolve, reject) {
+    if (server.listening) return resolve();
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const port = server.address().port;
+  const postJson = function(p, body) {
+    const payload = JSON.stringify(body);
+    return req(port, p, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: 'Bearer ' + token },
+      body: payload,
+    });
+  };
 
   try {
-    await waitForServer(port, token);
 
     // 1. Health without auth OK
     let r = await req(port, '/api/health');
@@ -245,6 +262,127 @@ function waitForServer(port, token, deadlineMs) {
       }
     }
 
+    // 7g. HTTP 契约：方法 405 + Allow、缺失 Host 403、localhost Host 放行、请求体校验、静态错误
+    {
+      const auth = { Authorization: 'Bearer ' + token };
+      r = await req(port, '/api/scan', { headers: auth });
+      assert(r.status === 405 && r.headers.allow === 'POST',
+        'GET /api/scan 应 405 且 Allow: POST，实际 ' + r.status + ' allow=' + r.headers.allow);
+      r = await req(port, '/api/health', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
+      assert(r.status === 405 && r.headers.allow === 'GET', 'POST /api/health 应 405 Allow: GET，实际 ' + r.status);
+      const raw = await rawHttp(port, 'GET /api/health HTTP/1.0\r\n\r\n');
+      assert(/^HTTP\/1\.[01] 403/.test(raw), '缺失 Host 应 403，实际：' + raw.split('\r\n')[0]);
+      r = await new Promise(function(resolve, reject) {
+        const rq = http.request({ host: '127.0.0.1', port: port, path: '/api/health', headers: { Host: 'localhost:' + port } }, function(res) {
+          res.resume(); res.on('end', () => resolve({ status: res.statusCode }));
+        });
+        rq.on('error', reject); rq.end();
+      });
+      assert(r.status === 200, 'localhost:' + port + ' Host 应放行，实际 ' + r.status);
+
+      r = await req(port, '/api/clean', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: 'null' });
+      assert(r.status === 400 && /JSON 对象/.test(r.body), 'requireBody 收到 null 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      r = await req(port, '/api/clean', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: '{bad' });
+      assert(r.status === 400 && /invalid JSON/.test(r.body), '畸形 JSON 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      r = await req(port, '/%zz');
+      assert(r.status === 400, '畸形 URL 转义应 400，实际 ' + r.status);
+      r = await req(port, '/evil.exe');
+      assert(r.status === 404, '非白名单静态扩展名应 404，实际 ' + r.status);
+      r = await req(port, '/missing-file.js');
+      assert(r.status === 404, '缺失静态文件应 404，实际 ' + r.status);
+      // recycle/list 精确匹配（旧 startsWith 会把 listX 也吞进去）；restore dry-run 也必须校验工具清理集合
+      fs.rmSync(auditLib.auditFile(), { force: true });
+      r = await req(port, '/api/recycle/listX', { headers: auth });
+      assert(r.status === 404, '/api/recycle/listX 不应命中 recycle/list，实际 ' + r.status);
+      r = await postJson('/api/recycle/restore', { keys: ['__not_tool_cleaned__'], dryRun: true });
+      assert(r.status === 400 && /not in tool-cleaned set/.test(r.body),
+        'recycle restore dry-run 也必须拒绝非工具清理项，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+    }
+
+    // 7h. /api/reports?file= 目录穿越拒绝 + 合法归档读取；/api/audit
+    {
+      const auth = { Authorization: 'Bearer ' + token };
+      r = await req(port, '/api/reports?file=' + encodeURIComponent('../../config.json'), { headers: auth });
+      assert(r.status === 400, 'reports?file= 目录穿越应 400，实际 ' + r.status);
+      const arch = reportLib.archive({ generatedAt: new Date().toISOString(), summary: { roots: [os.tmpdir()] }, marker: 'http-golden' },
+        { dir: auditLib.reportsDir(), name: 'http-golden', keep: 10 });
+      assert(arch.ok, '测试归档创建失败：' + arch.error);
+      const base = path.basename(arch.file);
+      r = await req(port, '/api/reports?file=' + encodeURIComponent(base), { headers: auth });
+      let j = JSON.parse(r.body || '{}');
+      assert(r.status === 200 && j.ok && j.name === base && j.report && j.report.marker === 'http-golden' && j.provenance,
+        'reports?file= 合法归档应 200 带 report/provenance，实际 ' + r.status + ' ' + r.body.slice(0, 140));
+      r = await req(port, '/api/audit', { headers: auth });
+      assert(r.status === 200 && Array.isArray(JSON.parse(r.body || '{}').entries), '/api/audit 应返回 entries 数组');
+    }
+
+    // 7i. /api/clean：无报告 400、非法类型 400、隔离目录 dry-run 200 且不删除
+    {
+      fs.rmSync(auditLib.reportFile(), { force: true });
+      r = await postJson('/api/clean', { type: 'empty-dirs', paths: [], dryRun: true });
+      assert(r.status === 400 && /未找到扫描报告/.test(r.body), 'clean 无报告应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-clean-http-'));
+      try {
+        const emptyDir = path.join(root, 'empty');
+        fs.mkdirSync(emptyDir);
+        auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [root] }, suggestions: [], emptyDirSample: [emptyDir] });
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true });
+        let j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok && j.dryRun === true,
+          'clean dry-run 应 200，实际 ' + r.status + ' ' + r.body.slice(0, 140));
+        assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
+        r = await postJson('/api/clean', { type: 'zzz', paths: [emptyDir], dryRun: true });
+        assert(r.status === 400 && /未知清理类型/.test(r.body), 'clean 非法类型应 400 未知清理类型，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+      } finally {
+        try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7j. /api/organize：非法 cmd、rollback 无记录、plan 空候选、apply dry-run
+    {
+      r = await postJson('/api/organize', { cmd: 'nope' });
+      assert(r.status === 400, 'organize 非法 cmd 应 400，实际 ' + r.status);
+      fs.rmSync(auditLib.mapFile(), { force: true });
+      r = await postJson('/api/organize', { cmd: 'rollback', dryRun: true });
+      assert(r.status === 400 && /没有可回滚/.test(r.body), 'organize rollback 无记录应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-org-http-'));
+      try {
+        const loose = path.join(root, 'loose');
+        fs.mkdirSync(loose);
+        auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [root] }, organizeCandidates: [] });
+        r = await postJson('/api/organize', { cmd: 'plan', includeProgram: false });
+        let j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok && Array.isArray(j.items), 'organize plan 空候选应 200，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        const drive = path.parse(root).root.replace(/\\$/, '');
+        const dst = drive + '\\整理区\\其他\\loose';
+        r = await postJson('/api/organize', { cmd: 'apply', dryRun: true, items: [{ src: loose, dst: dst, bytes: 0, cat: '其他', kind: 'dir' }] });
+        j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok && j.dryRun === true,
+          'organize apply dry-run 应 200，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+        assert(fs.existsSync(loose), 'organize dry-run 不得移动目录');
+      } finally {
+        try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7k. /api/config reset 往返 + 非管理员路由 403 分支
+    {
+      r = await postJson('/api/config', { action: 'reset' });
+      let j = JSON.parse(r.body || '{}');
+      assert(r.status === 200 && j.ok && j.reset === true, 'config reset 应 200，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+      r = await req(port, '/api/config', { headers: { Authorization: 'Bearer ' + token } });
+      j = JSON.parse(r.body || '{}');
+      assert(j.config && j.config.scan && j.config.scan.mftPrepass === true, 'reset 后应恢复默认 scan.mftPrepass=true');
+      if (!require('../lib/win.js').isAdmin()) {
+        r = await req(port, '/api/health-check', { headers: { Authorization: 'Bearer ' + token } });
+        assert(r.status === 403 && /管理员/.test(r.body), '非管理员 health-check 应 403，实际 ' + r.status);
+        r = await postJson('/api/mftscan', { drive: 'C:' });
+        assert(r.status === 403 && /管理员/.test(r.body), '非管理员 mftscan 应 403，实际 ' + r.status);
+        r = await postJson('/api/quota', { drive: 'C:' });
+        assert(r.status === 403 && /管理员/.test(r.body), '非管理员 quota 应 403，实际 ' + r.status);
+      }
+    }
+
     // 7. Forged Host -> 403
     r = await new Promise(function(resolve, reject) {
       const rq = http.request({
@@ -259,6 +397,7 @@ function waitForServer(port, token, deadlineMs) {
 
     console.log('serve-integration OK (auth/traversal/cancel/host)');
   } finally {
-    try { proc.kill(); } catch (e) {}
+    try { if (server.closeAllConnections) server.closeAllConnections(); } catch (e) { /* ignore */ }
+    await new Promise(function(resolve) { server.close(function() { resolve(); }); });
   }
 })().catch(e => { console.error(e.message || e); process.exit(1); });

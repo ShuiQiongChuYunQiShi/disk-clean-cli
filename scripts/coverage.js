@@ -21,14 +21,13 @@
 //   node scripts/coverage.js --check --min 75  # 临时覆盖全局阈值（用于验证门禁真的会红）
 //   node scripts/coverage.js --check --min-file 99  # 临时覆盖每文件底线（注入验证）
 //
-// 门槛策略（2026-12-21 修正统计器后重校准）：默认 67%。
-//   旧统计器有两个缺陷：① 直接并集所有 count>0 的 V8 range，模块包装函数 count=1
-//   覆盖整份文件，导致“被 require 即全文件覆盖”（81% / 84.41% 是虚高值）；
-//   ② 偏移按 UTF-8 字节计算，含中文/CRLF 时行号错位。修正后实测 69.09%
-//   （5309/7684 行，34 套件），取 floor(69.09) - 2 = 67。
-// 67% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
-// 全局阈值对单个未测分支近乎无感（2.7pp 余量约 159 行），所以 --check 同时做
-// 每文件底线（默认 30%）和关键模块阈值（KEY_FILES）：一个模块整体裸奔会被拦住，
+// 门槛策略（2026-12-22 纳入 lib/serve.js 后重校准）：默认 71%。
+//   2026-12-21 修正统计器后实测 67% / 69.09%（5309/7684 行，34 套件）；2026-12-22 把
+//   serve 两个 HTTP 套件改为进程内启动（server.close 让 V8 正常 flush）后，lib/serve.js
+//   进入采集（82.75%），整体 73.84%（6460/8749 行，36 项检查）。阈值取 floor(73.84)-2 = 71。
+// 71% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
+// 全局阈值对单个未测分支近乎无感（2.8pp 余量约 245 行），所以 --check 同时做
+// 每文件底线（默认 25%）和关键模块阈值（KEY_FILES）：一个模块整体裸奔会被拦住，
 // 而不是被别处的高覆盖平均掉。阈值都可被命令行覆盖，因此"门禁是否真的会红"
 // 可以被注入验证，而不必改源码。
 'use strict';
@@ -42,16 +41,18 @@ const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
-const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 67;
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 71;
 const minFileIdx = process.argv.indexOf('--min-file');
 const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 25;
 // 关键模块：它们的缺陷会直接造成数据损坏或门禁失效，所以底线高于普通文件。
-// 数值取 2026-12-21 修正统计器后的实测覆盖率向下取整再留缓冲；调低需要在本行写明理由。
+// 数值取 2026-12-22 纳入 serve.js 后的实测覆盖率向下取整再留缓冲；调低需要在本行写明理由。
 const KEY_FILES = {
-  'lib/organize.js': 55,       // 实测 60.6%（大量失败分支未测）
-  'lib/clean.js': 80,          // 实测 83.9%
+  'lib/organize.js': 55,       // 实测 61.4%（大量失败分支未测）
+  'lib/clean.js': 80,          // 实测 84.3%
   'lib/guard.js': 90,          // 实测 98.2%（安全单源，必须保持高覆盖）
   'lib/engine-core.js': 70,    // 实测 75.3%
+  'lib/serve.js': 75,          // 实测 82.8%（进程内 HTTP 测试后纳入；旧实现为未采集白名单）
+  'lib/statefile.js': 70,      // 实测 79.0%（锁/CAS/原子写单源）
   'scripts/approval.js': 55,   // 实测 58.7%
 };
 function fileThreshold(file) {
@@ -63,7 +64,6 @@ function fileThreshold(file) {
 // 不再被测量，覆盖率会长期绿灯却完全没有数据。登记项一旦被实际采集到，
 // 会按“登记过期”失败，避免白名单变成永久借口。
 const NOT_MEASURED_ALLOW = {
-  'lib/serve.js': '长驻 serve 子进程由测试 kill，V8 无法 flush',
   'scripts/bench-scan.js': '人工性能基准入口，测试不加载',
   'scripts/bump-version.js': '人工发布入口，测试不加载',
   'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
