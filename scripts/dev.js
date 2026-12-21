@@ -74,6 +74,10 @@ function guideFreshnessReport() {
     return { level: 'warn', detail: '缺少或无法读取 release-guide-v' + version + '.md',
       fix: '运行 node scripts/dev.js release-guide --version ' + version };
   }
+  const headText = text.split(/\r?\n/).slice(0, 25).join('\n');
+  if (/已发布/.test(headText) && !/待发布/.test(headText)) {
+    return { level: 'ok', detail: 'release-guide 已发布（历史快照），跳过新鲜度检查', fix: null };
+  }
   const shallowR = run('git', ['rev-parse', '--is-shallow-repository']);
   const shallow = shallowR.code === 0 && shallowR.out.trim() === 'true';
   const headR = run('git', ['rev-parse', '--short', 'HEAD']);
