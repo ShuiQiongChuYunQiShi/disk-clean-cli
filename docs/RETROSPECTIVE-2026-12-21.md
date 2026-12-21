@@ -404,6 +404,9 @@ PASS coverage: 84.10% >= threshold 81% (lines); every measured file >= 30% (key 
 
 ### 已完成（本轮，改代码/文档并提交）
 
+> 本轮整改提交：`15ed1a4`（代码/测试/门禁/现状文档）、`5faad52`（CHANGELOG/发布说明）、
+> `127cdd7`（本复盘报告与文档地图）、`6607276`（release guide 刷新）。
+
 | # | 项 | 等级 | 改动面 | 验收标准 | 状态 / 证据 |
 |---|---|---|---|---|---|
 | R-01 | mcp-e2e 失败路径清理 + 测试 | P1 | `scripts/mcp-e2e.js`、`test/e2e-cleanup.js`、`test/all.js`、README 套件数 | 失败后无 `.dsk-e2e-*`/`dsk-e2e-home-*` 残留；注入去掉 exit 钩子必红 | ✅ 已完成；测试通过，注入 exit=1（见 §9.2） |
