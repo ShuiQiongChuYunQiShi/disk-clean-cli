@@ -8,7 +8,7 @@
 | `ShuiQiongChuYunQiShi.disk-clean.installer.yaml` | 安装包 URL / SHA256 / 安装方式 |
 | `ShuiQiongChuYunQiShi.disk-clean.locale.en-US.yaml` | 英文展示信息 |
 
-## 提交前必须核对（当前清单为 v0.8.1；v0.9.0 已提交但截至 2026-12-16 尚未发布）
+## 提交前必须核对（当前清单为 v0.8.1；v0.9.0 已提交但截至 2026-12-21 尚未发布）
 
 1. **InstallerUrl 必须是已发布的 Release 资产地址**。当前三份 manifest 指向 v0.8.1。
    发布后要验证它真的能下载（`curl -I`）——WinGet 的自动校验会拉这个 URL，404 会让 PR 直接失败。
@@ -16,17 +16,36 @@
    `ShuiQiongChuYunQiShi.disk-clean.installer.yaml` 里，取自 v0.8.1 Release 的 `SHA256SUMS.txt`。
    - 不在本文件复制哈希：清单才是唯一事实源，文档里的副本每次都会漂移（本文件曾长期写着 v0.7.2 的值）。
    - 提交 PR 前若 Release 有变动，以 Release 的 `SHA256SUMS.txt` 为准重核。
-   - **v0.9.0 发布后**：同步更新三份 manifest 的 `PackageVersion`、`InstallerUrl` 与 `InstallerSha256`，
-     再跑 `winget validate`。发布脚本不会自动改这里。
+   - **v0.9.0 发布后**（顺序不可颠倒，Release 不存在时 SHA/URL 没有真值）：
+     1. 人工完成审批与 `scripts/publish-release.ps1 0.9.0 -PublishNpm`，确认 Release 资产可下载；
+     2. 取 Release 的 `SHA256SUMS.txt`，或本地 `gui/dist/disk-clean-setup-0.9.0.exe.sha256`；
+     3. 同步三份清单（自动更新版本/日期/URL/SHA）：
+        ```powershell
+        node scripts/sync-winget.js --version 0.9.0 --sha256 <64位hex> --date <YYYY-MM-DD>
+        # 或直接读本地 .sha256 文件：
+        node scripts/sync-winget.js --version 0.9.0 --sha-file gui/dist/disk-clean-setup-0.9.0.exe.sha256 --date <YYYY-MM-DD>
+        ```
+     4. 校验：`node scripts/sync-winget.js --check`（发布前清单可加 `--allow-pending` 只查内部一致）；
+     5. `winget validate installer/winget`；提交 PR 前确认 Release 资产 URL 可下载。
+   - 发布前（v0.9.0 尚未发布）不要在清单里预填 0.9.0 的占位 SHA；`test/winget-manifest.js` 会在发布前
+     检查清单内部自洽，并要求“待发布”声明与清单版本一致。
 3. **PackageIdentifier 的 publisher 段**（`ShuiQiongChuYunQiShi`）需要与 GitHub 账号一致，
    否则 `winget validate` 不会报错，但提交后会被审阅者要求改。
 
 ## 本地校验
 
 ```powershell
+node scripts/sync-winget.js --check --allow-pending   # 发布前：内部一致性
 winget validate installer/winget
 winget install --manifest installer/winget
 ```
+
+## 提交到 microsoft/winget-pkgs（人工）
+
+1. fork `microsoft/winget-pkgs`（账号 `ShuiQiongChuYunQiShi`）；
+2. 把三份 manifest 放到 `manifests/s/ShuiQiongChuYunQiShi/disk-clean/0.9.0/`；
+3. 提交 PR（标题如 `Add ShuiQiongChuYunQiShi.disk-clean 0.9.0`），按审核意见修改；
+4. 合并后把 PR 链接写进 `docs/RELEASE_NOTES-v0.9.0.md` 或发布记录。
 
 ## 为什么这条值得做
 

@@ -12,9 +12,9 @@ ReleaseDate: 2026-12-08
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/download/v0.8.1/disk-clean-setup-0.8.1.exe
-    # 取自 v0.8.1 Release 的 SHA256SUMS.txt（2026-12-12 用 gh api 复核，
-    # 与发布的 disk-clean-setup-0.8.1.exe.sha256 资产一致）。
-    # 若 Release 资产被替换，WinGet 安装时会校验失败，必须重新核对。
+    # 取自该版本 Release 的 SHA256SUMS.txt / 安装器 .sha256 资产，发布后由
+    # scripts/sync-winget.js 写入。若 Release 资产被替换，WinGet 安装时会校验失败，
+    # 必须重新核对。
     InstallerSha256: B68ACC9FF5A8B76CFBA862661A237573A3C85F422644DF8476C1E4C15575C5A8
 ManifestType: installer
 ManifestVersion: 1.6.0

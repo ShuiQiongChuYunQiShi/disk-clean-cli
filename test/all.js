@@ -40,6 +40,7 @@ const suites = [
   'similar-images.js',
   'e2e-cleanup.js',
   'ps1-ascii.js',
+  'winget-manifest.js',
 ];
 
 let failed = 0;

@@ -1,0 +1,111 @@
+// test/winget-manifest.js — WinGet 三份清单的内部一致性 + 同步脚本行为
+//
+// 为什么需要：
+//   - 三份 manifest 的 PackageVersion / URL / SHA / ReleaseDate 靠人复制，任何一处漂移
+//     在 `winget validate` 之前都不会被发现；
+//   - v0.9.0 Release 尚未创建时，SHA256 只有发布后才能确定，不能预填假值；发布后由
+//     scripts/sync-winget.js 一条命令回填。
+// 本套件守住：当前清单内部自洽；同步脚本能正确改写三份文件；篡改版本/URL/SHA 必被发现。
+'use strict';
+require('./_isolate.js');
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+const ROOT = path.join(__dirname, '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'sync-winget.js');
+const SYNC = require('../scripts/sync-winget.js');
+const VERSION = require('../lib/version.js').VERSION;
+const LIVE_DIR = path.join(ROOT, 'installer', 'winget');
+
+// 发布指南头部是否仍标记“待发布”（决定清单是否允许暂时落后于 VERSION）。
+function guidePending() {
+  try {
+    const p = path.join(ROOT, 'docs', 'release-guide-v' + VERSION + '.md');
+    const head = fs.readFileSync(p, 'utf8').split(/\r?\n/).slice(0, 25).join('\n');
+    return /待发布/.test(head);
+  } catch (e) { return false; }
+}
+
+function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const f of Object.values(SYNC.FILES)) fs.copyFileSync(path.join(src, f), path.join(dst, f));
+}
+
+// 1. 当前仓库清单：内部一致；未发布期间允许落后于 VERSION，但不能冒充已发布
+{
+  const pending = guidePending();
+  const r = SYNC.check({ dir: LIVE_DIR, allowPending: true });
+  assert(r.ok, '当前 WinGet 清单内部不一致：' + r.problems.join('; '));
+  assert(r.id === 'ShuiQiongChuYunQiShi.disk-clean', 'PackageIdentifier 异常：' + r.id);
+  const strict = SYNC.check({ dir: LIVE_DIR, allowPending: false });
+  if (pending && r.version !== VERSION) {
+    assert(r.pendingSkip === true, '待发布期间 --allow-pending 应标记 pendingSkip');
+    assert(!strict.ok && /PackageVersion|清单版本/.test(strict.problems.join('; ')),
+      '发布前严格检查应提示清单版本落后（清单=' + r.version + ' 当前=' + VERSION + '）');
+  } else {
+    assert(strict.ok, '已发布/版本一致时严格检查应通过：' + strict.problems.join('; '));
+  }
+}
+
+// 2. 同步脚本：临时目录里把三份清单同步到当前 VERSION，并校验 URL/SHA/日期
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-winget-'));
+try {
+  copyDir(LIVE_DIR, tmp);
+  const sha = '0123456789ABCDEF'.repeat(4);
+  const r = SYNC.syncManifests({ dir: tmp, version: VERSION, sha256: sha.toLowerCase(), date: '2026-12-21' });
+  assert(r.ok, 'syncManifests 应成功：' + r.problems.join('; '));
+  const checked = SYNC.check({ dir: tmp, allowPending: false });
+  assert(checked.ok, '同步后严格检查应通过：' + checked.problems.join('; '));
+  assert(checked.version === VERSION, '同步后版本应为 ' + VERSION);
+  assert(checked.sha256 === sha, 'SHA 应统一大写保存，实际 ' + checked.sha256);
+  assert(checked.url === SYNC.expectedUrl(VERSION), 'URL 应指向 v' + VERSION + ' 资产：' + checked.url);
+  const instText = fs.readFileSync(path.join(tmp, SYNC.FILES.installer), 'utf8');
+  assert(/ReleaseDate:\s*2026-12-21/.test(instText), 'ReleaseDate 应写入清单');
+  assert(instText.indexOf('取自') >= 0, '同步不应删除说明注释');
+
+  // CLI 路径（--check / --version --sha-file）
+  const cliCheck = spawnSync(process.execPath, [SCRIPT, '--check', '--dir', tmp], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  assert(cliCheck.status === 0, 'CLI --check 同步后应 exit 0，实际 ' + cliCheck.status + ' ' + cliCheck.stderr);
+  const shaFile = path.join(tmp, 'setup.sha256');
+  fs.writeFileSync(shaFile, 'deadbeef'.repeat(8) + '  disk-clean-setup.exe\n', 'utf8');
+  const cliSync = spawnSync(process.execPath, [SCRIPT, '--version', VERSION, '--sha-file', shaFile, '--date', '2026-12-22', '--dir', tmp], {
+    cwd: ROOT, encoding: 'utf8', windowsHide: true,
+  });
+  assert(cliSync.status === 0, 'CLI --sha-file 同步应 exit 0，实际 ' + cliSync.status + ' ' + cliSync.stderr);
+  const after = SYNC.check({ dir: tmp, allowPending: false });
+  assert(after.ok && after.sha256 === 'DEADBEEF'.repeat(8) && after.date === '2026-12-22',
+    'CLI --sha-file 后清单应更新：' + JSON.stringify({ ok: after.ok, sha: after.sha256, date: after.date, problems: after.problems }));
+
+  // 3. 负例/篡改：任何一项漂移必须被 check 发现
+  const original = fs.readFileSync(path.join(tmp, SYNC.FILES.version), 'utf8');
+  fs.writeFileSync(path.join(tmp, SYNC.FILES.version), original.replace(/^PackageVersion:.*$/m, 'PackageVersion: 1.2.3'), 'utf8');
+  const mismatch = SYNC.check({ dir: tmp, allowPending: true });
+  assert(!mismatch.ok && /不一致/.test(mismatch.problems.join('; ')), '三份清单版本不一致必须失败');
+  fs.writeFileSync(path.join(tmp, SYNC.FILES.version), original, 'utf8');
+
+  const instFile = path.join(tmp, SYNC.FILES.installer);
+  const instOriginal = fs.readFileSync(instFile, 'utf8');
+  fs.writeFileSync(instFile, instOriginal.replace(/InstallerUrl:.*/, 'InstallerUrl: https://example.invalid/x.exe'), 'utf8');
+  const badUrl = SYNC.check({ dir: tmp, allowPending: true });
+  assert(!badUrl.ok && /InstallerUrl/.test(badUrl.problems.join('; ')), '错误 URL 必须失败');
+  fs.writeFileSync(instFile, instOriginal.replace(/InstallerSha256:.*/, 'InstallerSha256: nothex'), 'utf8');
+  const badSha = SYNC.check({ dir: tmp, allowPending: true });
+  assert(!badSha.ok && /InstallerSha256/.test(badSha.problems.join('; ')), '非十六进制 SHA 必须失败');
+  fs.writeFileSync(instFile, instOriginal.replace(/ReleaseDate:.*/, 'ReleaseDate: 2026-02-30'), 'utf8');
+  const badDate = SYNC.check({ dir: tmp, allowPending: true });
+  assert(!badDate.ok && /ReleaseDate/.test(badDate.problems.join('; ')), '非法日期必须失败');
+  fs.writeFileSync(instFile, instOriginal, 'utf8');
+
+  // sync 输入校验
+  const badSync = SYNC.syncManifests({ dir: tmp, version: 'bad', sha256: 'zz', date: '2026/12/21' });
+  assert(!badSync.ok && badSync.problems.length === 3, '非法同步参数必须在写盘前被拒绝');
+} finally {
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+}
+
+console.log('PASS winget-manifest.js（三份清单一致性、同步脚本、负例篡改检测）');
