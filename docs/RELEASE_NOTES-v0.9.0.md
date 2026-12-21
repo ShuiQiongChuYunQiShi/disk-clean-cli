@@ -63,7 +63,27 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 - `winget validate`：三份清单在临时目录中联合校验通过。
 - 每个新门禁都做了注入验证（放回缺陷必须变红），见对应提交说明。
 
-## 六、已知限制
+## 六、发布前追加整改（2026-12-16，同属 v0.9.0）
+
+> `181fbf4` 之后还有 11 个发布前整改提交；v0.9.0 尚未打 tag/Release，发布时应一并包含。
+
+- **dedup 回滚记录逐组落盘**：每组硬链接成功后立即写入 `dedup-map.json`，中途崩溃仍可回滚；
+  CLI 记录真实 keep/size。
+- **MCP E2E 对齐两阶段 token 契约**：覆盖无 token / 篡改 paths / 复用 token 负例。
+- **doctor 分渠道显示发布状态**：GitHub Release 与 npm 分别报告，不再把未发布显示成“已是最新”。
+- **若干门禁与边界加固**：organize rollback token 绑定批次摘要；similar 文件根准入与目录一致；
+  coverage 未采集文件 fail-closed；token 会话清理与上限；config set 只接受已声明标量键；
+  报告指纹改内容哈希；构建链 fail-closed；两个 `.ps1` 恢复全 ASCII。
+- **文档与实现对齐**：README（v0.9.0 未发布、npm 0.7.1、依赖白名单）、CAPABILITY-MATRIX、
+  RELEASE-PLAYBOOK（asInvoker）、SECURITY.md、skills。
+
+### 2026-12-21 复盘复核
+
+- 全量套件：33/33（31 个套件 + 2 个 T1 自检，新增 `e2e-cleanup` 与 `ps1-ascii`）。
+- 行覆盖率：84.11%（全局阈值 81%，每文件底线 30%）。
+- 新增门禁均做注入验证（放回缺陷必红）；runner 不触碰真实 `~/.disk-clean`（T1 通过）。
+
+## 七、已知限制
 
 - MCP 仍是同步 `tools/call`，没有流式进度或 job id；渐进式读取是分页，不是推送。
 - 相似图片只支持 JPEG/PNG；HEIC/WebP 等未支持。

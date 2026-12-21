@@ -9,6 +9,69 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
+## [Unreleased]
+
+> v0.9.0 尚未打 tag / Release。以下是 `181fbf4` 之后的发布前整改与 2026-12-21 复盘整改；
+> 并入 v0.9.0 还是另发 0.9.1 需人工决定（见 `docs/RETROSPECTIVE-2026-12-21.md`）。
+
+### 2026-12-16 发布前整改（`181fbf4` 之后 11 个提交）
+
+#### Fixed
+- **dedup 回滚记录逐组持久化**（`57fde60`）：CLI/MCP 硬链接合并在每组成功后立即写入
+  `dedup-map.json`（`hardlinkGroupsPersisting`），中途崩溃不再留下无回滚记录的硬链接；
+  CLI 同时记录真实 keep/size，回滚可直接从保留副本复制。
+- **MCP E2E 对齐两阶段 token 契约**（`214bf09`）：dry-run 取 token 后原样回传执行，新增
+  无 token / 篡改 paths / 复用 token 负例；无参数时自建隔离测试树。
+- **doctor 分渠道报告发布状态**（`5450b66`）：GitHub Release 与 npm 分别显示已发布/未发布/落后。
+- **门禁盲区四修**（`f192e5a`）：dev verify 改用 `scripts/check-syntax.js`；相似图片文件根
+  与目录遍历共用准入检查；organize rollback token 绑定批次摘要；coverage 未采集文件 fail-closed。
+- **P2 边界加固**（`a17cbf0`）：token 过期清理与单会话上限 100；报告指纹改内容 sha256；
+  config set 只接受已声明标量叶子并拒绝原型键；similar 阈值 clamp 到 7；MFT 取消逻辑可测；
+  scan 的 dsk-progress 临时文件清理；drives 统一 `parseDrive`。
+- **构建链 fail-closed**（`f83bb42`、`22bb374`、`452b867`）：installer 缺 setup 即失败；
+  build-bundle 强制 `--commit`；build-sea 断言 Node 版本；CI 增加 concurrency / timeout 并上传
+  覆盖率摘要；`build-sea.ps1` 与 `build-installer.ps1` 恢复全 ASCII。
+- **Dependabot 分组与 CLI 命令全覆盖分级**（`5e9687f`）：CodeQL Actions 合并升级；
+  wharf 清单与文档补齐 `similar` 等命令。
+- **文档修正与门禁扩展**（`de8bc9d`）：README 中英文补 v0.9.0 段落与真实 npm 状态、
+  依赖白名单；新增 SECURITY.md；重写两个 skills；docs-consistency 扩展计数/依赖/旧表述检查。
+- **发布指南标注未发布状态**（`4d19589`）：v0.9.0 已提交但无 tag/Release，token 当前失效。
+
+### 2026-12-21 综合复盘整改
+
+#### Fixed
+- **`scripts/mcp-e2e.js` 失败路径清理**：`.catch` 的 `process.exit(1)` 会跳过 Promise `.finally`，
+  曾在仓库根留下 `.dsk-e2e-*` 与临时 HOME；清理改挂 `process.on('exit')`，并新增
+  `test/e2e-cleanup.js` 守住失败路径（注入验证：去掉 exit 钩子必红）。
+- **`lib/mcp/server.js` stdin 关闭不再打断在途调用**：`close` 事件先等已入队的
+  `tools/call` 完成再退出（旧实现直接结束进程，慢工具会丢响应/被半途打断）；
+  `test/mcp-protocol.js` 新增 B2（注入验证：换回直接退出必红）。
+- **`lib/audit.js` 的 `writeJson` 改原子写**（同目录临时文件 + rename）：dedup-map 现按组落盘，
+  半截 JSON 会让回滚记录静默全丢；`test/safety-gates.js` B3 新增原子写断言（注入验证必红）。
+- **README 发布状态事实错误**（中英）：原文称可从 Releases 的 exe 获取 v0.9.0 能力，
+  但最新 Release 仍是 v0.8.1、v0.9.0 尚未打 tag；改为说明需从源码构建。
+- **README 方向指针过期**（中英）：不再指向不存在的 ROADMAP §18 后继章节，改指 DIRECTION-REVIEW。
+- **CAPABILITY-MATRIX 矛盾**：§2 删掉“GUI 没有报告历史”（§1 已有 `/api/reports`、§3 已记已修）；
+  §1「系统还原点」GUI 列补上实际存在的 `/api/clean`、`/api/organize`；
+  「相似图片」GUI 缺失登记为 §3 当前未修复项并给出说明。
+- **RELEASE-PLAYBOOK 旧表述**：GUI manifest 改为 `asInvoker`（不再写 UAC 提权 /
+  requireAdministrator），修正“8 个工具”的过期数量描述。
+
+#### Changed
+- **门禁补齐**：
+  - `test/capability-matrix.js`：新增 §2 散文与 §1 矩阵的反向一致性断言，以及“每个 `—`
+    空单元格必须在 §2（有理由差异）或 §3（待办欠债）被点名解释”的断言。
+  - `test/docs-consistency.js`：新增 README 发布状态（发布指南标“待发布”时不得声称
+    Releases 提供当前版本能力）、DIRECTION-REVIEW 指针与 PLAYBOOK asInvoker 断言。
+  - `test/ps1-ascii.js`（新增）：把 .ps1 全 ASCII 铁律放进 `node test/all.js`（此前只在
+    `dev verify` 里，12-16 两次违反都没被提交前门禁拦住）。
+  - `.github/workflows/build.yml`：新增源码形态 MCP E2E 步骤（此前只在本地 dev verify 跑，
+    v0.9.0 契约变更因此长期未被发现）。
+  - `test/release-env.js`：不再硬编码 0.8.1，改读 `lib/version.js` 的 `VERSION`。
+- 全量套件增至 33/33（新增 2 个套件），覆盖率复跑 84.11%（阈值 81%）；
+  `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 移除过期条目 `scripts/mcp-e2e.js`
+  （新测试以子进程运行它，已进入采集，过期登记按门禁规则报错后清理）。
+
 ## [0.9.0] - 2026-12-12
 
 > 主题：**AI 接入从"命令封装"变成"可审计的两阶段代理协议"，并补上相似图片检测。**

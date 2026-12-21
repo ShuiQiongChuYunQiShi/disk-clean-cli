@@ -54,7 +54,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
   有 tag 没 Release = 忘了跑发布脚本。
 - 发布前置文档：`docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 缺一即拒。
   指南：`node scripts/dev.js release-guide --version <ver>` 生成后人工补齐。
-- 发布状态（2026-12-16）：v0.9.0 代码已在 master，**无 tag/Release**；npm 最新 0.7.1。
+- 发布状态（2026-12-21）：v0.9.0 代码已在 master，**无 tag/Release**；npm 最新 0.7.1。
   `GH_TOKEN`/`NPM_TOKEN` 当前 401，发布必须由人完成。
 
 ### D. 打包发布

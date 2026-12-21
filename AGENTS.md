@@ -1,7 +1,7 @@
 
 # AGENTS.md
 
-> 维护元数据：最后校验 2026-12-16 ｜ 维护人：仓库维护者
+> 维护元数据：最后校验 2026-12-21 ｜ 维护人：仓库维护者
 
 ## 项目概述
 
@@ -9,7 +9,7 @@
 - 入口：`bin/disk-clean.js`（CLI）、`bin/disk-clean-mcp.js`（MCP）、`gui/`（桌面端）、`lib/`（引擎）。
 - 安全模型：破坏性操作默认 dry-run；CLI 需 `--yes`，MCP 需 `confirm:true` + dry-run 签发的
   `confirmToken`；受保护路径/云同步/扫描根归属只在 `lib/guard.js`。
-- 版本状态：v0.9.0 已提交，截至 2026-12-16 **无 tag/Release**；npm 最新 0.7.1
+- 版本状态：v0.9.0 已提交，截至 2026-12-21 **无 tag/Release**；npm 最新 0.7.1
   （见 `docs/release-guide-v0.9.0.md`）。
 
 ## 标准命令
