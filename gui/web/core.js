@@ -95,7 +95,7 @@
   var I18N = {
     zh: {
       'nav.home': '主页', 'nav.advanced': '高级',
-      'nav.organize': '整理', 'nav.health': '健康', 'nav.dedup': '去重', 'nav.quota': '配额',
+      'nav.organize': '整理', 'nav.health': '健康', 'nav.dedup': '去重', 'nav.similar': '相似图片', 'nav.quota': '配额',
       'nav.mft': 'MFT 快扫', 'nav.schedule': '计划任务', 'nav.config': '配置', 'nav.audit': '审计',
       'foot.admin': '需要管理员权限',
       'home.title': '磁盘清理与分析',
@@ -128,10 +128,21 @@
       'rep.healthOverall': '系统存储健康', 'rep.volTitle': '承载的卷', 'rep.refresh': '刷新',
       'health.temp': '温度', 'health.wear': 'SSD 寿命已用', 'health.poh': '通电时间', 'health.powerCycle': '通电次数',
       'health.startStop': '启停次数', 'health.loadUnload': '磁头加载次数',
+      'similar.readOnly': '只读检测：不会删除或移动任何文件。相似 ≠ 完全相同，删除前请人工确认。',
+      'similar.rootsLabel': '扫描范围（留空使用最近一次扫描范围；分号分隔多个目录）',
+      'similar.rootsPh': '例如 D:\\Pictures;C:\\Users\\me\\Pictures',
+      'similar.threshold': '相似阈值（0–7，越小越严格）',
+      'similar.run': '检测相似图片', 'similar.running': '检测中…（读取并解码图片，可能较慢）',
+      'similar.scanned': '已扫描图片', 'similar.groups': '相似组', 'similar.redundant': '冗余文件',
+      'similar.thresholdUsed': '实际阈值', 'similar.elapsed': '耗时',
+      'similar.empty': '未发现相似图片',
+      'similar.truncated': '达到文件数量上限，结果不完整',
+      'similar.groupsTruncated': '仅显示前 {n} 组',
+      'similar.skipped': '跳过：',
     },
     en: {
       'nav.home': 'Home', 'nav.advanced': 'Advanced',
-      'nav.organize': 'Organize', 'nav.health': 'Health', 'nav.dedup': 'Dedup', 'nav.quota': 'Quota',
+      'nav.organize': 'Organize', 'nav.health': 'Health', 'nav.dedup': 'Dedup', 'nav.similar': 'Similar Images', 'nav.quota': 'Quota',
       'nav.mft': 'MFT Scan', 'nav.schedule': 'Schedule', 'nav.config': 'Config', 'nav.audit': 'Audit',
       'foot.admin': 'Requires admin',
       'home.title': 'Disk Cleanup & Analysis',
@@ -164,6 +175,17 @@
       'rep.healthOverall': 'Storage health', 'rep.volTitle': 'Volumes', 'rep.refresh': 'Refresh',
       'health.temp': 'Temperature', 'health.wear': 'SSD wear used', 'health.poh': 'Power-on hours', 'health.powerCycle': 'Power cycles',
       'health.startStop': 'Start/stop cycles', 'health.loadUnload': 'Head load cycles',
+      'similar.readOnly': 'Read-only check: no files are deleted or moved. Similar is not identical — review before deleting.',
+      'similar.rootsLabel': 'Scan roots (blank = last scan roots; separate with ;)',
+      'similar.rootsPh': 'e.g. D:\\Pictures;C:\\Users\\me\\Pictures',
+      'similar.threshold': 'Similarity threshold (0–7, lower = stricter)',
+      'similar.run': 'Find similar images', 'similar.running': 'Scanning… (decoding images, may be slow)',
+      'similar.scanned': 'Images scanned', 'similar.groups': 'Groups', 'similar.redundant': 'Redundant files',
+      'similar.thresholdUsed': 'Threshold', 'similar.elapsed': 'Elapsed',
+      'similar.empty': 'No similar images found',
+      'similar.truncated': 'File cap reached; results are incomplete',
+      'similar.groupsTruncated': 'Showing first {n} groups only',
+      'similar.skipped': 'Skipped: ',
     }
   };
   function t(key) { var d = I18N[S.lang] || I18N.zh; return d[key] || key; }
@@ -196,6 +218,7 @@
     else if (v === 'organize') DC.views.organize();
     else if (v === 'health') DC.views.health();
     else if (v === 'dedup') DC.views.dedup();
+    else if (v === 'similar') DC.views.similar();
     else if (v === 'quota') DC.views.quota();
     else if (v === 'mft') DC.views.mft();
     else if (v === 'schedule') DC.views.schedule();

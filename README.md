@@ -175,7 +175,7 @@ With the npm package installed globally you can use `command: npx` and `args: ['
 
 ### Option D — Native GUI (WebView2 window)
 
-Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a bilingual (zh/en) dashboard: one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
+Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a bilingual (zh/en) dashboard: one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
 
 ---
 
@@ -255,6 +255,7 @@ disk-clean mcp
 | `schedule` | Scheduled scans via Windows Task Scheduler. |
 | `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths, sizes via alloc/real rule. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
+| `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--json`). Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
 | `quota [drive]` | Per-user quota analysis via MFT (needs admin): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |

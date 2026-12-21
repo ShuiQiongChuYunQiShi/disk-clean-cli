@@ -57,6 +57,13 @@ const grouped = similar.findSimilar([
 ], 5);
 assert(grouped.length === 1, '应只有一组相似图，实际 ' + grouped.length);
 assert(grouped[0].count === 2, '相似组应含 2 个文件，实际 ' + grouped[0].count);
+// bytes 是加法字段：有新字段时原样保留并汇总；旧调用没传 bytes 时不能报错。
+const groupedBytes = similar.findSimilar([
+  { path: 'x.png', hash: a.hash, bytes: 120 }, { path: 'y.png', hash: b.hash, bytes: 480 },
+], 5);
+assert(groupedBytes.length === 1 && groupedBytes[0].files[0].bytes === 120 &&
+  groupedBytes[0].totalBytes === 600,
+  'findSimilar 应保留每文件 bytes 并汇总 totalBytes，实际 ' + JSON.stringify(groupedBytes[0]));
 
 // The segment index is only a prefilter: two hashes that share a segment but are
 // 8 bits apart must NOT be grouped at threshold 5.

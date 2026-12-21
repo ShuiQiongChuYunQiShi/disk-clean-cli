@@ -3,8 +3,10 @@
 require('./_isolate.js');   // T1：状态目录隔离（必须早于任何 require lib）
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const http = require('http');
 const { spawn } = require('child_process');
+const { PNG } = require('pngjs');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
@@ -89,6 +91,38 @@ function waitForServer(port, token, deadlineMs) {
       body: JSON.stringify({ job: 'no-such-job' })
     });
     assert(r.status === 404, 'cancel unknown job must be 404, got ' + r.status);
+
+    // 7b. /api/similar：只读相似图片端点（无 token 401、无范围 400、带范围 200）
+    {
+      const post = function (p, body, withToken) {
+        const payload = JSON.stringify(body);
+        const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) };
+        if (withToken) headers.Authorization = 'Bearer ' + token;
+        return req(port, p, { method: 'POST', headers: headers, body: payload });
+      };
+      r = await post('/api/similar', {}, false);
+      assert(r.status === 401, 'similar without token must be 401, got ' + r.status);
+      r = await post('/api/similar', {}, true);
+      assert(r.status === 400 && /未指定扫描范围/.test(r.body), 'similar without roots/report must be 400, got ' + r.status + ' ' + r.body);
+
+      const simDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-sim-http-'));
+      try {
+        const png = new PNG({ width: 16, height: 16 });
+        png.data.fill(0x80);
+        const buf = PNG.sync.write(png);
+        fs.writeFileSync(path.join(simDir, 'a.png'), buf);
+        fs.writeFileSync(path.join(simDir, 'b.png'), buf);
+        r = await post('/api/similar', { roots: [simDir], threshold: 5, minBytes: 0 }, true);
+        const j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok === true, 'similar success expected 200 ok, got ' + r.status + ' ' + r.body.slice(0, 160));
+        assert(j.groupCount === 1 && j.groups[0].count === 2, 'identical images should group together: ' + JSON.stringify(j.groups));
+        assert(typeof j.groups[0].totalBytes === 'number' && j.groups[0].totalBytes > 0,
+          'similar groups should include totalBytes: ' + JSON.stringify(j.groups[0]));
+        assert(/只读/.test(j.note || ''), 'similar response should carry a read-only note');
+      } finally {
+        try { fs.rmSync(simDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
 
     // 7. Forged Host -> 403
     r = await new Promise(function(resolve, reject) {

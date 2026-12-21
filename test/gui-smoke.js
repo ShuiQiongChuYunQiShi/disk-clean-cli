@@ -48,6 +48,7 @@ function get(pathname) {
 // 少一个，对应的功能就会在运行时静默失效（不是报错，是"点了没反应"）。
 const REQUIRED_IDS = [
   'app', 'sidebar', 'nav', 'content', 'view-home',
+  'view-similar', 'tab-similar',
   'driveGrid', 'scanBtn', 'scanProgress', 'cancelScanBtn',
 ];
 
@@ -56,6 +57,7 @@ const REQUIRED_IDS = [
 const REQUIRED_APIS = [
   '/api/health', '/api/drives', '/api/report', '/api/reports',
   '/api/audit', '/api/config', '/api/clean', '/api/organize', '/api/dedup',
+  '/api/similar',
 ];
 
 (async function () {
@@ -85,7 +87,7 @@ const REQUIRED_APIS = [
     // 拆分后的每个模块都列进来：新增文件若漏了 script 标签，页面会静默缺功能。
     const assets = ['/', '/style.css', '/ui-kit.js',
       '/core.js', '/home-scan.js', '/home-report.js',
-      '/view-organize.js', '/view-health.js', '/view-dedup.js', '/view-quota.js',
+      '/view-organize.js', '/view-health.js', '/view-dedup.js', '/view-similar.js', '/view-quota.js',
       '/view-mft.js', '/view-schedule.js', '/view-config.js', '/view-audit.js', '/boot.js'];
     for (const a of assets) {
       const r = await get(a);

@@ -176,7 +176,7 @@ DSH 用 `@deepseek-ai/dsh-mcp-client` 插件读 MCP server。在你的 agent pre
 
 ### 方式 D —— 原生 GUI 窗口（WebView2）
 
-从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），双语（中/英）仪表盘：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
+从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），双语（中/英）仪表盘：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
 
 ---
 
@@ -256,6 +256,7 @@ disk-clean mcp
 | `schedule` | 通过 Windows 任务计划程序进行定时扫描。 |
 | `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 比目录遍历约快 8 倍；解析分片 $MFT runlist、重建完整路径，按 alloc/real 规则计算大小。 |
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
+| `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--json`）。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
 | `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。 |
 | `health` | SMART / SSD 健康：温度、磨损百分比、通电小时、读写错误并给出健康等级。 |
 | `mcp` | 启动 **MCP server**（stdio，15 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |

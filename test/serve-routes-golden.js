@@ -66,6 +66,7 @@ const ROUTES = [
   ['GET', '/api/audit'],
   ['GET', '/api/config'],
   ['GET', '/api/scan/status?job=__nonexistent__'],
+  ['POST', '/api/similar', {}],
   ['GET', '/api/quota'],
   ['POST', '/api/scan/cancel', { job: '__nonexistent__' }],
   ['POST', '/api/schedule', { action: 'list' }],
@@ -85,6 +86,7 @@ const EXPECTED = {
   // schedule 的 list 是 POST action，走 body 分支（实测返回 items）
   '/api/schedule': { status: 200, keys: ['items', 'ok'] },
   '/api/scan/status?job=__nonexistent__': { status: [400, 404], keys: ['error', 'ok'] },
+  '/api/similar': { status: [400], keys: ['error', 'ok'] },   // 隔离环境无报告且未传 roots
   '/api/quota': { status: [200, 400], keys: null },
   '/api/scan/cancel': { status: [404], keys: ['error', 'ok'] },  // 不存在的 job → 404
 };

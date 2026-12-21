@@ -43,7 +43,7 @@
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
 | MFT 直读快速扫描 | `mftscan` | `disk_mftscan` | `/api/mftscan` |
-| 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | — |
+| 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
 | 回收站恢复（仅本工具项） | `clean`（recycle-bin） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
 | 规则配置读写 | `config` | `disk_config` | `/api/config` |
@@ -69,13 +69,9 @@
 
 ## 3. 已登记的不一致
 
-**当前未修复（1 项）**：
+**当前未修复：0 项。**
 
-| # | 问题 | 现状 / 计划 |
-|---|---|---|
-| 1 | **GUI 没有相似图片检测**：`similar`（CLI）与 `disk_similar_images`（MCP）都有，GUI 没有 `/api/similar` 端点与视图 | 未修。只读能力，v0.9.0 先落在 CLI/MCP；补齐时新增端点与视图，并同步本表与 §1 的 GUI 列 |
-
-**已修复（4 项）**——下表记录的是曾经存在、现已修好的四项；
+**已修复（5 项）**——下表记录的是曾经存在、现已修好的五项；
 保留它们是为了让后来的人知道那些问题真实发生过，而不是把记录删掉当作没发生过。
 
 | # | 曾存在的问题 | 现状 |
@@ -84,6 +80,7 @@
 | 2 | **GUI 前端不调用 `/api/report`**：端点一直存在，但 `gui/web/app.js` 从不请求它 | ✅ 已修：启动时加载最近报告。报告是全局单例、每次扫描覆盖，"上次扫出什么"恰恰是最常见的使用场景 |
 | 3 | **CLI 没有扫描进度百分比/ETA** | ✅ 已处理，**结论是"不该给"**：扫描前总量未知（要遍历完才知道），画百分比是编造而非测量。改为已处理量 + 已用时间 + **吞吐速率**，足够区分"在动"与"卡住"；真实总量在结束时给出 |
 | 4 | **GUI 恒定提权**（`app.manifest` 是 `requireAdministrator`） | ✅ 已修（T11）：改为 `asInvoker`；真正需要管理员的三个端点（MFT 直读 / SMART / 配额）在缺权限时返回明确提示 |
+| 5 | **GUI 没有相似图片检测**：`similar`（CLI）与 `disk_similar_images`（MCP）都有，GUI 没有 `/api/similar` 端点与视图 | ✅ 已修：`POST /api/similar`（只读，roots 缺省复用最近报告范围，分组上限默认 50/最大 200）+ GUI「相似图片」Tab（阈值 0–7、只读提示、不从界面删除文件） |
 
 > **"修好了"不等于"从文档里删掉"。** 本文件的 §3 由 `test/capability-matrix.js` 守门：
 > 已登记的欠债不能在修复之前被删（那等于把问题抹掉），而修好之后必须留下记录

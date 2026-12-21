@@ -25,10 +25,10 @@ lib/serve.js（引擎 HTTP 层）
   ├─ /api/clean 空 paths 自动提取候选（extractCleanPaths，宁拒勿删）
   └─ 静态托管：STATIC_EXT 白名单 + path.resolve 前缀防穿越
 
-gui/web/（零依赖、无打包步骤：index.html 按序加载 13 个 JS）
+gui/web/（零依赖、无打包步骤：index.html 按序加载 14 个 JS）
   ├─ core.js        共享状态 window.DC、API、i18n、导航、DOM helper（token 由壳注入 window.__DSK_TOKEN__）
   ├─ home-scan.js / home-report.js   首页扫描、进度、报告与清理中心
-  ├─ view-*.js      organize / health / dedup / quota / mft / schedule / config / audit 高级页
+  ├─ view-*.js      organize / health / dedup / similar / quota / mft / schedule / config / audit 高级页
   └─ boot.js        最后加载：初始化 i18n、盘符，并拉取最近报告
 installer/disk-clean-ui.iss + scripts/build-installer.ps1（框架依赖 + 缺则引导 bootstrapper）
   ├─ 图标三处：csproj ApplicationIcon(app.ico) / iss SetupIconFile / web favicon.svg
