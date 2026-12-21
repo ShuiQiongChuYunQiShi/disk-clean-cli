@@ -243,7 +243,7 @@ disk-clean mcp
 
 | Command | Description |
 |---|---|
-| `scan [roots...]` | Full scan with smart suggestions (loose dirs, duplicates, stale large files, junk, empty dirs). Emits `report.json` + `report.md`. |
+| `scan [roots...]` | Full scan with smart suggestions (loose dirs, duplicates, stale large files, junk, empty dirs). Emits `report.json` + `report.md`. On a single NTFS drive root it first tries an MFT overview prepass (needs admin; any failure falls back to pure traversal; overview is coarse and never used for cleanup decisions). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. |
 | `report [file]` | Render a saved report (terminal + Markdown). `--history` lists the archived reports (every scan is archived and the most recent N are kept, configurable via `retention.reports`; archives are gzip and are read back transparently). |
 | `organize plan` | Generate organize plan: loose dirs → `<drive>:\整理区\<category>\`. `--include-program` adds program/game dirs with a shortcut-fix warning. |
 | `organize apply [file]` | Execute a plan. **Dry-run unless `--yes`.** Program dirs require `fixShortcuts`; shortcuts are rewritten and restored on rollback. |
@@ -251,7 +251,7 @@ disk-clean mcp
 | `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`. **Dry-run unless `--yes`.** Items go to the recycle bin (recoverable); only recycle-bin emptying is permanent. |
 | `fix-shortcuts <pairs.json>` | Rewrite `.lnk` files pointing at moved paths (Desktop / Start Menu / Taskbar). |
 | `audit` | Show the JSONL audit log. |
-| `config` | Rules config: exclude prefixes, thresholds, retention. |
+| `config` | Rules config: exclude prefixes, thresholds, retention, and `scan.mftPrepass` (default true). |
 | `schedule` | Scheduled scans via Windows Task Scheduler. |
 | `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths, sizes via alloc/real rule. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
@@ -264,6 +264,7 @@ disk-clean mcp
 | `build-info` | Print this build's identity as JSON (`version` / `commit` / `dirty` / `builtAt`). Use it to prove a downloaded exe is the published build: the published `checksums.txt` carries the same commit. |
 | `--restore-point` | Add to `clean` / `organize apply` to create a system restore point first (fails gracefully if protection is off). |
 | `--lang en\|zh` | Report language for `scan` (auto-detected; defaults to system language). |
+| `--no-mft` | Add to `scan` to skip the default MFT overview prepass (single drive root). Equivalent config: `scan.mftPrepass=false`. |
 
 ---
 

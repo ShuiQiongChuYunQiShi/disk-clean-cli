@@ -124,6 +124,60 @@ function waitForServer(port, token, deadlineMs) {
       }
     }
 
+    // 7c. /api/config 布尔往返 + 原型键拒绝（GUI 开关依赖 boolean 落盘）
+    {
+      const post = function (p, body) {
+        const payload = JSON.stringify(body);
+        return req(port, p, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: 'Bearer ' + token },
+          body: payload,
+        });
+      };
+      r = await post('/api/config', { action: 'set', key: 'scan.mftPrepass', value: 'false' });
+      let j = JSON.parse(r.body || '{}');
+      assert(r.status === 200 && j.saved === true && j.value === false,
+        'config set scan.mftPrepass=false 应成功并返回 boolean false，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+      r = await req(port, '/api/config', { headers: { Authorization: 'Bearer ' + token } });
+      j = JSON.parse(r.body || '{}');
+      assert(j.config && j.config.scan && j.config.scan.mftPrepass === false,
+        'config GET 应读回 boolean false，实际 ' + JSON.stringify(j.config && j.config.scan));
+      r = await post('/api/config', { action: 'set', key: '__proto__.polluted', value: '1' });
+      assert(r.status === 400, '原型键应被 /api/config 拒绝为 400，实际 ' + r.status);
+    }
+
+    // 7d. /api/scan mft:false 端到端：报告必须有 mftSkippedReason=--no-mft，且不产生概览
+    {
+      const scanTree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-scan-mftoff-'));
+      try {
+        fs.writeFileSync(path.join(scanTree, 'a.txt'), 'hello');
+        const payload = JSON.stringify({ roots: [scanTree], mft: false, lang: 'zh' });
+        r = await req(port, '/api/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: 'Bearer ' + token },
+          body: payload,
+        });
+        const started = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && started.ok && started.jobId, 'scan start expected 200 jobId, got ' + r.status + ' ' + r.body.slice(0, 160));
+        let done = null;
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
+          const st = await req(port, '/api/scan/status?job=' + encodeURIComponent(started.jobId), {
+            headers: { Authorization: 'Bearer ' + token },
+          });
+          const sj = JSON.parse(st.body || '{}');
+          if (sj.done) { done = sj; break; }
+          await new Promise(function (resolve) { setTimeout(resolve, 200); });
+        }
+        assert(done && done.error == null, 'scan job should finish without error: ' + JSON.stringify(done && done.error));
+        assert(done.report && /--no-mft/.test(done.report.mftSkippedReason || ''),
+          'mft:false 扫描报告应记录 --no-mft 原因，实际：' + (done.report && done.report.mftSkippedReason));
+        assert(!done.report.mftOverview, 'mft:false 扫描不应产生 mftOverview');
+      } finally {
+        try { fs.rmSync(scanTree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
     // 7. Forged Host -> 403
     r = await new Promise(function(resolve, reject) {
       const rq = http.request({

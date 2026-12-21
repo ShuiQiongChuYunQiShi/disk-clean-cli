@@ -89,10 +89,13 @@
       if (info) { sumTotal += info.total; sumAvail += info.avail; }
     });
     var extra = exclude.length ? '<p class="muted">排除路径：' + esc(exclude.join('; ')) + '</p>' : '';
+    var mftOn = true;
+    try { var mt = $('mftToggle'); if (mt) mftOn = !!mt.checked; } catch (e) { /* default on */ }
+    if (!mftOn) extra += '<p class="muted">MFT 概览已关闭（纯目录遍历）</p>';
     confirmModal(t('confirm.scanTitle'),
       '<p>将扫描以下磁盘：</p><p class="mono-list">' + rows + '</p>' +
       '<p class="muted">合计 ' + fmtBytes(sumTotal) + '，可用 ' + fmtBytes(sumAvail) + '。' + t('confirm.scanHint') + '</p>' + extra,
-      t('home.scanBtn'), function () { startScan(S.selectedDrives.slice(), exclude); }, false);
+      t('home.scanBtn'), function () { startScan(S.selectedDrives.slice(), exclude, mftOn); }, false);
   });
   $('cancelScanBtn').addEventListener('click', function () {
     if (!S.currentJobId) return;
@@ -101,7 +104,7 @@
     }).catch(function (e) { toast(e.message, 'err'); });
   });
 
-  function startScan(roots, exclude) {
+  function startScan(roots, exclude, mft) {
     S.scanning = true;
     S.lastScanRoots = roots.slice();
     S.currentJobId = null;
@@ -111,7 +114,7 @@
     $('cancelScanBtn').classList.remove('hidden');
     $('homeReport').classList.add('hidden');
     setProgress(0, '…');
-    api('/api/scan', { roots: roots, exclude: exclude, lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
+    api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
       S.currentJobId = j.jobId;
       return pollScan(j.jobId);
     }).catch(function (e) {
@@ -132,9 +135,14 @@
     return api('/api/scan/status?job=' + encodeURIComponent(jobId)).then(function (j) {
       if (!j.done) {
         var p = j.progress || {};
-        var total = p.totalBytes || 0;
-        var pct = total > 0 ? Math.min(90, ((p.bytes || 0) / total) * 90) : (p.files ? 20 : 2);
-        setProgress(pct, '文件 ' + (p.files || 0) + ' | 目录 ' + (p.dirs || 0) + ' | ' + fmtBytes(p.bytes || 0) + (p.currentPath ? ' | ' + esc(p.currentPath) : ''));
+        if (p.phase === 'mft') {
+          // MFT 概览阶段：这些字节/文件数是 MFT 汇总，不是 walk 进度，不能拿它算速率。
+          setProgress(3, t('scan.mftPhase') + '（' + (p.files || 0) + ' | ' + fmtBytes(p.bytes || 0) + '）');
+        } else {
+          var total = p.totalBytes || 0;
+          var pct = total > 0 ? Math.min(90, ((p.bytes || 0) / total) * 90) : (p.files ? 20 : 2);
+          setProgress(pct, '文件 ' + (p.files || 0) + ' | 目录 ' + (p.dirs || 0) + ' | ' + fmtBytes(p.bytes || 0) + (p.currentPath ? ' | ' + esc(p.currentPath) : ''));
+        }
         return new Promise(function (resolve) {
           setTimeout(function () { resolve(pollScan(jobId)); }, 900);
         });

@@ -42,7 +42,7 @@
 | 重复文件检测与硬链接合并 | `dedup` | `disk_dedup` | `/api/dedup` |
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
-| MFT 直读快速扫描 | `mftscan` | `disk_mftscan` | `/api/mftscan` |
+| MFT 直读快速扫描 | `mftscan`、`scan`（单盘符根默认概览，可 --no-mft） | `disk_mftscan`、`disk_scan`（mft 默认 true） | `/api/mftscan`、`/api/scan`（mft 默认 true） |
 | 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
 | 回收站恢复（仅本工具项） | `clean`（recycle-bin） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |

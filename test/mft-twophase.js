@@ -72,11 +72,25 @@ async function runScan(roots, extra) {
     const r2 = await runScan([tree], ['--no-mft']);
     const d2 = r2.run.data || {};
     assert(d2.mftOverview == null, '--no-mft 时不应有 MFT 概览');
-    // 注意：小树本身就不满足"盘符根"，所以这里只断言"没有概览"+"有原因"，
-    // 不要求原因必须是 --no-mft（优先级上"不是盘符根"先命中）。真实盘上 --no-mft 生效
-    // 由 shouldTryMft() 的首行检查保证，且下面的第 4 步在可通过的环境里覆盖。
-    assert(typeof d2.mftSkippedReason === 'string' && d2.mftSkippedReason.length > 0,
-      '--no-mft 时仍必须给出原因');
+    assert(/--no-mft/.test(d2.mftSkippedReason || ''),
+      '--no-mft 的优先级最高，原因应直接说明它，实际：' + d2.mftSkippedReason);
+
+    // ---- 3b. 配置 scan.mftPrepass=false 关闭；--no-mft 仍优先 ----
+    const cfgPath = path.join(os.tmpdir(), 'dsk-mft2-cfg-' + process.pid + '.json');
+    fs.writeFileSync(cfgPath, JSON.stringify({ scan: { mftPrepass: false } }), 'utf8');
+    try {
+      const r3 = await runScan([tree], ['--config', cfgPath]);
+      const d3 = r3.run.data || {};
+      assert(d3.mftOverview == null, '配置关闭时不应有 MFT 概览');
+      assert(/scan\.mftPrepass/.test(d3.mftSkippedReason || ''),
+        '配置关闭应给出 scan.mftPrepass=false 的原因，实际：' + d3.mftSkippedReason);
+      const r4 = await runScan([tree], ['--config', cfgPath, '--no-mft']);
+      const d4 = r4.run.data || {};
+      assert(/--no-mft/.test(d4.mftSkippedReason || ''),
+        '--no-mft 应优先于配置关闭，实际：' + d4.mftSkippedReason);
+    } finally {
+      try { fs.unlinkSync(cfgPath); } catch (e) { /* ignore */ }
+    }
 
     // ---- 4. 条件分支的诚实性：MFT 概览若是粗分类，必须自我标注 ----
     // 真跑一次盘符根（仅在能快速完成的条件下）。C:\ 全盘约 40s，会拖慢整个测试套件，
@@ -131,7 +145,33 @@ async function runScan(roots, extra) {
       console.log('   MFT 取消实测：' + cancelMs + 'ms');
     }
 
-    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消均正确）');
+    // ---- 6. MFT 概览绝不能参与清理决策 ----
+    // 安全不变量：clean 的候选只从 walk 产出的 suggestions / emptyDirSample / summary.roots 来。
+    // 把一个只在 mftOverview 里的路径喂给 clean.validate 必须被拒绝（哪怕它在扫描根内）。
+    {
+      const cleanLib = require('../lib/clean.js');
+      const rep = {
+        summary: { roots: ['C:\\__mft_invariant__\\'] },
+        suggestions: [],
+        emptyDirSample: [],
+        mftOverview: {
+          granularity: 'coarse',
+          topFiles: [{ path: 'C:\\__mft_invariant__\\secret.dat', size: 100 }],
+          topDirs: [{ path: 'C:\\__mft_invariant__\\', bytes: 100 }],
+        },
+      };
+      const outside = cleanLib.validate('junk-temp', ['C:\\__outside__\\evil.dat'], rep);
+      assert(outside.ok === false, '根外的 MFT 路径不得通过 clean.validate');
+      const insideOnlyMft = cleanLib.validate('junk-temp', ['C:\\__mft_invariant__\\secret.dat'], rep);
+      assert(insideOnlyMft.ok === false,
+        '仅出现在 mftOverview 的路径不得通过 clean.validate（MFT 只作概览，不作决策）');
+      for (const f of ['clean.js', 'organize.js', 'dedup.js']) {
+        const src2 = fs.readFileSync(path.join(repo, 'lib', f), 'utf8');
+        assert(!/mftOverview/.test(src2), f + ' 不应读取 mftOverview（决策字段只能来自 walk）');
+      }
+    }
+
+    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消/配置开关/决策隔离均正确）');
   } finally {
     try { fs.rmSync(tree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }

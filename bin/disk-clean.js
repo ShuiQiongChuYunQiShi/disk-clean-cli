@@ -75,6 +75,8 @@ function parseOpts(argv) {
     const a = argv[i];
     if (a === '--') { o._.push.apply(o._, argv.slice(i + 1)); break; }
     if (a.startsWith('--')) {
+      // `--no-*` 是布尔开关，不能把后面的值（尤其是盘符根）当成它的参数吞掉。
+      if (/^--no-[a-z0-9-]+$/i.test(a)) { o.flags[a.slice(2)] = true; continue; }
       const eq = a.indexOf('=');
       if (eq > 0) { o.values[a.slice(2, eq)] = a.slice(eq + 1); continue; }
       const next = argv[i + 1];
@@ -101,6 +103,7 @@ async function cmdScan(o) {
   if (o.values.exclude) argv.push('--exclude', o.values.exclude);
   if (o.values.config) argv.push('--config', o.values.config);
   if (o.values.lang) argv.push('--lang', o.values.lang);
+  if (o.flags['no-mft']) argv.push('--no-mft');
   argv.push('--report', reportPath, '--progress', progressPath);
   // ---- E6：扫描前把"将要扫描什么"说清楚 ----
   // 扫描是只读的，但**范围搞错**的代价很实在：以为在扫 D 盘、实际把 C 盘也遍历了一遍
@@ -146,9 +149,12 @@ async function cmdScan(o) {
     try { p = JSON.parse(fs.readFileSync(progressPath, 'utf8')); } catch (e) { /* 未就绪 */ }
     if (!p || p.done) return;
     const sec = Math.max(0.001, (Date.now() - t0) / 1000);
-    const line = '  文件 ' + p.files + ' | 目录 ' + p.dirs + ' | ' + fmtBytes(p.bytes || 0) +
-      ' | 已用 ' + sec.toFixed(0) + 's | ' + fmtBytes((p.bytes || 0) / sec) + '/s' +
-      (p.currentPath ? ' | ' + p.currentPath : '');
+    // MFT 概览阶段的字节/文件数是 MFT 汇总，不是 walk 的进度；不能拿它算速率（会出现假尖峰）。
+    const line = p.phase === 'mft'
+      ? '  MFT 概览已就绪（文件 ' + (p.files || 0) + ' | ' + fmtBytes(p.bytes || 0) + '），正在遍历补全…'
+      : '  文件 ' + p.files + ' | 目录 ' + p.dirs + ' | ' + fmtBytes(p.bytes || 0) +
+        ' | 已用 ' + sec.toFixed(0) + 's | ' + fmtBytes((p.bytes || 0) / sec) + '/s' +
+        (p.currentPath ? ' | ' + p.currentPath : '');
     if (isTTY) {
       process.stdout.write('\r' + col(C.dim, line) + '   ');
     } else if (Date.now() - lastNonTtyLog > 3000) {
@@ -884,6 +890,7 @@ function help() {
   console.log('命令:');
   console.log('  scan [roots...]            扫描磁盘/目录，生成报告 (JSON+Markdown)');
   console.log('                              示例: disk-clean scan C:\\ D:\\');
+  console.log('      --no-mft               关闭默认的 MFT 概览预扫（单盘符根默认尝试）');
   console.log('  report [file]              读取报告并渲染 (终端 + Markdown)');
   console.log('      --history              列出报告历史（每次扫描自动归档，保留最近 N 份）');
   console.log('      --html                 额外导出一份单文件 HTML（可分享、可存档）');

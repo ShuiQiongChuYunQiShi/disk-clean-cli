@@ -244,7 +244,7 @@ disk-clean mcp
 
 | 命令 | 说明 |
 |---|---|
-| `scan [roots...]` | 全盘扫描并给出智能建议（散落目录、重复文件、长期未用大文件、垃圾、空目录）。生成 `report.json` + `report.md`。 |
+| `scan [roots...]` | 全盘扫描并给出智能建议（散落目录、重复文件、长期未用大文件、垃圾、空目录）。生成 `report.json` + `report.md`。单个 NTFS 盘符根默认先尝试 MFT 概览预扫（需管理员；任何失败自动降级到纯遍历；概览为粗分类，不作清理决策依据）。可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。 |
 | `report [file]` | 渲染已保存的报告（终端 + Markdown）。`--history` 列出历史归档（每次扫描自动归档、保留最近 N 份，可用 `retention.reports` 配置；归档为 gzip，读取时自动解压）。 |
 | `organize plan` | 生成整理计划：散落目录 → `<盘符>:\整理区\<分类>\`。`--include-program` 额外加入程序/游戏目录并提示快捷方式修复风险。 |
 | `organize apply [file]` | 执行计划。**默认 dry-run，除非加 `--yes`。** 程序目录必须带 `fixShortcuts`；快捷方式会被重写，回滚时还原。 |
@@ -252,7 +252,7 @@ disk-clean mcp
 | `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`。**默认 dry-run，除非加 `--yes`。** 项目移入回收站（可恢复）；仅回收站清空为永久删除。 |
 | `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。 |
 | `audit` | 显示 JSONL 审计日志。 |
-| `config` | 规则配置：白名单/黑名单、阈值、保留策略。 |
+| `config` | 规则配置：白名单/黑名单、阈值、保留策略，以及 `scan.mftPrepass`（默认 true）。 |
 | `schedule` | 通过 Windows 任务计划程序进行定时扫描。 |
 | `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 比目录遍历约快 8 倍；解析分片 $MFT runlist、重建完整路径，按 alloc/real 规则计算大小。 |
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
@@ -264,6 +264,7 @@ disk-clean mcp
 | `build-info` | 以 JSON 输出本构建的身份信息（`version` / `commit` / `dirty` / `builtAt`）。用于证明下载到的 exe 就是已发布的那个构建：发布页的 `checksums.txt` 携带同一个 commit。 |
 | `--restore-point` | 加在 `clean` / `organize apply` 前，先创建系统还原点（系统保护关闭时优雅失败）。 |
 | `--lang en\|zh` | `scan` 的报告语言（自动检测，默认跟随系统语言）。 |
+| `--no-mft` | 加在 `scan` 后关闭默认的 MFT 概览预扫（单盘符根）。等价配置：`scan.mftPrepass=false`。 |
 
 ---
 

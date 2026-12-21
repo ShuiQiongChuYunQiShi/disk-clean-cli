@@ -190,6 +190,11 @@ async function main() {
   const byName = {};
   for (const t of list) byName[t.name] = t;
   assert(byName.disk_scan.annotations.readOnlyHint === true, 'A3 disk_scan 只读');
+  assert(byName.disk_scan.inputSchema.properties.mft &&
+    byName.disk_scan.inputSchema.properties.mft.type === 'boolean',
+    'A3 disk_scan 应有可选 mft 布尔参数');
+  assert(/决策/.test(byName.disk_scan.description) && /MFT/.test(byName.disk_scan.description),
+    'A3 disk_scan 描述应说明 MFT 概览不作清理决策');
   assert(byName.disk_clean.annotations.destructiveHint === true, 'A3 disk_clean 破坏性');
   assert(byName.disk_organize.annotations.destructiveHint === true, 'A3 disk_organize 破坏性');
   assert(byName.disk_dedup.annotations.destructiveHint === true, 'A3 disk_dedup 破坏性');
@@ -219,6 +224,24 @@ async function main() {
   await h.settle();
   const invalidReq = JSON.parse(h.rawLines[h.rawLines.length - 1]);
   assert(invalidReq.error && invalidReq.error.code === ERR.INVALID_REQUEST, 'A4 缺 jsonrpc -> -32600');
+
+  // A3b. disk_scan mft:false 应转发 --no-mft，且 mftOverview 不混入 summary/决策字段
+  {
+    const scanTree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-scan-'));
+    try {
+      fs.writeFileSync(path.join(scanTree, 'a.txt'), 'x');
+      const scanRes = toolOk(await h.rpc('tools/call', {
+        name: 'disk_scan', arguments: { roots: [scanTree], suggest: false, mft: false },
+      }));
+      assert(scanRes.ok === true, 'A3b disk_scan 应成功');
+      assert(/--no-mft/.test(scanRes.mftSkippedReason || ''),
+        'A3b mft:false 应透传 --no-mft，实际：' + scanRes.mftSkippedReason);
+      assert(scanRes.mftOverview === null, 'A3b mft:false 不应有 mftOverview');
+      assert(!/mftOverview/.test(JSON.stringify(scanRes.summary || {})), 'A3b summary 不应包含 mftOverview');
+    } finally {
+      try { fs.rmSync(scanTree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+  }
 
   // 写入合成报告：A0 之后再写，之后的工具都基于它
   audit.writeJson(audit.reportFile(), synthReport());

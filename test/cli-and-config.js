@@ -79,6 +79,11 @@ function runCli(args, home) {
       assert(badType.ok === false, '数字字段传非数字必须被拒绝');
       const neg = config.setKey(base, 'thresholds.staleMinDays', '-1');
       assert(neg.ok === false, '负数阈值必须被拒绝');
+      const boolOk = config.setKey(base, 'scan.mftPrepass', 'false');
+      assert(boolOk.ok && boolOk.value === false && boolOk.config.scan.mftPrepass === false,
+        'scan.mftPrepass 应接受布尔字符串并落为 boolean，实际 ' + JSON.stringify(boolOk).slice(0, 160));
+      const boolBad = config.setKey(base, 'scan.mftPrepass', 'maybe');
+      assert(boolBad.ok === false, 'scan.mftPrepass 非 true/false 应拒绝');
       // 读取配置时也不得让原型键进入合并结果
       const merged = config.deepMerge(config.DEFAULT_CONFIG, JSON.parse('{"__proto__":{"polluted":1}}'));
       assert(merged.polluted === undefined && {}.polluted === undefined, 'deepMerge 不得合并 __proto__');
@@ -144,6 +149,22 @@ function runCli(args, home) {
           const leftovers = fs.readdirSync(progTmp).filter((f) => /^dsk-progress-/.test(f));
           assert(leftovers.length === 0, '扫描后不应残留进度文件：' + leftovers.join(', '));
         } finally { fs.rmSync(progTmp, { recursive: true, force: true }); }
+      }
+
+      // --no-mft 作为布尔开关必须转发到引擎，且不能吞掉后面的扫描根（两种顺序都测）。
+      {
+        for (const [tag, args] of [
+          ['after', ['scan', tree, '--no-mft', '--report', path.join(tree, 'nomft-after.json')]],
+          ['before', ['scan', '--no-mft', tree, '--report', path.join(tree, 'nomft-before.json')]],
+        ]) {
+          const repPath = args[args.length - 1];
+          runCli(args, home);
+          const rep = JSON.parse(fs.readFileSync(repPath, 'utf8'));
+          assert(/--no-mft/.test(rep.mftSkippedReason || ''),
+            'scan --no-mft(' + tag + ') 应转发到引擎并体现在 mftSkippedReason，实际：' + rep.mftSkippedReason);
+          assert(Array.isArray(rep.summary.roots) && rep.summary.roots.length === 1,
+            'scan --no-mft(' + tag + ') 不应吞掉扫描根，实际 roots=' + JSON.stringify(rep.summary.roots));
+        }
       }
     }
     n++;
