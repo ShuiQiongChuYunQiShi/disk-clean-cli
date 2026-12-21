@@ -180,7 +180,7 @@ With the npm package installed globally you can use `command: npx` and `args: ['
 
 ### Option D — Native GUI (WebView2 window)
 
-Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a zh/en dashboard whose navigation and core labels are bilingual (some advanced panels and report details are still Chinese-only — see known limitations): one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
+Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a zh/en dashboard whose UI strings are fully bilingual (guarded by `test/gui-i18n.js`): one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
 
 ---
 
@@ -331,7 +331,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (32 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
+npm test          # full suite (34 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```

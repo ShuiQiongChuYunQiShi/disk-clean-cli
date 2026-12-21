@@ -181,7 +181,7 @@ DSH 用 `@deepseek-ai/dsh-mcp-client` 插件读 MCP server。在你的 agent pre
 
 ### 方式 D —— 原生 GUI 窗口（WebView2）
 
-从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），仪表盘导航与核心文案中英双语（部分高级页与报告明细仍是中文硬编码，见已知限制）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
+从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），界面文案完整中英双语（由 `test/gui-i18n.js` 静态门禁守住）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
 
 ---
 
@@ -331,7 +331,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（32 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
+npm test          # 全量测试（34 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
 npm run mcp       # 本地起一个 MCP server
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）
 ```

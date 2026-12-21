@@ -2,13 +2,13 @@
 
 > 阈值不只是一个数字：它必须能追溯到具体运行。本文记录全局阈值、每文件底线与关键模块阈值的依据。
 
-## 当前阈值（2026-12-21，统计器修正后重校准）
+## 当前阈值（2026-12-22，纳入 `lib/serve.js` 后重校准）
 
 | 门禁 | 阈值 | 位置 |
 |---|---|---|
-| 全局行覆盖率 | 67% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
+| 全局行覆盖率 | 71% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
 | 每文件底线 | 25% | `MIN_FILE_PCT`（`--min-file` 可覆盖，用于注入验证） |
-| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `scripts/approval.js` 55 | `KEY_FILES` |
+| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `scripts/approval.js` 55 | `KEY_FILES` |
 
 ## 统计器修正（2026-12-21）
 
@@ -31,14 +31,16 @@
 | 2026-12-11 | wharf `coverage` 链 / `npm run coverage:check` | PASS 83.70% ≥ 81% | **已作废**（同上） |
 | 2026-12-21 | 修正统计器后 `node scripts/coverage.js --check --quiet` | `FAIL coverage: 69.09% < threshold 81% (lines)`；6 个文件低于旧阈值 | 本机 34 套件全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-21 重校准 | 同上，阈值调为 67% / 每文件 25% / 关键模块见上 | `PASS coverage: 69.09% >= threshold 67%`（5309/7684 行） | 见本文件顶部阈值与 `scripts/coverage.js` |
+| 2026-12-22 | `test/serve-integration.js` / `test/serve-routes-golden.js` 改为**进程内启动** serve（`server.close()` 正常退出），`NOT_MEASURED_ALLOW` 移除 `lib/serve.js`，新增 `statefile`/`gui-i18n` 套件 | `PASS coverage: 73.84% >= threshold 71% (lines)`（6460/8749 行；40 个受测文件；`lib/serve.js` 82.75%，`lib/statefile.js` 78.96%） | 本机 36 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
-> 67% = `floor(69.09) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81% 不再使用。
-> 本次只做了一次重校准运行；后续三次稳定运行后若数值变化，再按下方规则追加记录。
+> 71% = `floor(73.84) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67% 不再使用。
+> 关键模块阈值为实测值向下取整再留缓冲：serve 82.75→75，statefile 78.96→70；`lib/health.js` 49.7% 仍高于每文件 25% 底线（真实 SMART/管理员路径不在自动套件内）。
+> 2026-12-22 的运行只做了一次重校准；后续三次稳定运行后若数值变化，再按下方规则追加记录。
 
 ## 规则
 
 - 任何阈值变更必须同时在本表追加一行，并附**原始输出**（命令 + 关键行），不能只写结论。
-- 全局 67% 对单个未测分支不敏感（2.1pp 余量约 160 行）；每文件底线与关键模块阈值才是兜住“一个模块整体没测”的那层。
+- 全局 71% 对单个未测分支不敏感（2.7pp 余量约 232 行）；每文件底线与关键模块阈值才是兜住“一个模块整体没测”的那层。
 - 注入验证（阈值真的会红）：`npm run coverage:check -- --min-file 99` 必须失败并列出每文件。
 - 覆盖率只统计 `lib/`、`bin/`、`scripts/`；`node:internal/*` 与 `node_modules` 不计入分母。
 
@@ -50,17 +52,16 @@
 - 其他文件必须在 `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 登记原因，否则失败。
 - 登记项一旦被实际采集到 → 按“登记过期”失败，避免白名单变成永久借口。
 
-当前登记（5 项）：`lib/serve.js`（长驻 serve 子进程被测试 kill，V8 无法 flush），以及 4 个
-以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`dev`）。
+当前登记（4 项）：以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`dev`）。
+`lib/serve.js` 已于 2026-12-22 通过进程内 HTTP 套件进入采集（82.75%）并从白名单移除——
+旧根因是测试用 `proc.kill()` 硬杀长驻 serve 子进程，Windows 下 V8 来不及 flush 覆盖率；
+改为 `require('../lib/serve.js').start()` + `server.close()` 后同一进程自然退出即可采集。
 `scripts/mcp-e2e.js` 因 `test/e2e-cleanup.js` 以子进程运行失败路径而进入采集，已按"登记过期"
 规则从白名单移除（2026-12-21）；`scripts/coverage.js` 因 `test/safety-gates.js` 直接 require
 做算法单测进入采集，同样已移除（2026-12-21）。
 
-注入验证（2026-12-16 实测）：临时把 `lib/serve.js` 加入 `KEY_FILES` 并从白名单删除，`--check` 输出
-`FAIL coverage: key module(s) have no coverage data at all: lib/serve.js` 与
-`FAIL coverage: file(s) not measured and not registered in NOT_MEASURED_ALLOW: …`，exit 1。
-
 ## 未解决
 
-- 旧统计器下 2026-12-10 三次校准运行的原始输出已不可恢复，且数值作废；已用修正后的 69.09% 重校准。
-- `lib/serve.js`（617 行有效行）仍未被采集，是当前最大的覆盖率盲区；GUI 前端 JS 不在统计范围。
+- 旧统计器下 2026-12-10 三次校准运行的原始输出已不可恢复，且数值作废；已用修正后的 69.09%（12-21）与 73.84%（12-22）重校准。
+- GUI 前端 JS（`gui/web/*.js`）仍不在运行时覆盖率统计范围（V8 只跑 Node 进程）；其正确性由 `test/gui-smoke.js`（资源/API/关键元素/静态锁）与 `test/gui-i18n.js`（双语键一致与硬编码中文门禁）守门，真实浏览器 E2E 仍待下一轮。
+- `lib/health.js` 49.7%：`check()` 依赖真实 PowerShell/管理员环境，自动套件只覆盖 `grade`/历史并发与守卫分支。

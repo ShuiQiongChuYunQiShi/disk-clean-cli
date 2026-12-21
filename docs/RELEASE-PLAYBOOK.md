@@ -306,14 +306,24 @@ disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB�
   边界 / MFT 分块检查后产出 status=cancelled 的部分报告并以 exit 3 退出；10 秒未结束才兜底
   kill 子进程（Windows 下 kill 是 TerminateProcess 硬杀，拿不到部分报告）。任务已完成返回 note、未知任务 404。
 - 常驻：`cmdServe` 返回 `new Promise(function(){})`；SIGTERM/SIGINT shutdown 杀全部 job 子进程。
+- HTTP 契约（2026-12-22 加固）：`Host` 必须存在且为 `127.0.0.1:<port>` / `localhost:<port>`（缺失或伪造 403）；
+  路由表声明 `methods`，方法不符返回 **405 + Allow**；token 用 sha256 摘要 + `timingSafeEqual` 比较，
+  空 token 恒 401；`requireBody` 路由收到非对象 body 返回 **400**；`/api/recycle/list` 精确匹配；
+  `/api/recycle/restore` 的 dry-run 同样校验“本工具清理项”。
+- 测试与覆盖率：`test/serve-integration.js` 与 `test/serve-routes-golden.js` 进程内 `start({handleSignals:false})`
+  并以 `server.close()` 收尾（V8 正常 flush `lib/serve.js` 覆盖率，旧 `proc.kill()` 硬杀导致长期未采集）。
+- 状态文件并发（2026-12-22）：`lib/statefile.js` 为 `~/.disk-clean/` 下的 config / dedup-map /
+  organize-map / health-history / audit / reports 提供旁路锁（`<file>.lock`，存活检测/过期隔离/释放核验 nonce）、
+  Windows 重命名重试与原子写；跨进程读-改-写统一走 `mutateJsonSync`（损坏 JSON 拒绝覆盖，回滚按当前 map 删除）。
 
 ### 3.5.3 前端（gui/web/，零依赖）
 
 - 手写 HTML/CSS/JS（**零 npm 运行时、零构建**——引擎 SEA 无需打包前端，体积小、无供应链风险）。
 - 两级 UI：主页（选盘/扫描进度/统计卡/类别条形图/建议卡+一键清理）+
   高级 9 Tab（organize/health/dedup/similar/quota/mft/schedule/config/audit）。
-- 双语 i18n：`data-i18n` 属性 + `localStorage` 切换（zh 默认 / en）；导航与核心文案已中英成对，
-  **部分高级页/报告明细仍是中文硬编码**（已知债，不以“全双语”对外宣称）。SVG-free（CSS bar 图）。
+- 双语 i18n：`data-i18n` / `data-i18n-ph` / `data-i18n-title` / `data-i18n-aria-label` 属性 + `localStorage` 切换（zh 默认 / en）；
+  **全部 UI 文案**已迁移到 `core.js` 的 zh/en 字典（键集合一致由 `test/gui-i18n.js` 守门；JS/HTML 不允许残留硬编码中文）。
+  SVG-free（CSS bar 图）。
 - 清理/整理一律「预览 → 确认弹窗 → 执行」双确认；毁伤操作接口后端默认 dryRun。
 - **v0.3.2 新增：报告 Tab**（概览 / 清理中心 / 重复文件 / 整理建议）替代长滚动建议区；
   清理中心新增 **stale-large** 一键清理（clean.js validate+serve extract）、

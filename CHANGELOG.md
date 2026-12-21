@@ -13,6 +13,16 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 可靠性底座 + 测量补盲（状态并发 / serve 覆盖率与契约 / GUI i18n 与错误态）
+
+#### Added
+- **`lib/statefile.js` 跨进程状态事务**（`14397d6`）：旁路锁文件（`openSync('wx')` + pid/host/nonce；存活检测/过期锁原子隔离/释放核验 nonce/同进程可重入）、Windows 重命名重试、原子 JSON 写（唯一临时文件 + fsync）、`mutateJsonSync`/`mutateJson`（CAS `expectedRev`、`skip`、`DELETE`）。接入 `audit`（追加/轮转同锁 + 原子写）、`config`（`updateKey`/`reset`；损坏 JSON 拒绝覆盖）、`dedup-map`（锁内追加/新增 `removeDedupEntries`，三面回滚统一；修复 serve 用旧快照覆盖并发新增）、`organize`（apply/fixShortcuts 持锁 + rollback 锁内核对 `batchDigest`）、`health`（历史锁内节流；每次检查唯一 ps1/输出文件并原子发布 `health.json`）、`report`（归档选名/发布/裁剪同目录锁，不再暴露半截 gzip）、`schedule`（同名 add/remove 互斥 + 原子写）。新增 `lib/health.js` 稳定 `gradeCode`（healthy/notice/warning/danger，保留 `level`）。
+- **状态并发回归套件**（`14397d6`）：`test/statefile.js` + `test/_statefile-worker.js`（10 组断言：原子写/CAS/重入/锁超时/死进程过期锁接管/4 进程×15 次自增无丢更新/并发 CLI `config set`/损坏配置保护/并发 dedup-map+audit+health-history+report.archive）。注入验证：去掉 `mutateJsonSync` 的锁后并发自增 60→14 必红；去掉损坏保护后 `updateKey` 覆写必红。
+- **serve 覆盖率与 HTTP 契约**（`8095e14`）：`test/serve-integration.js` 与 `test/serve-routes-golden.js` 改为进程内 `start({port:0, handleSignals:false})` + `server.close()`，`lib/serve.js` 进入覆盖率（82.75%）并从 `NOT_MEASURED_ALLOW` 移除；整体 73.84%（6460/8749 行，40 文件），阈值 71% / 每文件 25% / 关键模块新增 serve 75、statefile 70。`serve` 修复 `spawnScanJob` 非 SEA 入口不再用 `process.argv[1]`；`Host` 缺失/伪造 403；路由声明 `methods`（不符 405 + Allow，`/api/quota` 回归 POST）；token 改 sha256 + `timingSafeEqual`；`requireBody` 非对象 400；`/api/recycle/list` 精确匹配；`/api/recycle/restore` dry-run 同样校验本工具清理集合；`apiConfig`/`apiDedup` 走新状态 API。新增 405/Host/畸形 body/静态错误/归档穿越/clean dry-run/organize plan+apply dry-run/config reset/非管理员 403 等测试。
+- **GUI 全量 i18n + 可访问性/错误态**（`a25018c`）：`gui/web/core.js` 双语字典增至 333 对 key（`t()` 支持 `{var}` 占位）；`applyI18n` 支持 `data-i18n-title`/`data-i18n-aria-label`；语言切换重绘当前报告。全部 view/home/ui-kit 文案迁移（`ui-kit` 健康卡按 `gradeCode` 取文案，去除英文硬编码）；audit/config/schedule/organize/dedup/quota 加载与操作失败改为 `role="alert"` 内联错误 + 重试/持久提示，异步操作 pending 禁用；表单/计划勾选补可访问名称；报告 Tab 增加 `tabpanel`/`aria-controls`/`aria-labelledby`/方向键切换，导航 `aria-current`，回收站恢复勾选/列表带 label。新增 `test/gui-i18n.js`（字典键一致、引用 key 存在、JS/HTML 无硬编码中文、UIKit 无硬编码英文）；`test/gui-smoke.js` 增补静态回归锁。注入验证：删 `audit.loading` → gate 红；view 写回中文 → gate 红；删 `role=alert` → smoke 红。
+
+### 2026-12-21 复盘整改（`edf34e3`）
+
 ### Fixed
 - **覆盖率统计器假绿**（`edf34e3`）：旧 `scripts/coverage.js` 直接并集所有 `count>0` 的 V8 range（模块
   包装函数 `count=1` 覆盖整份文件）且按 UTF-8 字节/固定 `+1` 算行偏移（V8 为 UTF-16、仓库 CRLF）；
