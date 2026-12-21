@@ -21,6 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+const releaseDocs = require('./release-docs.js');
 const C = {
   reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
   red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m',
@@ -59,6 +60,56 @@ function argOf(name, fallback) {
   return (i >= 0 && process.argv[i + 1] !== undefined) ? process.argv[i + 1] : fallback;
 }
 const hasFlag = (name) => process.argv.indexOf('--' + name) >= 0;
+
+// ---------------------------------------------------------------- 发布指南新鲜度（候选门禁）
+// 用 release-docs.js 的纯逻辑 + 本进程的 git 探测；浅克隆/不可用时明确返回说明，不静默假绿。
+function guideFreshnessReport() {
+  const version = require('../lib/version.js').VERSION;
+  let rel = null, text = null;
+  try {
+    const manifest = require('./manifest.js');
+    rel = manifest.docs(version).releaseGuide;
+    text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  } catch (e) {
+    return { level: 'warn', detail: '缺少或无法读取 release-guide-v' + version + '.md',
+      fix: '运行 node scripts/dev.js release-guide --version ' + version };
+  }
+  const shallowR = run('git', ['rev-parse', '--is-shallow-repository']);
+  const shallow = shallowR.code === 0 && shallowR.out.trim() === 'true';
+  const headR = run('git', ['rev-parse', '--short', 'HEAD']);
+  const currentHead = headR.code === 0 ? headR.out.trim() : null;
+  const countRange = function (from, to) {
+    const r = run('git', ['rev-list', '--count', from + '..' + to]);
+    if (r.code !== 0) return null;
+    const n = parseInt(r.out.trim(), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const guidePath = String(rel).replace(/\\/g, '/');
+  const commitsAfterBaseline = function (base) {
+    const r = run('git', ['log', '--format=@@%h%x09%s', '--name-only', base + '..HEAD']);
+    if (r.code !== 0) return [];
+    const out = [];
+    for (const chunk of r.out.split('@@').slice(1)) {
+      const lines = chunk.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) continue;
+      const first = lines[0];
+      const tab = first.indexOf('\t');
+      const hash = tab >= 0 ? first.slice(0, tab) : first;
+      const subject = tab >= 0 ? first.slice(tab + 1) : '';
+      const files = lines.slice(1).map(function (f) { return f.replace(/\\/g, '/'); });
+      const guideOnly = files.length > 0 && files.every(function (f) { return f === guidePath; });
+      out.push({ hash: hash, subject: subject, files: files, guideOnly: guideOnly });
+    }
+    return out;
+  };
+  const res = releaseDocs.guideFreshness({
+    guideText: text, currentHead: currentHead, shallow: shallow,
+    countRange: countRange, commitsAfterBaseline: commitsAfterBaseline,
+  });
+  if (res.skipped) return { level: 'ok', detail: res.message, fix: null };
+  if (res.warn) return { level: 'warn', detail: res.message, fix: res.hint || null };
+  return { level: 'ok', detail: res.message, fix: null };
+}
 
 // ---------------------------------------------------------------- doctor
 function doctor() {
@@ -207,6 +258,12 @@ function doctor() {
     tagged ? 'v' + currentVersion + ' 已有本地 tag（这个版本可能已经发布）'
            : 'v' + currentVersion + ' 还没有本地 tag',
     tagged ? '继续开发前先核对：该版本是否已发布？若是，先 bump 再改（v0.8.0 曾从未发布就被覆盖）' : null);
+
+  // --- 发布指南新鲜度（候选门禁，软警告）---
+  {
+    const gf = guideFreshnessReport();
+    rec(gf.level, '发布指南新鲜度', gf.detail, gf.fix);
+  }
 
   // --- 新版本检查（只提示，不下载、不更新）---
   // 两个渠道必须分开报：GitHub Release 与 npm 各自独立发布，混在一个“已是最新”
@@ -706,7 +763,9 @@ function releaseGuide(version, from, to, force) {
   L.push('');
   L.push('## 一、本次上线内容');
   L.push('');
+  const headShort = (gitLines(['rev-parse', '--short', 'HEAD']) || [''])[0] || 'unknown';
   L.push('- 区间：`' + r.from + '..' + r.to + '`（' + r.source + '），共 ' + data.commits.length + ' 个提交');
+  L.push('- 生成基线：`' + headShort + '`');
   L.push('- 净变更：' + data.net + ' 行（+' + data.add + ' / -' + data.del + '），变更级别 **' + data.level.id + '**');
   L.push('- 产品代码（bin/lib/gui）净变更：' + data.productNet + ' 行' +
     (data.productNet === 0 ? ' —— **本次不触及产品行为**，GUI 重建与界面验收可跳过；测试链仍须全量' : ''));

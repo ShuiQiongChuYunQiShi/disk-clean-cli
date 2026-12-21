@@ -116,4 +116,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'
 assert(pkg.scripts && pkg.scripts.check, 'package.json 应有 check 脚本');
 assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json test 应指向 test/all.js');
 
+// CHANGELOG 覆盖门禁依赖 git 历史与 tag：build.yml 的 checkout 必须是全历史（fetch-depth: 0）。
+{
+  const buildYml = fs.readFileSync(path.join(wfDir, 'build.yml'), 'utf8');
+  assert(/actions\/checkout@[0-9a-f]{40}[\s\S]{0,240}fetch-depth:\s*0/.test(buildYml),
+    'build.yml 的 checkout 需要 fetch-depth: 0（否则 CHANGELOG 覆盖门禁只能 SKIP，回归会漏掉）');
+}
+
 console.log('PASS ci-workflow: ' + files.length + ' 个工作流文件结构合法，共校验 ' + checked + ' 个 step；层级用键无误');

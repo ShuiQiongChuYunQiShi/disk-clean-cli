@@ -24,6 +24,7 @@
 require('./_isolate.js');   // T1：状态目录隔离（必须早于任何 require lib）
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
@@ -494,6 +495,97 @@ assert(deadRefs.length === 0,
   deadRefs.join('\n  ') +
   '\n修法二选一：① 文件确实存在 → 修正路径；② 文件已删除 → 把反引号去掉或标注（已删除）。' +
   '若整篇已是历史快照，请在该文档开头显式标注「历史归档」并加进本测试的 ARCHIVED_DOCS。');
+
+// ---------------------------------------------------------------- I. 发布文档门禁（候选，来自复盘 §7）
+const releaseDocs = require('../scripts/release-docs.js');
+// I1/I2. 纯函数单测：CHANGELOG 覆盖与 release-guide 新鲜度的判定规则
+{
+  const cl = '## [Unreleased]\n- fixed (abc1234)\n## [0.9.0] - 2026-12-12\n- feat y (def5678)\n';
+  const c1 = releaseDocs.findMissingChangelogCommits({
+    changelogText: cl, version: '0.9.0', tagged: false,
+    commits: [{ hash: 'abc1234', subject: 'fix: a', body: '' }, { hash: 'def5678', subject: 'feat: b', body: '' }],
+  });
+  assert(c1.ok && c1.checked === 2, 'I1 未发布版本应允许 [Unreleased] 或 [0.9.0] 节里的 hash');
+  const c2 = releaseDocs.findMissingChangelogCommits({
+    changelogText: cl, version: '0.9.0', tagged: true,
+    commits: [{ hash: 'def5678', subject: 'feat: b', body: '' }],
+  });
+  assert(!c2.ok && c2.missing.length === 1 && c2.missing[0].hash === 'def5678',
+    'I1 已发布版本只认 [Unreleased]');
+  const c3 = releaseDocs.findMissingChangelogCommits({
+    changelogText: '## [Unreleased]\n', version: '0.9.0', tagged: false,
+    commits: [
+      { hash: '1111111', subject: 'fix: a', body: '' },
+      { hash: '2222222', subject: 'docs: x', body: '' },
+      { hash: '3333333', subject: 'feat: b', body: 'Changelog: none\n' },
+      { hash: '4444444', subject: 'fix(scope): c', body: 'why\nChangelog: none' },
+    ],
+  });
+  assert(!c3.ok && c3.missing.length === 1 && c3.missing[0].hash === '1111111' && c3.checked === 1,
+    'I1 docs 提交应忽略、Changelog:none 应豁免，实际 ' + JSON.stringify(c3));
+
+  const gtxt = '# 发版指南 v0.9.0\n- 区间：`v0.8.1..HEAD`（previous tag），共 35 个提交\n- 生成基线：`127cdd7`\n';
+  const g = releaseDocs.parseGuide(gtxt);
+  assert(g && g.from === 'v0.8.1' && g.count === 35 && g.baseline === '127cdd7', 'I2 parseGuide 解析失败');
+  const fresh = releaseDocs.guideFreshness({
+    guideText: gtxt, shallow: false, countRange: () => 35,
+    commitsAfterBaseline: () => [{ hash: 'a', subject: 'docs', guideOnly: true }],
+  });
+  assert(fresh.ok && !fresh.warn, 'I2 仅指南自身提交应视为新鲜');
+  const stale = releaseDocs.guideFreshness({
+    guideText: gtxt, shallow: false, countRange: () => 35,
+    commitsAfterBaseline: () => [{ hash: 'a', subject: 'feat: x', guideOnly: false }],
+  });
+  assert(!stale.ok && stale.warn, 'I2 基线后存在非指南提交应告警');
+  const tampered = releaseDocs.guideFreshness({
+    guideText: gtxt, shallow: false, countRange: () => 34, commitsAfterBaseline: () => [],
+  });
+  assert(!tampered.ok && tampered.warn, 'I2 指南计数与实际不符应告警');
+  const shallowRes = releaseDocs.guideFreshness({ guideText: gtxt, shallow: true });
+  assert(shallowRes.skipped, 'I2 浅克隆应显式 skip');
+}
+
+// I3. 真实仓库的 CHANGELOG 覆盖门禁（需要 git 全历史；浅克隆/无 git 时打印明确 SKIP）
+{
+  const git = function (args) { return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', timeout: 30000 }); };
+  const sh = git(['rev-parse', '--is-shallow-repository']);
+  if (sh.status !== 0 || sh.stdout.trim() === 'true') {
+    console.log('SKIP CHANGELOG 覆盖门禁（' + (sh.status !== 0 ? 'git 不可用' : '浅克隆') + '；CI 依赖 fetch-depth: 0）');
+  } else {
+    const tagP = git(['tag', '-l', 'v' + VERSION_NOW]);
+    const tagged = tagP.status === 0 && tagP.stdout.trim() === 'v' + VERSION_NOW;
+    let base = 'v' + VERSION_NOW;
+    if (!tagged) {
+      const intro = git(['log', '--format=%h', '--reverse', '-S', '## [' + VERSION_NOW + ']', '--', 'CHANGELOG.md']);
+      const line = (intro.stdout || '').trim().split(/\r?\n/).filter(Boolean)[0];
+      if (line) base = line;
+    }
+    const logP = git(['log', '--format=%h%x09%s%x1e%b%x1d', base + '..HEAD']);
+    const commits = [];
+    if (logP.status === 0) {
+      for (const chunk of (logP.stdout || '').split('\x1d')) {
+        const t = chunk.replace(/^\r?\n/, '');
+        if (!t.trim()) continue;
+        const parts = t.split('\x1e');
+        const first = parts[0] || '';
+        const tab = first.indexOf('\t');
+        commits.push({
+          hash: tab >= 0 ? first.slice(0, tab) : first.trim(),
+          subject: tab >= 0 ? first.slice(tab + 1).trim() : '',
+          body: parts[1] || '',
+        });
+      }
+    }
+    const res = releaseDocs.findMissingChangelogCommits({
+      changelogText: read('CHANGELOG.md'), commits: commits, version: VERSION_NOW, tagged: tagged,
+    });
+    assert(res.ok,
+      'CHANGELOG 未覆盖 ' + res.missing.length + ' 个 feat/fix 提交（范围基线 ' + base + '）：\n  ' +
+      res.missing.map(function (c) { return c.hash + ' ' + c.subject; }).join('\n  ') +
+      '\n把短 hash 写入 ' + (tagged ? '[Unreleased]' : '[Unreleased] 或 [' + VERSION_NOW + ']') +
+      '（或在该提交正文写 Changelog: none 豁免）。');
+  }
+}
 
 // ---------------------------------------------------------------- 结果
 console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注册；' +

@@ -40,7 +40,7 @@
 ### 2026-12-21 综合复盘整改
 
 #### Fixed
-- **`scripts/mcp-e2e.js` 失败路径清理**：`.catch` 的 `process.exit(1)` 会跳过 Promise `.finally`，
+- **`scripts/mcp-e2e.js` 失败路径清理**（`15ed1a4`）：`.catch` 的 `process.exit(1)` 会跳过 Promise `.finally`，
   曾在仓库根留下 `.dsk-e2e-*` 与临时 HOME；清理改挂 `process.on('exit')`，并新增
   `test/e2e-cleanup.js` 守住失败路径（注入验证：去掉 exit 钩子必红）。
 - **`lib/mcp/server.js` stdin 关闭不再打断在途调用**：`close` 事件先等已入队的
@@ -71,6 +71,19 @@
 - 全量套件增至 33/33（新增 2 个套件），覆盖率复跑 84.11%（阈值 81%）；
   `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 移除过期条目 `scripts/mcp-e2e.js`
   （新测试以子进程运行它，已进入采集，过期登记按门禁规则报错后清理）。
+
+### 2026-12-21 发布收口与 P0 工程
+
+#### Added
+- **GUI 相似图片视图与 `POST /api/similar`**（`ddd2223`）：只读端点，roots 缺省复用最近报告范围、绝不默认全盘，
+  groups 默认上限 50/最大 200；新增高级页「相似图片」Tab（阈值 0–7、加载/空/错误/截断态、只读提示），
+  相似组携带每文件 `bytes` 与 `totalBytes`；关闭能力矩阵 §3 唯一未修欠债。
+
+#### Changed
+- **MFT 概览预扫默认化**（`1acea6c`）：单盘符根扫描不再要求 `--suggest` 即默认尝试 MFT 概览（失败/无权限/非 NTFS
+  自动降级）；新增配置 `scan.mftPrepass`（默认 true），`--no-mft` / MCP `mft:false` / GUI 复选框均可关闭；
+  CLI 修复 `--no-*` 开关吞根路径；MCP `disk_scan` 单独返回 `mftOverview`/`mftSkippedReason`（绝不混入决策字段）；
+  `/api/config` 改用 `configLib.setKey`（布尔不再存成字符串、拒绝原型键）。
 
 ## [0.9.0] - 2026-12-12
 
