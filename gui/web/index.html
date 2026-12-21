@@ -64,7 +64,7 @@
         <div id="scanProgress" class="progress-wrap hidden">
           <div class="progress-track"><div class="progress-fill" id="scanFill" style="width:0%"></div></div>
           <div class="row gap progress-row">
-            <div class="progress-text grow" id="scanProgressText"></div>
+            <div class="progress-text grow" id="scanProgressText" role="status" aria-live="polite"></div>
             <button id="cancelScanBtn" class="btn small hidden" data-i18n="scan.cancel">取消扫描</button>
           </div>
         </div>
@@ -72,11 +72,11 @@
 
       <div id="homeReport" class="hidden">
         <div id="scanRange" class="scan-range"></div>
-        <div id="reportTabs" class="rep-tabs">
-          <button class="rep-tab on" data-rtab="overview" data-i18n="rep.tabOverview">概览</button>
-          <button class="rep-tab" data-rtab="clean" data-i18n="rep.tabClean">清理中心</button>
-          <button class="rep-tab" data-rtab="dupes" data-i18n="rep.tabDupes">重复文件</button>
-          <button class="rep-tab" data-rtab="organize" data-i18n="rep.tabOrganize">整理建议</button>
+        <div id="reportTabs" class="rep-tabs" role="tablist">
+          <button class="rep-tab on" data-rtab="overview" role="tab" aria-selected="true" data-i18n="rep.tabOverview">概览</button>
+          <button class="rep-tab" data-rtab="clean" role="tab" aria-selected="false" data-i18n="rep.tabClean">清理中心</button>
+          <button class="rep-tab" data-rtab="dupes" role="tab" aria-selected="false" data-i18n="rep.tabDupes">重复文件</button>
+          <button class="rep-tab" data-rtab="organize" role="tab" aria-selected="false" data-i18n="rep.tabOrganize">整理建议</button>
         </div>
         <div id="rtab-overview" class="rep-pane">
           <div class="row gap wrap">
@@ -111,7 +111,7 @@
   </main>
 </div>
 
-<div id="modalWrap" class="hidden">
+<div id="modalWrap" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div id="modal">
     <div id="modalTitle" class="card-title"></div>
     <div id="modalBody"></div>

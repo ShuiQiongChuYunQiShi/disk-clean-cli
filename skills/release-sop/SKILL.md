@@ -55,6 +55,8 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
 - 发布前置文档：`docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 缺一即拒。
   指南：`node scripts/dev.js release-guide --version <ver>` 生成后人工补齐。
 - 发布状态（2026-12-21）：v0.9.0 已发布 GitHub Release（tag `v0.9.0` → `5af7f1a`，6 资产，wharf job `J-20261221-000178-f872`）；npm 最新 0.7.1（NPM_TOKEN 401，未发布）。
+- 看板 provider 当前不带 `-PublishNpm`：码头审批发布只发 GitHub Release；npm 渠道需单独决定与执行并回写文档。
+- 发布后收尾：`node scripts/sync-winget.js --version <v> --sha-file gui/dist/disk-clean-setup-<v>.exe.sha256 --date <YYYY-MM-DD>` → `--check` → 临时目录 `winget validate`（目录里只放 YAML）→ 记录 `microsoft/winget-pkgs` PR 状态；npm 发布或明确跳过也必须回写 README/Release Notes/release-sop。
 
 ### D. 打包发布
 - 资产（6 个）：`disk-clean-setup-<ver>.exe` + `disk-clean-win-x64.exe` + 两个 `.sha256`
@@ -69,7 +71,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
   **位置参数是 `serve`，不是 `--serve`。**
 - C# 壳 manifest 是 **`asInvoker`**（不再恒定提权）；需要管理员的 MFT/SMART/配额在缺权限时明确提示。
 - serve 层仅绑 127.0.0.1 + Bearer 鉴权（health 除外）；静态托管用 `path.relative` 判定越界。
-- 前端零依赖、多模块（`gui/web/` 的 13 个 JS，由 `index.html` 按序加载，`boot.js` 最后）。
+- 前端零依赖、多模块（`gui/web/` 的 JS 模块由 `index.html` 按序加载，`boot.js` 最后；数量以 `index.html` 为准）。
 - 安装器构建顺序：`build-sea.ps1` → `build-installer.ps1`（安装器内嵌引擎 exe）。
 
 ## 编码与 PowerShell 铁律

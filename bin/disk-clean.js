@@ -23,6 +23,7 @@ const restoreLib = require('../lib/restore.js');
 const i18nLib = require('../lib/i18n.js');
 const guard = require('../lib/guard.js');
 const drivesLib = require('../lib/drives.js');
+const { parseOpts, hasFlag, hasYes, hasDryRun } = require('../lib/cli-args.js');
 
 // ---------- 内部引擎直跑模式（SEA 单文件环境：scan 子进程用 --internal-scan 自我调用） ----------
 if (process.argv[2] === '--internal-scan') {
@@ -46,7 +47,7 @@ const suggest = require('../lib/suggest.js');
 // 这两个清单必须与实现一致：capability-matrix 套件会断言 COMMANDS 与 switch 里的
 // case 完全对应，所以不会出现"建议了一个并不存在的命令"这种更迷惑人的错误。
 const CLEAN_TYPES = ['junk-temp', 'empty-dirs', 'duplicates', 'stale-large', 'recycle-bin'];
-const COMMANDS = ['scan', 'report', 'organize', 'fix-shortcuts', 'clean', 'audit', 'config',
+const COMMANDS = ['scan', 'report', 'organize', 'fix-shortcuts', 'clean', 'recycle', 'audit', 'config',
   'schedule', 'doctor', 'mftscan', 'health', 'drives', 'quota', 'dedup', 'similar', 'serve', 'mcp',
   'build-info', 'version', 'help'];
 
@@ -69,28 +70,7 @@ function fmtBytes(n) {
   return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[k];
 }
 
-function parseOpts(argv) {
-  const o = { _: [], flags: {}, values: {} };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--') { o._.push.apply(o._, argv.slice(i + 1)); break; }
-    if (a.startsWith('--')) {
-      // `--no-*` 是布尔开关，不能把后面的值（尤其是盘符根）当成它的参数吞掉。
-      if (/^--no-[a-z0-9-]+$/i.test(a)) { o.flags[a.slice(2)] = true; continue; }
-      const eq = a.indexOf('=');
-      if (eq > 0) { o.values[a.slice(2, eq)] = a.slice(eq + 1); continue; }
-      const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith('--') && next !== '-' && /^[A-Za-z]:[\\/]/.test(next)) { o.values[a.slice(2)] = next; i++; continue; }
-      if (next !== undefined && !next.startsWith('--')) { o.values[a.slice(2)] = next; i++; continue; }
-      o.flags[a.slice(2)] = true;
-    } else if (a.startsWith('-') && a.length === 2) {
-      o.flags[a.slice(1)] = true;
-    } else {
-      o._.push(a);
-    }
-  }
-  return o;
-}
+// parseOpts 已抽到 lib/cli-args.js（显式布尔/值选项表，单测见 test/cli-and-config.js）。
 
 // ---------- 命令: scan ----------
 async function cmdScan(o) {
@@ -110,7 +90,7 @@ async function cmdScan(o) {
   // （整盘遍历可达数分钟），或者反过来以为全覆盖、其实漏了。
   // GUI 一直有范围弹窗，CLI 此前只打印一行"正在扫描: C:\ D:\"就开跑——多范围时要求确认，
   // 与 GUI 的防误扫对等。
-  if (roots.length > 1 && !(o.flags.yes || o.flags.y)) {
+  if (roots.length > 1 && !hasYes(o)) {
     console.log(col(C.yellow, '将扫描 ' + roots.length + ' 个范围：'));
     let drives = null;
     try { drives = require('../lib/drives.js').list(); } catch (e) { drives = null; }
@@ -172,20 +152,16 @@ async function cmdScan(o) {
   // 只在 TTY 下清行：非 TTY 时输出里根本没有 \r，写控制字符反而会污染日志
   if (isTTY) process.stdout.write('\r\x1b[K');
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
-  if (code !== 0) {
+  if (code !== 0 && code !== 3) {
     const lastLine = stdoutBuf.trim().split('\n').pop();
     let msg = stderrBuf.trim() || ('扫描失败 (exit ' + code + ')');
     try { const j = JSON.parse(lastLine); if (j && j.error) msg = j.error; } catch (e) { /* ignore */ }
     return fail('扫描失败: ' + msg);
   }
-  // 读报告渲染
+  // 读报告渲染（完整 JSON/Markdown 已由引擎写到 reportPath 与同名 .md）
   const rep = audit.readJson(reportPath);
   if (!rep) return fail('扫描完成但无法读取报告: ' + reportPath);
-  try {
-    const lang = i18nLib.detect(o.values.lang);
-    const md = buildMarkdown(rep, rep.elapsedMs || 0, lang);
-    fs.writeFileSync(audit.mdFile(), md, 'utf8');
-  } catch (e) { /* md 生成失败不阻断 */ }
+  if (code === 3) console.log(col(C.yellow, '（扫描已取消，以下为部分结果）'));
   const s = rep.summary || {};
   console.log(col(C.green, '✔ 扫描完成') + '  (' + elapsed + 's)');
   console.log('  根目录   : ' + (s.roots || []).join(', '));
@@ -196,7 +172,7 @@ async function cmdScan(o) {
   const prov = require('../lib/report.js').describe(rep);
   console.log('  生成时间 : ' + (prov.generatedLocal || '未知') + '（' + prov.ageText + '）');
   console.log('  报告     : ' + reportPath);
-  console.log('  Markdown : ' + audit.mdFile());
+  console.log('  Markdown : ' + (rep.mdFile || reportPath.replace(/\.json$/i, '') + '.md'));
   printSuggestSummary(rep);
   if (rep.suggestions && rep.suggestions.length === 0 && !rep.suggestError) {
     console.log(col(C.gray, '  (无智能建议)'));
@@ -257,9 +233,18 @@ async function cmdReport(o) {
     console.log(col(C.gray, '打开某一份：disk-clean report <文件名>（归档为 gzip，读取时自动解压）'));
     return 0;
   }
-  const p = o._[0] || audit.reportFile();
+  let p = o._[0] || audit.reportFile();
+  // help/MCP 都说 `report <文件名>` 能打开归档；旧实现只按裸路径读，不会拼 reports 目录。
+  // 若参数不是已存在的路径，尝试在报告历史目录里按文件名查找（只接受 basename，防穿越）。
+  if (o._[0] && !fs.existsSync(p)) {
+    const name = String(o._[0]);
+    if (name === path.basename(name)) {
+      const cand = path.join(audit.reportsDir(), name);
+      if (fs.existsSync(cand)) p = cand;
+    }
+  }
   const rep = audit.readJson(p);
-  if (!rep) return fail('无法读取报告: ' + p + '（请先运行 scan）');
+  if (!rep) return fail('无法读取报告: ' + p + '（请先运行 scan；历史报告用 report --history 查看文件名）');
   // E16：单文件 HTML 导出（可分享、可存档）。样式内联、不引用外部资源，
   // 双击能开、发给别人也能开。数据全部来自这份报告，不重新扫描。
   if (o.flags.html) {
@@ -302,7 +287,7 @@ async function cmdReport(o) {
   printSuggestSummary(rep);
   // 生成 markdown
   try {
-    const md = buildMarkdown(rep, rep.elapsedMs || 0);
+    const md = buildMarkdown(rep, rep.elapsedMs || 0, i18nLib.detect(o.values.lang));
     const mdPath = p.replace(/\.json(\.gz)?$/i, '') + '.md';
     fs.writeFileSync(mdPath, md, 'utf8');
     console.log(col(C.green, '✔ Markdown 报告: ') + mdPath);
@@ -423,32 +408,18 @@ async function cmdClean(o) {
   } else if (o._.length > 1) {
     paths = o._.slice(1);
   } else {
-    // 从建议自动提取候选（仅限有具体路径的类型；系统目录候选保守跳过而非报错）
-    const sugg = rep.suggestions || [];
-    // 评审 A3：此前这里自留一份 7 段正则；现统一走 guard（16 段 + 尾部匹配 + OneDrive）
-    const safeOnly = function(list) { return (list || []).filter(function(p) { return guard.isProtectedPath(String(p).toLowerCase()) === false }) };
-    if (type === 'duplicates') {
-      for (const s of sugg) if (s.type === 'duplicates') for (const g of (s.groups || [])) paths = paths.concat(safeOnly(g.removable || []));
-    } else if (type === 'empty-dirs') {
-      paths = safeOnly((rep.emptyDirSample || []).slice(0, 200));
-    } else if (type === 'junk-temp') {
-      // junk-temp 建议只有聚合标签无具体路径；从空目录/明细里选带 temp 段的路径
-      paths = safeOnly((rep.emptyDirSample || []).filter(function(p) { return /(\\temp\\|\\tmp\\|\\cache\\|\\prefetch\\|\\thumbcache\\|\\iconcache\\|(^|[\\/])(temp|tmp|cache|prefetch|thumbcache|iconcache)([\\/]|$))/i.test(String(p)) })).slice(0, 200);
-      if (paths.length === 0) return fail('未从报告中提取到临时/缓存路径，请显式传入：disk-clean clean junk-temp <path1> <path2> ...');
-    } else if (type === 'stale-large') {
-      // v0.7.0（v7-4）：MCP 的 disk_clean 一直支持 stale-large，CLI 却缺这个分支 ——
-      // 同一个动作两种能力，用户从 CLI 走不通。候选来源是报告的 stale-large 建议明细。
-      for (const s of sugg) if (s.type === 'stale-large') for (const it of (s.items || [])) if (it && it.path) paths.push(it.path);
-      paths = safeOnly(paths);
-      if (paths.length === 0) return fail('未从报告中提取到陈旧大文件候选，请显式传入：disk-clean clean stale-large <path1> <path2> ...');
-    } else {
-      // E2：拼错时给最接近的一个（`junk` → `junk-temp`），少一轮试错
-      const c = suggest.hint(type, CLEAN_TYPES);
-      return fail('未知清理类型: ' + type + (c ? '。' + c : '') + '（' + CLEAN_TYPES.join(' | ') + '）');
+    // 从建议自动提取候选 —— 与 MCP/GUI 共用 lib/clean.js 的 pathsFromReport 单源
+    //（过滤受保护/OneDrive/扫描根、去重、上限 500）。旧实现 CLI 对 junk-temp 只看
+    // emptyDirSample，与 MCP/GUI 实际使用 suggestion.paths 不一致，真实报告上常提不到候选。
+    paths = clean.pathsFromReport(type, rep);
+    if (paths.length === 0) {
+      if (type === 'stale-large') return fail('未从报告中提取到陈旧大文件候选，请显式传入：disk-clean clean stale-large <path1> <path2> ...');
+      if (type === 'junk-temp') return fail('未从报告中提取到临时/缓存路径，请显式传入：disk-clean clean junk-temp <path1> <path2> ...');
+      return fail('未从报告中提取到 ' + type + ' 候选路径（可能都被安全闸门过滤），请先重新扫描或显式传入路径');
     }
   }
-  const dryRun = o.flags['dry-run'] || o.flags.dryRun;
-  const yes = o.flags.yes || o.flags.y;
+  const dryRun = hasDryRun(o);
+  const yes = hasYes(o);
   const v = clean.validate(type, paths, rep);
   if (!v.ok) return fail(v.error);
   // 安全默认：无 --yes 一律 dry-run 预览，绝不真实执行
@@ -476,6 +447,59 @@ async function cmdClean(o) {
   return 0;
 }
 
+// ---------- 命令: recycle（回收站恢复，仅本工具清理项） ----------
+async function cmdRecycle(o) {
+  const recyclebin = require('../lib/recyclebin.js');
+  const sub = o._[0] || 'list';
+  const all = recyclebin.list();
+  const toolPaths = new Set();
+  for (const e of audit.readAudit()) {
+    if (e && Array.isArray(e.paths)) for (const p of e.paths) toolPaths.add(guard.canonKey(p));
+  }
+  const matched = all.filter(function (x) { return toolPaths.has(guard.canonKey(x.originalPath)); });
+  if (sub === 'list') {
+    if (matched.length === 0) {
+      console.log(col(C.gray, '（回收站中没有本工具清理过的可恢复项' + (all.length ? '；回收站共 ' + all.length + ' 项，但未匹配到本工具审计记录' : '') + '）'));
+      return 0;
+    }
+    console.log(col(C.cyan, '── 可恢复项（仅本工具清理过）──'));
+    for (const it of matched) {
+      console.log('  ' + it.key);
+      console.log('    ' + fmtBytes(it.size) + '  ' + it.originalPath);
+    }
+    console.log(col(C.gray, '  恢复: disk-clean recycle restore <key...> --yes'));
+    return 0;
+  }
+  if (sub === 'restore') {
+    const keys = o._.slice(1);
+    if (keys.length === 0) return fail('缺少 key', '先运行 disk-clean recycle list 取得可恢复项的 key');
+    const allowed = new Set(matched.map(function (x) { return String(x.key).toLowerCase(); }));
+    const rejected = keys.filter(function (k) { return !allowed.has(String(k).toLowerCase()); });
+    if (rejected.length) return fail('只能恢复本工具清理过的项，拒绝 ' + rejected.length + ' 个 key', '先用 recycle list 确认可用 key');
+    const dryRun = hasDryRun(o) || !hasYes(o);
+    if (dryRun) {
+      console.log(col(C.yellow, '（dry-run 预览）将恢复 ' + keys.length + ' 项：'));
+      for (const k of keys) console.log('  ' + k);
+      console.log(col(C.gray, '  确认执行请加 --yes'));
+      return 0;
+    }
+    const results = recyclebin.restore(keys);
+    const okResults = results.filter(function (r) { return r.ok; });
+    audit.appendAudit({
+      ts: new Date().toISOString(), type: 'recycle-restore', action: 'recycle-restore',
+      paths: okResults.map(function (r) { return r.restoredTo; }).slice(0, 200),
+      executed: okResults.length, result: okResults.length === results.length ? 'ok' : (okResults.length ? 'partial' : 'error')
+    });
+    for (const r of results) {
+      if (r.ok) console.log(col(C.green, '✔ ') + r.restoredTo);
+      else console.log(col(C.red, '✗ ') + (r.error || '恢复失败'));
+    }
+    if (okResults.length === 0) return fail('恢复失败（0/' + keys.length + '）', (results[0] && results[0].error) || '条目可能已被清空或原路径不可写');
+    return okResults.length === results.length ? 0 : 1;
+  }
+  return fail('recycle 子命令: list | restore <key...>（restore 默认预览，--yes 执行）');
+}
+
 // ---------- 命令: audit ----------
 async function cmdAudit() {
   const entries = audit.readAudit();
@@ -491,15 +515,19 @@ async function cmdAudit() {
 
 // ---------- 命令: dedup（全盘哈希去重） ----------
 async function cmdDedup(o) {
-  const roots = o._.length > 0 ? o._ : ['C:\\', 'D:\\'];
-  const minBytes = o.values.min ? Number(o.values.min) : 0;
-  const dryRun = o.flags.dryRun || !o.flags.yes;
-  const doHardlink = !!o.flags.hardlink;
+  const roots = o._.length > 0 ? o._ : await listDrives();
+  const minBytes = o.values.min !== undefined ? Number(o.values.min) : undefined;
+  if (minBytes !== undefined && (!Number.isFinite(minBytes) || minBytes < 0)) return fail('--min 需要非负数字（字节）');
+  const dryRun = hasDryRun(o) || !hasYes(o);
+  const doHardlink = hasFlag(o, ['hardlink']);
   console.log(col(C.cyan, '▶ 全盘重复检测: ') + col(C.bold, roots.join(', ')) + (doHardlink ? '  (硬链接合并)' : ''));
-  console.log(col(C.gray, '  排除系统/程序目录；' + (minBytes ? '≥' + fmtBytes(minBytes) : '默认 ≥1MB') + '；哈希策略 head/tail 两阶段' + (doHardlink ? '（--hardlink 需 --yes）' : '')));
-  const r = await dedupLib.scan(roots, { minBytes: minBytes || undefined });
+  console.log(col(C.gray, '  排除系统/程序目录；' + (minBytes !== undefined ? '≥' + fmtBytes(minBytes) : '默认 ≥1MB') + '；哈希策略 head/tail 两阶段' + (doHardlink ? '（--hardlink 需 --yes）' : '')));
+  const r = await dedupLib.scan(roots, { minBytes: minBytes });
   if (!r.ok) return fail(r.error || '去重扫描失败');
   console.log(col(C.green, '✔ 扫描完成  (' + (r.elapsedMs / 1000).toFixed(1) + 's)  候选文件: ' + r.scannedFiles));
+  if (r.skippedRoots && r.skippedRoots.length) {
+    console.log(col(C.yellow, '  ⚠ 跳过受保护/不可用扫描根: ' + r.skippedRoots.join(', ')));
+  }
   console.log('  重复组: ' + r.groups.length + '  重复占用: ' + fmtBytes(r.totalDupBytes) + '  可释放: ' + col(C.green, fmtBytes(r.totalSaveBytes)));
   if (r.groups.length === 0) { console.log('（未发现重复文件）'); return 0; }
   console.log('');
@@ -525,24 +553,30 @@ async function cmdDedup(o) {
       }
       console.log('  将合并 ' + plan + ' 个文件为硬链接，释放约 ' + fmtBytes(r.totalSaveBytes) + '。加 --yes 执行。');
       if (refusedN > 0) {
-        console.log(col(C.yellow, '  ⚠ 拒绝合并 ' + refusedN + ' 个：仅经 head+tail 抽样比对的近似组（approx）不允许建硬链接，'));
-        console.log(col(C.yellow, '    因为内容可能不同、合并后不可逆。请改用 clean duplicates（移入回收站，可恢复）。'));
+        console.log(col(C.yellow, '  ⚠ 拒绝合并 ' + refusedN + ' 个：近似组（仅 head+tail 抽样）、内容/大小不一致或安全闸门拒绝；'));
+        console.log(col(C.yellow, '    硬链接必须经全量哈希确认内容一致。请改用 clean duplicates（移入回收站，可恢复）。'));
       }
       return 0;
     }
     let ok = 0, failN = 0, refusedN = 0;
+    const victims = [];
     // 逐组落盘回滚记录（含真实 keep/size）：中途崩溃时已完成组仍可回滚，
     // 回滚也能从保留副本复制而不是退化为流式复制。
     dedupLib.hardlinkGroupsPersisting(r.groups, function (rr) {
       for (const x of rr) {
-        if (x.action === 'hardlink') { ok++; }
+        if (x.action === 'hardlink') { ok++; victims.push(x.to); }
         else if (x.action === 'refused') { refusedN++; if (refusedN <= 5) console.log(col(C.yellow, '  ⊘ ' + x.to + ': ' + (x.error || ''))); }
         else if (x.action === 'fail') { failN++; console.log(col(C.yellow, '  ✗ ' + x.to + ': ' + (x.error || ''))); }
       }
     });
-    console.log(col(C.green, '✔ 硬链接合并完成: 成功 ' + ok + '，失败 ' + failN + '，因近似组拒绝 ' + refusedN + '，释放约 ' + fmtBytes(r.totalSaveBytes)));
+    audit.appendAudit({
+      ts: new Date().toISOString(), type: 'dedup', action: 'hardlink',
+      paths: victims.slice(0, 200), executed: ok, freedBytes: r.totalSaveBytes,
+      result: ok ? ((failN || refusedN) ? 'partial' : 'ok') : 'error'
+    });
+    console.log(col(C.green, '✔ 硬链接合并完成: 成功 ' + ok + '，失败 ' + failN + '，被拒绝 ' + refusedN + '，释放约 ' + fmtBytes(r.totalSaveBytes)));
     if (refusedN > 5) console.log(col(C.gray, '  （以上仅显示前 5 条拒绝明细，共 ' + refusedN + ' 条）'));
-    if (ok > 0) console.log(col(C.gray, '  回滚: disk-clean dedup --rollback-hardlinks'));
+    if (ok > 0) console.log(col(C.gray, '  回滚: disk-clean dedup rollback --yes'));
   }
   return 0;
 }
@@ -553,8 +587,8 @@ async function cmdDedupRollback(o) {
   // 而 organize rollback（:252 `dryRun: dryRun || !yes`）与 MCP 的
   // disk_dedup cmd=rollback（要求 confirm:true）都要求确认 —— 同一动作三种确认模型。
   // 现统一为：不给 --yes 只预览。注意 organize 侧本来就是对的，本次不动它。
-  const yes = !!o.flags.yes;
-  const dryRun = o.flags['dry-run'] || o.flags.dryRun || !yes;
+  const yes = hasYes(o);
+  const dryRun = hasDryRun(o) || !yes;
   // 统一读单一 map（评审 A6）：旧实现只读 map.merged，而 MCP 侧写的是 entries，
   // 于是"AI 合并的文件，CLI 回滚不了"（merged 为空 → 报"没有可回滚记录"）。
   const map = dedupLib.readDedupMap();
@@ -575,15 +609,24 @@ async function cmdDedupRollback(o) {
   }
   const rr = dedupLib.rollbackHardlinks(entries);
   let ok = 0, bad = 0;
-  for (const x of rr) { if (x.action === 'restored') ok++; else bad++; }
-  // 只删除已成功的记录，失败项保留以便重试（append-only 语义）
-  const failedPaths = {};
-  for (const x of rr) if (x.action !== 'restored') failedPaths[String(x.path).toLowerCase()] = true;
-  const remain = map.entries.filter(function(e) { return failedPaths[String(e.victim).toLowerCase()]; });
+  const okPaths = new Set();
+  for (const x of rr) {
+    if (x.action === 'restored') { ok++; okPaths.add(String(x.path).toLowerCase()); }
+    else bad++;
+  }
+  // 重新读取当前 map 再删除本次成功项：回滚期间可能又有新的 hardlink 写入，
+  // 不能拿开始时读到的旧 map 覆盖（会丢新增回滚记录）。
+  const current = dedupLib.readDedupMap().entries;
+  const remain = current.filter(function(e) { return !okPaths.has(String(e.victim).toLowerCase()); });
   if (remain.length) dedupLib.writeDedupMap(remain);
   else { try { fs.unlinkSync(audit.dedupMapFile()); } catch (e) { /* ignore */ } }
+  audit.appendAudit({
+    ts: new Date().toISOString(), type: 'dedup', action: 'rollback',
+    paths: rr.map(function (x) { return x.path; }).slice(0, 200), executed: ok,
+    result: ok ? (bad ? 'partial' : 'ok') : 'error'
+  });
   console.log(col(C.green, '✔ 已还原 ' + ok + ' 个文件为独立副本，回滚完成。') + (bad ? col(C.yellow, '（' + bad + ' 个失败，已保留记录供重试）') : ''));
-  return 0;
+  return bad && !ok ? 1 : 0;
 }
 
 // ---------- 命令: drives（盘符与真实容量） ----------
@@ -607,7 +650,8 @@ async function cmdDrives() {
 
 // ---------- 命令: quota（每用户配额分析） ----------
 async function cmdQuota(o) {
-  const drive = drivesLib.parseDrive(o._[0]) || 'C:';
+  const drive = o._[0] !== undefined ? drivesLib.parseDrive(o._[0]) : 'C:';
+  if (!drive) return fail('无效盘符: ' + o._[0], '形如 C: 或 D:');
   console.log(col(C.cyan, '▶ 配额分析: ') + col(C.bold, drive) + '  (基于 MFT 直读, 需管理员)');
   const r = quotaLib.analyze(drive);
   if (!r.ok) return fail(r.error + '（需要管理员权限且为 NTFS 卷）');
@@ -900,21 +944,23 @@ function help() {
   console.log('  organize rollback          回滚最后一批整理 (--yes 执行)');
   console.log('  fix-shortcuts <pairs.json> 单独修复指向旧路径的快捷方式');
   console.log('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|recycle-bin');
-  console.log('                              (默认预览, --yes 执行; 移入回收站可恢复)');
+  console.log('                              (默认预览, --yes 执行; 前四类移入回收站可恢复，recycle-bin 清空回收站=永久删除)');
+  console.log('  recycle list               列出可恢复项（仅本工具清理过的）');
+  console.log('  recycle restore <key...>   恢复到原路径（默认预览, --yes 执行; 同名自动改名）');
   console.log('  audit                      查看操作审计日志');
   console.log('  config                     查看/设置规则配置 (show|set|reset|path)');
   console.log('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理)');
   console.log('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速)');
-  console.log('  similar [roots...]         相似图片检测 (感知哈希; 只读, 不删除; --threshold N 调阈值)');
+  console.log('  similar [roots...]         相似图片检测 (感知哈希; 只读, 不删除; --threshold 0-7 --min-bytes N --max-files N --json)');
   console.log('  drives                     列出本地盘符与真实容量 (总/已用/可用/使用率)');
   console.log('  health                     磁盘健康检查 (SMART/SSD Wear/温度)');
-  console.log('  dedup [roots...]           全盘重复文件检测 (排除系统/程序目录)');
+  console.log('  dedup [roots...]           全盘重复文件检测 (排除系统/程序目录; --min 最小字节)');
   console.log('      --hardlink             可选: 重复文件转硬链接省空间 (需 --yes, 可回滚)');
-  console.log('  dedup rollback             回滚硬链接合并 (--yes 执行)');
+  console.log('  dedup rollback             回滚硬链接合并 (默认预览, --yes 执行)');
   console.log('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员)');
   console.log('  serve --port <p> --token <t> --web <dir>   GUI 引擎 HTTP 服务');
-  console.log('  mcp                         MCP Server（stdio，供 AI 客户端调用磁盘工具）');
   console.log('                              (仅绑定 127.0.0.1, Bearer 鉴权, 常驻)');
+  console.log('  mcp                         MCP Server（stdio，供 AI 客户端调用磁盘工具）');
   console.log('  build-info                  输出构建信息 JSON（版本/commit/是否脏树）');
   console.log('                              (校验下载到的 exe 是否等于已发布构建)');
   console.log('  doctor                      环境自检 + 首次引导（权限/状态目录/报告新旧）');
@@ -977,12 +1023,15 @@ async function main() {
   const cmd = o._[0];
   o._ = o._.slice(1);
   try {
+    // 子命令后的 --help 也应显示帮助，而不是继续执行（如 `scan --help` 不再启动扫描）
+    if (cmd && cmd !== 'help' && hasFlag(o, ['help', 'h'])) return help();
     switch (cmd) {
       case 'scan': return await cmdScan(o);
       case 'report': return await cmdReport(o);
       case 'organize': return await cmdOrganize(o);
       case 'fix-shortcuts': return await cmdFixShortcuts(o);
       case 'clean': return await cmdClean(o);
+      case 'recycle': return await cmdRecycle(o);
       case 'audit': return await cmdAudit();
       case 'config': return await cmdConfig(o);
       case 'schedule': return await cmdSchedule(o);
@@ -1014,4 +1063,5 @@ async function main() {
   }
 }
 
-main().then(function(code) { process.exit(code || 0) });
+// 设置 exitCode 让 stdout/stderr 自然 flush 后退出；直接 process.exit 在管道下可能截断输出
+main().then(function(code) { process.exitCode = code || 0; });

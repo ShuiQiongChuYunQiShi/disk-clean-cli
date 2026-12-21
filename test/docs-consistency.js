@@ -174,6 +174,26 @@ if (exists(guideRel)) {
     }
   }
 }
+// ---------------------------------------------------------------- C5. 发布后状态
+// 教训：v0.9.0 发布后 CHANGELOG / 发布说明 / 指南正文仍残留"尚未打 tag / 待发布"，
+// 而 C4 只在"待发布"时生效，发布后整套状态门禁失守。这里补发布后分支。
+if (exists(guideRel)) {
+  const guideHead = read(guideRel).split(/\r?\n/).slice(0, 25).join('\n');
+  if (/已发布/.test(guideHead) && !/待发布/.test(guideHead)) {
+    const escVer = VERSION_NOW.replace(/\./g, '\\.');
+    const notesRel = 'docs/RELEASE_NOTES-v' + VERSION_NOW + '.md';
+    const stale = new RegExp('(?:v?' + escVer + '|本版|当前版本)\\s*尚未(?:打\\s*tag|发布)|v?' + escVer + '\\s*待发布');
+    for (const rel of ['CHANGELOG.md', notesRel, guideRel].filter(exists)) {
+      assert(!stale.test(read(rel)), rel + ' 在 v' + VERSION_NOW + ' 已发布后仍声称未发布/待发布');
+    }
+    assert(new RegExp('## \\[' + escVer + '\\]').test(read('CHANGELOG.md')),
+      'CHANGELOG 缺少当前版本 [' + VERSION_NOW + '] 节');
+    for (const rel of ['README.md', 'README.zh-CN.md', 'AGENTS.md', 'docs/README.md', 'skills/release-sop/SKILL.md']) {
+      if (!exists(rel)) continue;
+      assert(new RegExp('v?' + escVer).test(read(rel)), rel + ' 未提到当前已发布版本 v' + VERSION_NOW);
+    }
+  }
+}
 for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
   const label = pair[0], text = pair[1];
   assert(text.indexOf('DIRECTION-REVIEW-2026-12-12.md') >= 0,
@@ -584,6 +604,19 @@ const releaseDocs = require('../scripts/release-docs.js');
       res.missing.map(function (c) { return c.hash + ' ' + c.subject; }).join('\n  ') +
       '\n把短 hash 写入 ' + (tagged ? '[Unreleased]' : '[Unreleased] 或 [' + VERSION_NOW + ']') +
       '（或在该提交正文写 Changelog: none 豁免）。');
+  }
+}
+
+// ---------------------------------------------------------------- J. docs 索引登记完整性
+// 新增文档不登记进 docs/README.md，读者与下一个会话就找不到它（门禁覆盖不到"没被引用"）。
+{
+  const docsDir = path.join(ROOT, 'docs');
+  const idx = read('docs/README.md');
+  const files = fs.readdirSync(docsDir).filter(function (f) {
+    return f.endsWith('.md') && f !== 'README.md' && !/^(RELEASE_NOTES|release-guide)-v/.test(f);
+  });
+  for (const f of files) {
+    assert(idx.indexOf(f) >= 0, 'docs/' + f + ' 未登记进 docs/README.md（文档地图必须覆盖全部现行/历史文档）');
   }
 }
 

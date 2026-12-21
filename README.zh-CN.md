@@ -142,11 +142,15 @@ disk-clean scan D:\
 
 `disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 15 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测）。不需要额外的 SDK。
 
+> **npm 提示**：npm 上的包仍是 **0.7.1**，早于两阶段 token 与相似图片工具。
+> 需要 15 工具 + 两阶段 token 契约请用 v0.9.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
+> （`node bin/disk-clean-mcp.js`）；下面的 `npx` 写法只对应旧的 npm 包。
+
 ```jsonc
-// DeepSeek Harness / Claude Desktop / Cursor —— 通用配置
+// 当前契约（源码/Release exe）；旧 npm 渠道仍可 npx -y disk-clean mcp，但早于 token 与相似图片工具
 {
   "mcpServers": {
-    "disk-clean": { "command": "npx", "args": ["-y", "disk-clean", "mcp"] }
+    "disk-clean": { "command": "node", "args": ["bin/disk-clean-mcp.js"] }
   }
 }
 ```
@@ -177,7 +181,7 @@ DSH 用 `@deepseek-ai/dsh-mcp-client` 插件读 MCP server。在你的 agent pre
 
 ### 方式 D —— 原生 GUI 窗口（WebView2）
 
-从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），双语（中/英）仪表盘：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
+从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），仪表盘导航与核心文案中英双语（部分高级页与报告明细仍是中文硬编码，见已知限制）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
 
 ---
 
@@ -343,7 +347,7 @@ powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹
 
 ## Roadmap
 
-见 [ROADMAP.md](ROADMAP.md) —— Phase 0–18 均已完成，本文件保留为能力建设史；后续方向见 [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md)。
+见 [ROADMAP.md](ROADMAP.md) —— Phase 0–18 均已完成，本文件保留为能力建设史（health 摘要一项未排期）；后续方向见 [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) 与最新复盘 [docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md](docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md)。
 
 ## 许可证
 

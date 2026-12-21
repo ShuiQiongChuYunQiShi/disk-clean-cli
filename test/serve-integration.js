@@ -119,6 +119,8 @@ function waitForServer(port, token, deadlineMs) {
         assert(typeof j.groups[0].totalBytes === 'number' && j.groups[0].totalBytes > 0,
           'similar groups should include totalBytes: ' + JSON.stringify(j.groups[0]));
         assert(/只读/.test(j.note || ''), 'similar response should carry a read-only note');
+        r = await post('/api/similar', { roots: [simDir], threshold: 'abc' }, true);
+        assert(r.status === 400 && /threshold/.test(r.body), 'similar 非法 threshold 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 120));
       } finally {
         try { fs.rmSync(simDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
@@ -175,6 +177,71 @@ function waitForServer(port, token, deadlineMs) {
         assert(!done.report.mftOverview, 'mft:false 扫描不应产生 mftOverview');
       } finally {
         try { fs.rmSync(scanTree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7e. /api/dedup：只合并指定组（服务端 scan 结果子集）、内容校验、逐组回滚记录、审计
+    {
+      const post = function (p, body) {
+        const payload = JSON.stringify(body);
+        return req(port, p, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: 'Bearer ' + token },
+          body: payload,
+        });
+      };
+      const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-dedup-http-'));
+      try {
+        const a1 = path.join(dd, 'a1.bin'), a2 = path.join(dd, 'a2.bin');
+        const b1 = path.join(dd, 'b1.bin'), b2 = path.join(dd, 'b2.bin');
+        fs.writeFileSync(a1, Buffer.alloc(2048, 0x11)); fs.writeFileSync(a2, Buffer.alloc(2048, 0x11));
+        fs.writeFileSync(b1, Buffer.alloc(4096, 0x22)); fs.writeFileSync(b2, Buffer.alloc(4096, 0x22));
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: false });
+        let sj = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && sj.ok && sj.groups.length === 2, 'dedup scan 应发现 2 组，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+        const groupA = sj.groups.find(function (g) { return g.files.some(function (f) { return /a1\.bin$/.test(f.path); }); });
+        assert(groupA && groupA.files.length === 2, 'dedup scan 应包含 a 组');
+        // 指定组合并：只合并 a 组，b 组保持独立文件
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, groups: [groupA] });
+        sj = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && sj.ok && sj.dryRun === false && sj.hardlinked === 1 && sj.failed === 0,
+          '按组 hardlink 应只合并 1 个，实际 ' + r.status + ' ' + r.body.slice(0, 200));
+        assert(fs.statSync(a1).nlink === 2 || fs.statSync(a2).nlink === 2, 'a 组应已变为硬链接（nlink=2）');
+        assert(fs.statSync(b1).nlink === 1 && fs.statSync(b2).nlink === 1, '未选中的 b 组不应被合并');
+        // 伪造 groups 不在 scan 结果中 → 400
+        const fakeGroup = { files: [{ path: path.join(dd, 'nope1.bin') }, { path: path.join(dd, 'nope2.bin') }] };
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, groups: [fakeGroup] });
+        assert(r.status === 400 && /不在本次扫描结果/.test(r.body), '伪造 groups 应被 400 拒绝，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        // 回滚
+        r = await post('/api/dedup', { rollback: true });
+        sj = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && sj.ok && sj.restored === 1 && sj.failed === 0, 'dedup rollback 应还原 1 个，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+        assert(fs.statSync(a1).nlink === 1 && fs.statSync(a2).nlink === 1, '回滚后 a 组应恢复为独立副本');
+        const auditLog = require('../lib/audit.js').readAudit();
+        assert(auditLog.some(function (e) { return e.type === 'dedup' && e.action === 'hardlink'; }), 'GUI/HTTP 硬链接合并应写审计日志');
+        assert(auditLog.some(function (e) { return e.type === 'dedup' && e.action === 'rollback'; }), 'GUI/HTTP 硬链接回滚应写审计日志');
+      } finally {
+        try { fs.rmSync(dd, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7f. /api/scan 的 report 路径限制在状态目录内（防借 token 覆盖任意文件）
+    {
+      const only = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-scan-report-'));
+      const evilReport = path.join(os.tmpdir(), 'dsk-evil-report-' + Date.now() + '.json');
+      try {
+        fs.writeFileSync(path.join(only, 'a.txt'), 'x');
+        const payload = JSON.stringify({ roots: [only], report: evilReport });
+        r = await req(port, '/api/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: 'Bearer ' + token },
+          body: payload,
+        });
+        assert(r.status === 400 && /状态目录内/.test(r.body), 'report 越界应 400，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+        assert(!fs.existsSync(evilReport), '越界 report 文件不应被创建');
+      } finally {
+        try { fs.rmSync(only, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        try { fs.rmSync(evilReport, { force: true }); } catch (e) { /* ignore */ }
       }
     }
 

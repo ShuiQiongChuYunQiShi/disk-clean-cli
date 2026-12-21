@@ -99,6 +99,13 @@ const REQUIRED_APIS = [
     const index = await get('/');
     assert(/core\.js/.test(index.body), 'index.html 必须引用 core.js');
     assert(/boot\.js/.test(index.body), 'index.html 必须引用 boot.js');
+    // 模块全集双向一致：gui/web/*.js 与 index.html 的 script 标签必须一一对应
+    {
+      const webJs = fs.readdirSync(webDir).filter(function (f) { return f.endsWith('.js'); }).sort();
+      const scriptSrcs = Array.from(index.body.matchAll(/<script src="([^"]+)"/g)).map(function (m) { return m[1]; }).sort();
+      assert(JSON.stringify(webJs) === JSON.stringify(scriptSrcs),
+        'gui/web/*.js 与 index.html script 标签不一致：文件=' + JSON.stringify(webJs) + ' 引用=' + JSON.stringify(scriptSrcs));
+    }
 
     // ---- B. 关键元素 id 存在 ----
     for (const id of REQUIRED_IDS) {
@@ -165,6 +172,26 @@ const REQUIRED_APIS = [
       '非空报告应生成 1 条整理计划，实际 ' + (Array.isArray(parsed.items) ? parsed.items.length : parsed.items));
     assert(typeof parsed.items[0].dst === 'string' && parsed.items[0].dst.indexOf('整理区') >= 0,
       '计划项的 dst 形态异常：' + JSON.stringify(parsed.items[0]).slice(0, 200));
+
+    // ---- E. 关键交互修复的静态回归锁（详细说明见各提交/复盘） ----
+    {
+      const read = function (f) { return fs.readFileSync(path.join(webDir, f), 'utf8'); };
+      assert(/groups: \[g\], dryRun: false/.test(read('home-report.js')),
+        '主页逐组硬链接必须真实执行且只合并该组（groups:[g], dryRun:false）');
+      assert(/rbConfirm/.test(read('home-report.js')), '回收站清空必须有显式不可逆确认勾选');
+      assert(!/return lastPlan \|\| \[\]/.test(read('view-organize.js')),
+        '整理页 0 勾选不得回退为整份计划');
+      assert(/Escape/.test(read('core.js')) && /aria-modal="true"/.test(index.body),
+        '模态框必须有 dialog 语义与 Esc 关闭');
+      assert(/openReportHistory/.test(read('home-scan.js')) && /\/api\/reports/.test(read('home-scan.js')),
+        'GUI 主页应能打开报告历史（/api/reports 不再是孤儿端点）');
+      assert(/driveSel/.test(read('view-quota.js')), '配额页应提供盘符选择并显示当前卷');
+      assert(/confirmModal\('删除定时任务'/.test(read('view-schedule.js')), '删除定时任务需二次确认');
+      assert(/step\.replace|\/rep\.delN\/\.replace/.test(read('home-report.js')) === false && /rep\.removeCopies/.test(read('home-report.js')),
+        '重复文件表头不得再把 {n} 替换成空串');
+      assert(/setAttribute\('role', 'checkbox'\)/.test(read('home-scan.js')) && /aria-live/.test(read('core.js')),
+        '盘符卡片应可键盘操作，toast 应带 live region');
+    }
 
     console.log('PASS gui-smoke.js（' + assets.length + ' 个资源可加载，' +
       REQUIRED_IDS.length + ' 个关键元素存在，' + REQUIRED_APIS.length + ' 个 API 路由连通，organize 入口无 5xx）');

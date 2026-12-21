@@ -94,6 +94,47 @@ async function main() {
   assert(guard.hasTempSegment('c:\\x\\TEMP\\y') === true, 'hasTempSegment 大小写不敏感');
   assert(guard.hasTempSegment('c:\\x\\temporary-report') === false, 'hasTempSegment 段精确');
 
+  // 14. 近似重复组（approx）不得成为删除候选（>32MB 仅 head+tail 抽样，未全量校验）
+  {
+    const approxRep = {
+      summary: { roots: ['C:\\'] },
+      suggestions: [{ type: 'duplicates', estBytes: 100, groups: [
+        { size: 100, keep: 'C:\\Users\\Test\\big1.iso', removable: ['C:\\Users\\Test\\big2.iso'], approx: true, scope: 'user' },
+      ] }],
+    };
+    const ra = clean.validate('duplicates', ['C:\\Users\\Test\\big2.iso'], approxRep);
+    assert(!ra.ok && /近似重复/.test(ra.error), 'approx duplicate group must be rejected: ' + JSON.stringify(ra));
+  }
+
+  // 15. 候选提取单源：受保护 / OneDrive / 扫描根外一律过滤
+  {
+    const repMix = {
+      summary: { roots: ['C:\\'] },
+      suggestions: [{ type: 'junk-temp', estBytes: 3, items: [], paths: [
+        'C:\\Windows\\Temp',
+        'C:\\Users\\Test\\AppData\\Local\\Temp',
+        'C:\\Users\\Test\\OneDrive\\Temp',
+      ] }],
+      emptyDirSample: ['C:\\Users\\Test\\empty-dir', 'C:\\Users\\Test\\OneDrive\\empty-dir'],
+    };
+    const got = clean.pathsFromReport('junk-temp', repMix);
+    assert(got.length === 1 && got[0] === 'C:\\Users\\Test\\AppData\\Local\\Temp', 'junk-temp 候选应只保留合法临时目录，实际 ' + JSON.stringify(got));
+    const empties = clean.pathsFromReport('empty-dirs', repMix);
+    assert(empties.length === 1 && empties[0] === 'C:\\Users\\Test\\empty-dir', 'empty-dirs 候选应过滤 OneDrive，实际 ' + JSON.stringify(empties));
+  }
+
+  // 16. 正斜杠 / .. 穿越不得绕过 guard；回收站脚本不内联路径
+  {
+    const rFwd = clean.validate('junk-temp', ['C:/Windows/Temp/x'], rep);
+    assert(!rFwd.ok && /受保护的系统路径/.test(rFwd.error), 'forward-slash protected path must be rejected: ' + JSON.stringify(rFwd));
+    const travRep = { summary: { roots: ['C:\\Temp'] }, suggestions: [], emptyDirSample: [] };
+    const rTrav = clean.validate('junk-temp', ['C:\\Temp\\..\\Users\\Test\\AppData\\Local\\Temp\\x'], travRep);
+    assert(!rTrav.ok && /不在扫描范围/.test(rTrav.error), '.. escape out of roots must be rejected: ' + JSON.stringify(rTrav));
+    const script = clean.buildRecycleScript('C:\\tmp\\dsk-paths.json');
+    assert(/ReadAllText/.test(script) && script.length < 3000, 'recycle script should read paths from a file (not inline them)');
+    assert(script.indexOf('C:\\Windows\\System32') < 0, 'recycle script must not contain inline user paths');
+  }
+
   // 13. dry-run 绝不落盘/删除
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-clean-'));
   try {

@@ -45,7 +45,7 @@
 | MFT 直读快速扫描 | `mftscan`、`scan`（单盘符根默认概览，可 --no-mft） | `disk_mftscan`、`disk_scan`（mft 默认 true） | `/api/mftscan`、`/api/scan`（mft 默认 true） |
 | 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
-| 回收站恢复（仅本工具项） | `clean`（recycle-bin） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
+| 回收站恢复（仅本工具项） | `recycle`（list / restore） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
 | 规则配置读写 | `config` | `disk_config` | `/api/config` |
 | 定时扫描（注册 Windows 任务） | `schedule` | — | `/api/schedule` |
 | 快捷方式修复 | `fix-shortcuts` | — | — |
@@ -71,7 +71,7 @@
 
 **当前未修复：0 项。**
 
-**已修复（5 项）**——下表记录的是曾经存在、现已修好的五项；
+**已修复（6 项）**——下表记录的是曾经存在、现已修好的六项；
 保留它们是为了让后来的人知道那些问题真实发生过，而不是把记录删掉当作没发生过。
 
 | # | 曾存在的问题 | 现状 |
@@ -81,6 +81,7 @@
 | 3 | **CLI 没有扫描进度百分比/ETA** | ✅ 已处理，**结论是"不该给"**：扫描前总量未知（要遍历完才知道），画百分比是编造而非测量。改为已处理量 + 已用时间 + **吞吐速率**，足够区分"在动"与"卡住"；真实总量在结束时给出 |
 | 4 | **GUI 恒定提权**（`app.manifest` 是 `requireAdministrator`） | ✅ 已修（T11）：改为 `asInvoker`；真正需要管理员的三个端点（MFT 直读 / SMART / 配额）在缺权限时返回明确提示 |
 | 5 | **GUI 没有相似图片检测**：`similar`（CLI）与 `disk_similar_images`（MCP）都有，GUI 没有 `/api/similar` 端点与视图 | ✅ 已修：`POST /api/similar`（只读，roots 缺省复用最近报告范围，分组上限默认 50/最大 200）+ GUI「相似图片」Tab（阈值 0–7、只读提示、不从界面删除文件） |
+| 6 | **CLI 没有回收站恢复命令，矩阵却把 `clean recycle-bin` 写成恢复入口**（它其实是清空回收站，方向相反） | ✅ 已修：新增 `recycle list` / `recycle restore <key...>`（仅本工具清理项，restore 默认预览、`--yes` 执行）；同时 GUI 主页加「历史报告」入口，`/api/reports` 不再只有端点没有界面 |
 
 > **"修好了"不等于"从文档里删掉"。** 本文件的 §3 由 `test/capability-matrix.js` 守门：
 > 已登记的欠债不能在修复之前被删（那等于把问题抹掉），而修好之后必须留下记录

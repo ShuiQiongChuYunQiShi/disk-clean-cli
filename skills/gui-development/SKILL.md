@@ -5,7 +5,7 @@ description: 开发/修改 disk-clean 桌面端 GUI（WebView2 原生窗口：C#
 
 # gui-development —— disk-clean GUI 桌面端开发 SOP（专项技能）
 
-> 维护元数据：适用版本 v0.9.x ｜ 最后校验 2026-12-16 ｜ 维护人：仓库维护者
+> 维护元数据：适用版本 v0.9.x ｜ 最后校验 2026-12-21 ｜ 维护人：仓库维护者
 > 权威文档（以仓库为准，本文件只放速查）：`docs/RELEASE-PLAYBOOK.md §3.5`（制作 SOP）、
 > `docs/GUI-PLAN.md`（设计/验收点，**历史归档**）、`docs/PROCESS-REVIEW.md §7`（GUI 错误清单，**历史**）。
 > 新会话先读上述文档 + 本次任务相关源码，再动工。

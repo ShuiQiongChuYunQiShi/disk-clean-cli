@@ -18,12 +18,14 @@
     box.appendChild(nav);
     var row = el('div', 'row gap');
     var planBtn = el('button', 'btn', t('sugg.organize'));
-    var incProg = el('button', 'btn', '--include-program');
+    var incProg = el('button', 'btn', '包含程序目录');
     row.appendChild(planBtn); row.appendChild(incProg);
     box.appendChild(row);
 
     planBtn.onclick = function () { runOrganizePlan(false); };
-    incProg.onclick = function () { runOrganizePlan(true); };
+    incProg.onclick = function () {
+      confirmModal('包含程序目录（高风险）', '<p>将把程序/游戏目录也加入整理计划。移动程序目录会重写快捷方式，可能影响已安装程序。</p><p class="muted">生成计划后仍可逐项勾选并先预览再执行。</p>', '生成计划', function () { runOrganizePlan(true); });
+    };
 
     if (lastPlan) renderPlanTable(box, lastPlan);
     else box.appendChild(el('div', 'notice', '运行 plan 生成整理计划（只读预览）。'));
@@ -63,36 +65,44 @@
 
     previewBtn.onclick = function () {
       var sel = selectedPlanItems();
+      if (sel.length === 0) { toast('请至少勾选一项', 'err'); return; }
       api('/api/organize', { cmd: 'apply', items: sel, dryRun: true }).then(function (j) {
         confirmModal('预览整理', '<p>' + esc(j.note || '') + '</p>', 'OK', null, false);
       }).catch(function (e) { toast(e.message, 'err'); });
     };
     applyBtn.onclick = function () {
       var sel = selectedPlanItems();
+      if (sel.length === 0) { toast('请至少勾选一项', 'err'); return; }
       confirmModal('确认执行整理（移动目录，可回滚）', '<p class="mono">' + sel.length + ' 项将被移动。程序目录移动后快捷方式会被重写。</p>', t('common.run'), function () {
         api('/api/organize', { cmd: 'apply', items: sel, dryRun: false }).then(function (j) {
-          toast('✔ ' + (j.note || '') + (j.failed && j.failed.length ? '（失败 ' + j.failed.length + ' 项）' : ''), 'ok');
+          if (j.partial) toast('⚠ ' + (j.note || '') + (j.failed && j.failed.length ? '（失败 ' + j.failed.length + ' 项）' : ''), 'err');
+          else toast('✔ ' + (j.note || '') + (j.failed && j.failed.length ? '（失败 ' + j.failed.length + ' 项）' : ''), 'ok');
+          if (j.restorePointWarning) toast('⚠ 还原点：' + j.restorePointWarning, 'err');
         }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
       });
     };
     rbBtn.onclick = function () {
       confirmModal('回滚上一批整理', '<p>将恢复最近一次整理（含快捷方式还原）。</p>', t('common.rollback'), function () {
         api('/api/organize', { cmd: 'rollback', dryRun: false }).then(function (j) {
-          toast('✔ ' + (j.note || ''), 'ok');
+          if (j.partial) toast('⚠ ' + (j.note || ''), 'err');
+          else toast('✔ ' + (j.note || ''), 'ok');
         }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
       });
     };
     box.appendChild(wrap);
   }
   function selectedPlanItems() {
-    var checks = document.querySelectorAll('.plan-check:checked');
-    if (!lastPlan || checks.length === 0) return lastPlan || [];
+    if (!lastPlan) return [];
+    // 没有勾选就返回空数组：旧实现在 0 勾选时回退为整份计划，
+    // 用户取消全选后点"执行"反而移动全部项目。
+    var table = document.querySelector('.plan-table');
+    if (!table) return [];
+    var rows = table.querySelectorAll('tr');
     var idx = [];
-    document.querySelectorAll('.plan-table tr').forEach(function (tr, i) {
-      if (i === 0) return;
-      var ck = tr.querySelector('.plan-check');
+    for (var i = 1; i < rows.length; i++) {
+      var ck = rows[i].querySelector('.plan-check');
       if (ck && ck.checked) idx.push(i - 1);
-    });
+    }
     return idx.map(function (i) { return lastPlan[i]; }).filter(Boolean);
   }
 

@@ -51,6 +51,83 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     assert(!guard.inRoots('c:\\usersx', ['C:\\Users']), 'C:\\UsersX 不属于 C:\\Users');
     n++;
 
+    // ============ G3：路径归一化（分隔符 / .. / 盘符根 / junction）============
+    // 旧 guard 只做反斜杠字符串匹配：C:/Windows/... 与 C:\Temp\..\Users\... 都能绕过。
+    assert(guard.isProtectedPath('C:/Windows/System32/x'), 'G3 正斜杠受保护路径必须命中');
+    assert(!guard.checkDestructivePath('C:/Windows/System32/x', { roots: ['C:\\'] }).ok,
+      'G3 正斜杠 + 盘根扫描范围不得放行受保护路径');
+    assert(!guard.checkDestructivePath('C:\\Temp\\..\\Users\\me\\x', { roots: ['C:\\Temp'] }).ok,
+      'G3 .. 穿越出扫描根必须拒绝');
+    assert(!guard.hasTempSegment('C:\\Temp\\..\\Users\\me\\x'), 'G3 归一化后不再含 temp 段');
+    assert(!guard.inRoots('C:\\Temp\\..\\Users', ['C:\\Temp']), 'G3 归一化后 inRoots 应拒绝穿越');
+    assert(guard.inRoots('D:\\x', ['D:']), 'G3 裸盘符根 D: 应等价于 D:\\（不是 cwd 相对）');
+    assert(guard.inRoots('D:\\x', ['D:\\']), 'G3 D:\\ 根应等价');
+    assert(guard.protectedHits('C:/Windows/System32').indexOf('windows') >= 0, 'G3 protectedHits 命中 windows');
+    {
+      // junction（根内链接指向根外）必须被 canonical 检查拒绝
+      const root = path.join(tmp, 'root');
+      const outside = path.join(tmp, 'outside');
+      fs.mkdirSync(root, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      fs.writeFileSync(path.join(outside, 'secret.txt'), 'x');
+      const link = path.join(root, 'link');
+      let made = false;
+      try { fs.symlinkSync(outside, link, 'junction'); made = true; } catch (e) { /* 无权限/不支持 */ }
+      assert(made, 'G3 测试环境应能创建 junction（Windows 目录联接）');
+      assert(!guard.checkDestructivePath(path.join(link, 'secret.txt'), { roots: [root] }).ok,
+        'G3 根内 junction 指向根外时不得通过扫描根归属校验');
+    }
+    n++;
+
+    // ============ G4：organize 不得绕过云同步闸门 ============
+    {
+      const organizeLib = require('../lib/organize.js');
+      const r = await organizeLib.apply(
+        [{ src: 'C:/Users/T/OneDrive/Documents/x', dst: 'C:/整理区/其他/x' }],
+        { roots: ['C:\\'], dryRun: true });
+      assert(r.ok === false && /OneDrive 云同步/.test(r.error || ''), 'G4 organize.apply 必须拒绝 OneDrive 源：' + JSON.stringify(r).slice(0, 200));
+    }
+    n++;
+
+    // ============ G5：coverage 统计算法（V8 range 嵌套 + UTF-16 偏移） ============
+    {
+      const cov = require('../scripts/coverage.js');
+      const spans = cov.executedRanges([
+        { ranges: [{ startOffset: 0, endOffset: 100, count: 1 }] },
+        { ranges: [{ startOffset: 10, endOffset: 40, count: 0 }] },
+        { ranges: [{ startOffset: 15, endOffset: 20, count: 1 }] },
+      ]);
+      assert(JSON.stringify(spans) === JSON.stringify([[0, 10], [15, 20], [40, 100]]),
+        'G5 模块包装 range count=1 不得覆盖内层 count=0；实际 ' + JSON.stringify(spans));
+      const src = 'const a = "中文中文";\r\nconst b = 1;\r\nconst c = 2;\r\n';
+      const offB = src.indexOf('const b');
+      const lc = cov.lineCoverage(src, [[offB, offB + 7]]);
+      assert(lc.total === 3 && lc.hit === 1, 'G5 行偏移应按 UTF-16 字符 + CRLF 计算，实际 ' + JSON.stringify(lc));
+    }
+    n++;
+
+    // ============ G6：配额聚合去重与边界 ============
+    {
+      const quota = require('../lib/quota.js');
+      const dirs = [
+        { path: 'C:\\Users', bytes: 900, files: 9 },
+        { path: 'C:\\Users\\Alice', bytes: 300, files: 3 },
+        { path: 'C:\\Users\\Alice\\Documents', bytes: 200, files: 2 },
+        { path: 'C:\\Users\\Alice\\Downloads', bytes: 100, files: 1 },
+        { path: 'C:\\Users\\Bob', bytes: 100, files: 1 },
+        { path: 'C:\\UsersOther', bytes: 500, files: 5 },
+        { path: 'C:\\Windows', bytes: 999, files: 9 },
+      ];
+      const agg = quota.aggregate(dirs, 'C:', 1500);
+      assert(agg.users.length === 2, 'G6 只应识别 Users 顶层用户目录，实际 ' + JSON.stringify(agg.users.map(u => u.name)));
+      const alice = agg.users.find(u => u.name === 'Alice');
+      assert(alice && alice.bytes === 300, 'G6 用户占用取顶层目录合计（不重复加子目录），实际 ' + JSON.stringify(alice));
+      assert(alice.subdirs.length === 2 && alice.subdirs.find(s => s.name === 'Documents').bytes === 200,
+        'G6 子目录按精确路径查表，实际 ' + JSON.stringify(alice.subdirs));
+      assert(agg.systemBytes === 1100, 'G6 系统/其他 = 总量 - 用户（不重复计 C:\\Users 聚合），实际 ' + agg.systemBytes);
+    }
+    n++;
+
     // ============ A4：整理目标路径不得穿越 ============
     const bad = [
       'C:\\整理区\\..\\boot\\x',
@@ -95,10 +172,32 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     assert(fs.readFileSync(p1)[65536 + 1] !== fs.readFileSync(p2)[65536 + 1], 'A1 两文件中间内容仍不同（未被合并）');
     n++;
 
-    // 精确组（approx:false）仍应可正常预览——不能因噎废食
-    const exactGroup = { size: 3, approx: false, files: [{ path: p1 }, { path: p2 }] };
+    // 精确组（approx:false）仍应可正常预览——但必须是内容一致的文件
+    const p3 = path.join(tmp, 'c.img');
+    const p4 = path.join(tmp, 'd.img');
+    fs.writeFileSync(p3, Buffer.from('abcd', 'utf8'));
+    fs.writeFileSync(p4, Buffer.from('abcd', 'utf8'));
+    const exactGroup = { size: 4, approx: false, files: [{ path: p3 }, { path: p4 }] };
     const ex = dedup.hardlinkGroup(exactGroup, true);
     assert(ex.length === 1 && ex[0].action === 'hardlink(预览)', 'A1 精确组仍应可预览，实际 ' + JSON.stringify(ex));
+    n++;
+
+    // G1：内容不同但 approx:false（调用方自造 groups）必须被拒绝——服务端全量校验
+    const mismatchGroup = { size: fs.statSync(p1).size, approx: false, files: [{ path: p1 }, { path: p2 }] };
+    const mmDry = dedup.hardlinkGroup(mismatchGroup, true);
+    assert(mmDry.length === 1 && mmDry[0].action === 'refused', 'G1 内容不一致的 exact 组必须拒绝，实际 ' + JSON.stringify(mmDry));
+    assert(/内容不一致/.test(mmDry[0].error || ''), 'G1 拒绝原因应说明内容不一致：' + (mmDry[0].error || ''));
+    const mmReal = dedup.hardlinkGroup(mismatchGroup, false);
+    assert(mmReal.length === 1 && mmReal[0].action === 'refused', 'G1 执行态也必须拒绝内容不一致组');
+    assert(fs.statSync(p1).nlink === 1 && fs.statSync(p2).nlink === 1, 'G1 被拒绝后两文件仍应是独立文件');
+    assert(fs.readFileSync(p1)[65536 + 1] !== fs.readFileSync(p2)[65536 + 1], 'G1 两文件内容仍不同');
+    n++;
+
+    // G2：大小不一致的非近似组也必须拒绝
+    const sizeGroup = { size: 4, approx: false, files: [{ path: p3 }, { path: p1 }] };
+    const szRes = dedup.hardlinkGroup(sizeGroup, true);
+    assert(szRes.length === 1 && szRes[0].action === 'refused' && /大小不一致/.test(szRes[0].error || ''),
+      'G2 大小不一致组必须拒绝，实际 ' + JSON.stringify(szRes));
     n++;
 
     // ---- A1 端到端可达性证明：真实 >32MB 文件对确实会被扫描判为 approx ----
@@ -196,7 +295,9 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       assert(/ok: true, partial: partial/.test(cleanSrc), 'B4 返回值应带 partial 字段');
       const toolsSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mcp', 'tools.js'), 'utf8');
       assert(/if \(r\.partial\)/.test(toolsSrc), 'B4 MCP 层应对 partial 单独处理');
-      assert(/isError: true/.test(toolsSrc), 'B4 partial 必须以上报 isError 的方式让模型看到');
+      assert(/ok: false, partial: true/.test(toolsSrc), 'B4 partial 应以普通结果对象 ok:false 返回');
+      const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mcp', 'server.js'), 'utf8');
+      assert(/value\.ok === false[\s\S]{0,80}res\.isError = true/.test(serverSrc), 'B4 server 必须把 ok:false 映射为 isError（让模型看到）');
     }
     n++;
 
@@ -225,7 +326,19 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     }
     n++;
 
-    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底)');
+    // ============ G7：配置写入原子（tmp+rename，无残留） ============
+    {
+      const cfg = require('../lib/config.js');
+      const cfgFile = path.join(tmp, 'config-atomic.json');
+      const r = cfg.save({ thresholds: { staleMinDays: 10 } }, cfgFile);
+      assert(r.ok === true && JSON.parse(fs.readFileSync(cfgFile, 'utf8')).thresholds.staleMinDays === 10, 'G7 config.save 应写出有效 JSON');
+      assert(!fs.readdirSync(tmp).some(function (f) { return f.indexOf('config-atomic.json.tmp-') === 0; }), 'G7 不应残留临时文件');
+      const cfgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'config.js'), 'utf8');
+      assert(/function save[\s\S]{0,400}renameSync/.test(cfgSrc), 'G7 config.save 必须原子写');
+    }
+    n++;
+
+    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写)');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ }
   }

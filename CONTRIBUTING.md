@@ -7,7 +7,7 @@ Thanks for your interest in disk-clean! All contributions are welcome.
 ```powershell
 git clone <your-fork>
 cd disk-clean
-npm ci                 # from the lockfile (dev deps: esbuild, postject)
+npm ci                 # from the lockfile (dev deps: esbuild, postject; runtime deps: jpeg-js, pngjs)
 npm run check          # syntax check every product module
 node test/all.js       # full suite (the authoritative list is test/all.js)
 ```

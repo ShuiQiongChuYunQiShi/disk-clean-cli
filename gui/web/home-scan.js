@@ -16,10 +16,14 @@
   }
   function syncDriveCards() {
     document.querySelectorAll('.drive-card').forEach(function (card) {
-      card.classList.toggle('selected', S.selectedDrives.indexOf(card.dataset.drive) >= 0);
+      var on = S.selectedDrives.indexOf(card.dataset.drive) >= 0;
+      card.classList.toggle('selected', on);
+      card.setAttribute('aria-checked', on ? 'true' : 'false');
     });
     var c = $('selCount');
-    if (c) c.textContent = S.selectedDrives.length ? '已选 ' + S.selectedDrives.length + ' 个' : '未选择任何磁盘';
+    if (c) c.textContent = S.selectedDrives.length
+      ? t('home.selectedN').replace('{n}', String(S.selectedDrives.length))
+      : t('home.noneSelected');
   }
   function loadDrives() {
     if (S.currentView !== 'home') return;
@@ -49,12 +53,20 @@
           '<div class="drive-bar"><div class="drive-bar-fill' + (pct >= 90 ? ' warn' : '') + '" style="width:' + Math.min(100, pct) + '%"></div></div>' +
           '<div class="drive-size">已用 ' + fmtBytes(used) + '<br>共 ' + fmtBytes(total) + '</div>' +
           '<div class="drive-free">可用 ' + fmtBytes(d.avail) + '</div>';
-        card.addEventListener('click', function () {
-          card.classList.toggle('selected');
+        card.tabIndex = 0;
+        card.setAttribute('role', 'checkbox');
+        card.setAttribute('aria-checked', S.selectedDrives.indexOf(d.drive) >= 0 ? 'true' : 'false');
+        card.setAttribute('aria-label', d.drive + ' ' + fmtBytes(used) + ' / ' + fmtBytes(total));
+        function toggleDrive() {
           var idx = S.selectedDrives.indexOf(d.drive);
           if (idx >= 0) S.selectedDrives.splice(idx, 1);
           else S.selectedDrives.push(d.drive);
           saveSelection();
+          syncDriveCards();
+        }
+        card.addEventListener('click', toggleDrive);
+        card.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleDrive(); }
         });
         grid.appendChild(card);
       });
@@ -105,6 +117,7 @@
   });
 
   function startScan(roots, exclude, mft) {
+    var hadReport = !$('homeReport').classList.contains('hidden');
     S.scanning = true;
     S.lastScanRoots = roots.slice();
     S.currentJobId = null;
@@ -118,11 +131,14 @@
       S.currentJobId = j.jobId;
       return pollScan(j.jobId);
     }).catch(function (e) {
-      toast(e.message, 'err');
+      toast('扫描失败：' + e.message, 'err');
       S.scanning = false;
       $('scanBtn').disabled = false;
       $('scanBtn').textContent = t('home.scanBtn');
       $('cancelScanBtn').classList.add('hidden');
+      setProgress(0, '✗ 扫描失败：' + e.message);
+      // 失败时恢复上一次报告，不要把用户手里的结果一起弄丢
+      if (hadReport) $('homeReport').classList.remove('hidden');
     });
   }
 
@@ -141,7 +157,7 @@
         } else {
           var total = p.totalBytes || 0;
           var pct = total > 0 ? Math.min(90, ((p.bytes || 0) / total) * 90) : (p.files ? 20 : 2);
-          setProgress(pct, '文件 ' + (p.files || 0) + ' | 目录 ' + (p.dirs || 0) + ' | ' + fmtBytes(p.bytes || 0) + (p.currentPath ? ' | ' + esc(p.currentPath) : ''));
+          setProgress(pct, '文件 ' + (p.files || 0) + ' | 目录 ' + (p.dirs || 0) + ' | ' + fmtBytes(p.bytes || 0) + (p.currentPath ? ' | ' + p.currentPath : ''));
         }
         return new Promise(function (resolve) {
           setTimeout(function () { resolve(pollScan(jobId)); }, 900);
@@ -174,6 +190,13 @@
         esc(t('home.generatedAt') + '：' + prov.generatedLocal + '（' + prov.ageText + '）') +
         (prov.stale ? ' <span class="badge-warn">' + esc(t('home.reportStale')) + '</span>' : '') + '</div>';
     }
+    var histBtn = document.createElement('button');
+    histBtn.className = 'btn small';
+    histBtn.id = 'reportHistoryBtn';
+    histBtn.style.marginTop = '6px';
+    histBtn.textContent = '历史报告';
+    histBtn.onclick = openReportHistory;
+    $('scanRange').appendChild(histBtn);
     $('statTotal').textContent = fmtBytes(s.totalBytes);
     $('statFiles').textContent = s.totalFiles || 0;
     $('statDirs').textContent = s.totalDirs || 0;
@@ -196,12 +219,15 @@
 
     // Age distribution (timeBuckets) - show file age by modified year
     (function(){
+      var old = $('ageDistCard');
+      if (old) old.remove();
       var tb = rep.timeBuckets;
       if (!tb || (!tb.modified && !tb.created)) return;
       var years = Object.keys(tb.modified || {}).map(Number).sort(function(a,b){ return a-b; });
       if (!years.length) return;
       var maxB = 1; years.forEach(function(y){ if (tb.modified[y] > maxB) maxB = tb.modified[y]; });
       var card = el('div', 'card');
+      card.id = 'ageDistCard';
       card.innerHTML = '<div class="card-title">文件年龄分布（按修改年份）</div>';
       years.slice(-12).forEach(function(y){
         var v = tb.modified[y] || 0;
@@ -221,10 +247,39 @@
     DC.homeReport.renderOrganizePane(rep);
   }
 
+  // 报告历史（关闭能力矩阵 §1 报告历史 GUI 无界面可达的缺口）
+  function openReportHistory() {
+    api('/api/reports').then(function (j) {
+      var items = j.items || [];
+      if (!items.length) {
+        confirmModal('报告历史', '<p class="muted">还没有历史报告（每次扫描会自动归档）</p>', '关闭', null, false);
+        return;
+      }
+      var html = '<div class="item-list">' + items.map(function (it) {
+        return '<div class="item-line"><span class="item-path">' +
+          esc((it.generatedLocal || '未知时间') + ' · ' + fmtBytes(it.bytes)) +
+          '</span><button class="btn small hist-open" data-name="' + esc(it.name) + '">查看</button></div>';
+      }).join('') + '</div>';
+      confirmModal('报告历史（新→旧）', html, '关闭', null, false);
+      $('modalBody').querySelectorAll('.hist-open').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var name = b.getAttribute('data-name');
+          api('/api/reports?file=' + encodeURIComponent(name)).then(function (r) {
+            $('modalWrap').classList.add('hidden');
+            renderReport(r.report, r.provenance);
+            toast('已载入历史报告：' + name, 'ok');
+          }).catch(function (e) { toast(e.message, 'err'); });
+        });
+      });
+    }).catch(function (e) { toast(e.message, 'err'); });
+  }
+
   /* ---------- 报告区 Tab 导航（替代长滚动） ---------- */
   function switchReportTab(name) {
     document.querySelectorAll('#reportTabs .rep-tab').forEach(function (b) {
-      b.classList.toggle('on', b.getAttribute('data-rtab') === name);
+      var on = b.getAttribute('data-rtab') === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     ['overview', 'clean', 'dupes', 'organize'].forEach(function (n) {
       var pane = $('rtab-' + n);
@@ -258,6 +313,7 @@
     renderReport: renderReport,
     switchReportTab: switchReportTab,
     findSugg: findSugg,
-    suggestionBadge: suggestionBadge
+    suggestionBadge: suggestionBadge,
+    openReportHistory: openReportHistory
   };
 })();

@@ -11,9 +11,18 @@
 | [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md) | 能力 × 入口矩阵（CLI/MCP/GUI） | `test/capability-matrix.js` 双向守门 |
 | [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md) | 覆盖率阈值、校准记录与证据缺口 | 阈值变更必须附原始输出 |
 | [WHARF-APPROVAL.md](WHARF-APPROVAL.md) | 码头审批强度与命令风险分级 | `test/wharf-doc-consistency.js` 守门 |
-| [DIRECTION-REVIEW-2026-12-12.md](DIRECTION-REVIEW-2026-12-12.md) | 方向复盘快照：竞品、MCP 协议差距、下一步排序 | 快照；新一轮复盘另建文件 |
-| [RETROSPECTIVE-2026-12-21.md](RETROSPECTIVE-2026-12-21.md) | 2026-12-21 综合复盘与整改：30 提交、五维、债与固化缺口、整改计划 | 快照；下一轮复盘另建文件 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
+
+## 快照（当时事实，不代表现状）
+
+> 下面的复盘/方向文档是**时间点快照**；其中“未发布/未做/旧工具数”等结论可能已被后续版本改变。
+> 需要现状时以现行文档、CHANGELOG 与最新复盘为准。
+
+| 文档 | 当时内容 | 说明 |
+|---|---|---|
+| [DIRECTION-REVIEW-2026-12-12.md](DIRECTION-REVIEW-2026-12-12.md) | 方向复盘（截至 v0.8.1）：竞品、MCP 协议差距、下一步排序 | MCP token / 相似图片 / MFT 默认化等已在 v0.9.0 落地 |
+| [RETROSPECTIVE-2026-12-21.md](RETROSPECTIVE-2026-12-21.md) | 2026-12-21 综合复盘与整改（30 提交、五维、债与固化缺口） | 其中 v0.9.0 未发布等状态已被同日发布取代 |
+| [RETROSPECTIVE-2026-12-21-POST-RELEASE.md](RETROSPECTIVE-2026-12-21-POST-RELEASE.md) | v0.9.0 发布后全面复盘：架构/代码/功能 UI、固化与债务、整改与方向建议 | 最新快照 |
 
 ## 历史 / 归档（记录当时，不代表现状）
 

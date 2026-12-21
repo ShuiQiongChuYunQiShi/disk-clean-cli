@@ -109,6 +109,13 @@ for (const d of DEBT_PATTERNS) {
 assert(/已修复/.test(debt),
   '§3 必须保留"已修复"记录：欠债修好后从待办表移走是对的，但连它曾经存在也删掉，' +
   '同一个能力不对称就会在下次重构时被重新引入。');
+{
+  // 文档里的「当前未修复：N 项」必须与 DEBT_PATTERNS 长度一致，避免数字停留在旧值
+  const m = /当前未修复[：:]\s*(\d+)\s*项/.exec(debt);
+  assert(m, '§3 缺少「当前未修复：N 项」声明');
+  assert(Number(m[1]) === DEBT_PATTERNS.length,
+    '§3 写着当前未修复 ' + m[1] + ' 项，但 DEBT_PATTERNS 有 ' + DEBT_PATTERNS.length + ' 项——两者必须一致');
+}
 
 // ---------------------------------------------------------------- ③b. §2 散文不得与 §1 矛盾
 // 旧文里 §2 写着「GUI 没有报告历史」，而 §1 那一行的 GUI 列早已是 `/api/reports`、
@@ -174,7 +181,7 @@ assert(declared.cli.has('report') && declared.mcp.has('disk_report'),
 {
   const scanRow = rows.find((r) => /扫描范围确认/.test(r.name));
   assert(scanRow, '能力矩阵里找不到「扫描范围确认」行');
-  const cliConfirmsMultiRoot = /roots\.length\s*>\s*1\s*&&\s*!\(o\.flags\.yes/.test(cliSrc);
+  const cliConfirmsMultiRoot = /roots\.length\s*>\s*1\s*&&\s*!(?:\(o\.flags\.yes[^)]*\)|hasYes\(o\))/.test(cliSrc);
   // 先断言“代码里确实有这条规则”：否则重构换了写法后，下面的矩阵断言会恒真空转。
   assert(cliConfirmsMultiRoot,
     'bin/disk-clean.js 里找不到“多根扫描要求 --yes”的条件——代码写法变了，请同步更新本断言的正则，不能让它空转通过');

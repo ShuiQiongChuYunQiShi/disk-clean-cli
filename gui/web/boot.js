@@ -13,5 +13,9 @@
   // 没有报告是正常状态（首次使用），所以静默忽略失败，不弹提示打扰用户。
   DC.api('/api/report').then(function (j) {
     if (j && j.report) DC.home.renderReport(j.report, j.provenance);
-  }).catch(function () { /* 尚无报告：正常 */ });
+  }).catch(function (e) {
+    // 404 = 还没有报告（首次使用，正常）；其他错误（401/5xx/网络）不能静默吞掉
+    if (e && e.status === 404) return;
+    DC.toast('读取最近报告失败：' + (e && e.message ? e.message : e), 'err');
+  });
 })();

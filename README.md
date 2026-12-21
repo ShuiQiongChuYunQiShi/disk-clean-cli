@@ -141,11 +141,15 @@ disk-clean scan D:\
 
 `disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 15 disk tools over stdio (including `disk_similar_images` for perceptual image matching). No SDK, no build step.
 
+> **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
+> For the 15-tool two-phase-token contract use the v0.9.0 Release exe (`disk-clean-win-x64.exe mcp`)
+> or this repository (`node bin/disk-clean-mcp.js`); the `npx` snippet below only gives the legacy npm build.
+
 ```jsonc
-// DeepSeek Harness / Claude Desktop / Cursor — same config everywhere
+// Legacy npm channel (0.7.1); for current capabilities point command/args at the Release exe or repo checkout
 {
   "mcpServers": {
-    "disk-clean": { "command": "npx", "args": ["-y", "disk-clean", "mcp"] }
+    "disk-clean": { "command": "node", "args": ["bin/disk-clean-mcp.js"] }
   }
 }
 ```
@@ -176,7 +180,7 @@ With the npm package installed globally you can use `command: npx` and `args: ['
 
 ### Option D — Native GUI (WebView2 window)
 
-Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a bilingual (zh/en) dashboard: one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
+Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a zh/en dashboard whose navigation and core labels are bilingual (some advanced panels and report details are still Chinese-only — see known limitations): one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
 
 ---
 
@@ -343,7 +347,7 @@ See [docs/RELEASE-PLAYBOOK.md](docs/RELEASE-PLAYBOOK.md) — the step-by-step SO
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete; the file is kept as a history of capability development. Next steps are in [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md).
+See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete as a history of capability development (the optional health-summary item remains unscheduled). Next steps are in [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) and the latest retrospective [docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md](docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md).
 
 ## License
 

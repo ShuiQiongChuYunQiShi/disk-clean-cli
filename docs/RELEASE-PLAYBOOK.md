@@ -302,16 +302,18 @@ disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB�
 - **范围型操作铁律（扫描/去重/整理）**：服务端缺省 roots **只能回退最近报告
   `summary.roots`**，无报告则 400 要求显式传入——绝不静默回退全盘
   （v0.3.0 dedup 硬链接空 roots 曾回退扫 C:\+D:\，与预览范围不一致）。
-- **扫描取消**：`POST /api/scan/cancel {job}` → `proc.kill()`（SIGTERM → engine 置
-  cancelled，报告 status=cancelled 保留部分结果）；任务已完成返回 note、未知任务 404。
+- **扫描取消**：`POST /api/scan/cancel {job}` → 写取消标记文件（`--cancel-file`），引擎在目录
+  边界 / MFT 分块检查后产出 status=cancelled 的部分报告并以 exit 3 退出；10 秒未结束才兜底
+  kill 子进程（Windows 下 kill 是 TerminateProcess 硬杀，拿不到部分报告）。任务已完成返回 note、未知任务 404。
 - 常驻：`cmdServe` 返回 `new Promise(function(){})`；SIGTERM/SIGINT shutdown 杀全部 job 子进程。
 
 ### 3.5.3 前端（gui/web/，零依赖）
 
 - 手写 HTML/CSS/JS（**零 npm 运行时、零构建**——引擎 SEA 无需打包前端，体积小、无供应链风险）。
 - 两级 UI：主页（选盘/扫描进度/统计卡/类别条形图/建议卡+一键清理）+
-  高级 8 Tab（organize/health/dedup/quota/mft/schedule/config/audit）。
-- 双语 i18n：`data-i18n` 属性 + `localStorage` 切换（zh 默认 / en）；SVG-free（CSS bar 图）。
+  高级 9 Tab（organize/health/dedup/similar/quota/mft/schedule/config/audit）。
+- 双语 i18n：`data-i18n` 属性 + `localStorage` 切换（zh 默认 / en）；导航与核心文案已中英成对，
+  **部分高级页/报告明细仍是中文硬编码**（已知债，不以“全双语”对外宣称）。SVG-free（CSS bar 图）。
 - 清理/整理一律「预览 → 确认弹窗 → 执行」双确认；毁伤操作接口后端默认 dryRun。
 - **v0.3.2 新增：报告 Tab**（概览 / 清理中心 / 重复文件 / 整理建议）替代长滚动建议区；
   清理中心新增 **stale-large** 一键清理（clean.js validate+serve extract）、
@@ -504,23 +506,28 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
       wharf 的 `run` 不允许直接调 powershell，所以经 `wharf test --chain release-env`
       （`wharf.project.json` 中的声明）执行。
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
-- [ ] `npm run coverage:check` 通过（全局行覆盖率 >= 81%，且每文件 >= 30%、关键模块达到各自阈值；
-      低于阈值先解释再提交）
+- [ ] `npm run coverage:check` 通过（阈值与关键模块以 `scripts/coverage.js` 为准；2026-12-21 修正
+      统计器后为全局 67% / 每文件 25% / 关键模块见 `KEY_FILES`；低于阈值先解释再提交）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
 - [ ] 版本号已 bump 且 `test/version-consistency.js` 通过（9 个源）
 - [ ] `docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 都已写
       （缺任一个，`publish-release.ps1` 会直接拒绝）
 - [ ] 两侧产物已构建：`build-sea.ps1` → `build-installer.ps1`（顺序不可颠倒）
 - [ ] `node scripts/fingerprint.js check --require-clean-worktree` 通过
-- [ ] **人已批准**：`node scripts/approval.js confirm --version <ver> --by "<名字>"`
-- [ ] `publish-release.ps1 <ver> -PublishNpm` 跑完且末尾打印 `Publish verified`
+- [ ] **人已批准**（命令行 `approval.js confirm` 或码头看板审批；看板 provider 只执行
+      `publish-release.ps1 <ver> -ApprovalFile ...`，当前不带 `-PublishNpm`）
+- [ ] `publish-release.ps1 <ver>` 跑完且末尾打印 `Publish verified`；npm 渠道是否发布是独立决策
+      （要发则显式加 `-PublishNpm` 并确认 `npm view disk-clean version`）
 - [ ] Release 非 draft、6 个资产齐全、哈希与本地一致（脚本内部已回下载校验）
 - [ ] 下载 exe 后 `build-info` 的 commit == 本次 tag 指向的 commit
 - [ ] CI 最新 run 成功
-- [ ] 发布后回填 `docs/release-guide-v<ver>.md` 顶部的发布状态（tag、资产、commit），
+- [ ] 发布后回填 `docs/release-guide-v<ver>.md` 顶部的发布状态（tag、资产、commit、审批/job），
       让“发布事件”留下可核对的事实，而不是只有一份准备清单
-- [ ] README（Option A/B/C/D 链接）+ CHANGELOG + ROADMAP 无坏链接
-      （其中文档与实现的一致性已由 `test/docs-consistency.js` 自动守住，不必人工 grep）
+- [ ] 发布后同步 WinGet：`scripts/sync-winget.js --version <ver> --sha-file ...` → `--check` →
+      临时目录 `winget validate`（目录只放 YAML）→ 记录 `microsoft/winget-pkgs` PR 状态
+- [ ] npm 渠道：发布或明确跳过，并同步 README / RELEASE_NOTES / release-sop（不得两处矛盾）
+- [ ] README（Option A/B/C/D 链接）+ CHANGELOG + ROADMAP 无坏链接（`test/docs-consistency.js`
+      守文档计数/索引/发布状态；快照类历史文档只作背景）
 
 ---
 

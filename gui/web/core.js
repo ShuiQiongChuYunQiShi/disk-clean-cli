@@ -54,15 +54,21 @@
       opts.body = JSON.stringify(body);
     }
     return fetch(BASE + path, opts).then(function (r) {
-      return r.json().catch(function () { return { ok: false, error: 'bad response' }; });
-    }).then(function (j) {
-      if (!j || j.ok === false) throw new Error((j && j.error) || 'API error');
-      return j;
+      return r.json().catch(function () { return { ok: false, error: 'bad response' }; }).then(function (j) {
+        if (!r.ok || !j || j.ok === false) {
+          var err = new Error((j && j.error) || ('HTTP ' + r.status));
+          err.status = r.status;
+          throw err;
+        }
+        return j;
+      });
     });
   }
 
   function toast(msg, type) {
     var t = el('div', 'toast ' + (type || ''), esc(msg));
+    t.setAttribute('role', type === 'err' ? 'alert' : 'status');
+    t.setAttribute('aria-live', type === 'err' ? 'assertive' : 'polite');
     document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, 3200);
   }
@@ -74,21 +80,47 @@
     return i;
   }
 
-  /* ---------- modal confirm ---------- */
+  /* ---------- modal confirm（含焦点管理 / Esc 关闭 / 焦点恢复） ---------- */
   var modalCb = null;
+  var modalLastFocus = null;
+  function closeModal() {
+    var wrap = $('modalWrap');
+    wrap.classList.add('hidden');
+    modalCb = null;
+    if (modalLastFocus && modalLastFocus.focus) { try { modalLastFocus.focus(); } catch (e) { /* ignore */ } }
+    modalLastFocus = null;
+  }
   function confirmModal(title, bodyHtml, okLabel, cb, danger) {
+    modalLastFocus = document.activeElement;
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = bodyHtml;
     $('modalOk').textContent = okLabel || '确认';
     $('modalOk').className = 'btn ' + (danger === false ? 'primary' : 'danger');
     $('modalWrap').classList.remove('hidden');
     modalCb = cb;
+    try { $('modalOk').focus(); } catch (e) { /* ignore */ }
   }
-  $('modalCancel').addEventListener('click', function () { $('modalWrap').classList.add('hidden'); modalCb = null; });
+  $('modalCancel').addEventListener('click', closeModal);
   $('modalOk').addEventListener('click', function () {
+    // 先关弹窗再回调；回调会读取弹窗内 input（如确认勾选）
+    var cb = modalCb;
     $('modalWrap').classList.add('hidden');
-    var cb = modalCb; modalCb = null;
+    modalCb = null;
     if (cb) cb();
+    if (modalLastFocus && modalLastFocus.focus) { try { modalLastFocus.focus(); } catch (e) { /* ignore */ } }
+    modalLastFocus = null;
+  });
+  document.addEventListener('keydown', function (e) {
+    var wrap = $('modalWrap');
+    if (!wrap || wrap.classList.contains('hidden')) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+    if (e.key === 'Tab') {
+      var focusables = wrap.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (!focusables.length) return;
+      var first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
   });
 
   /* ---------- i18n (zh default, en switch; stored in localStorage) ---------- */
@@ -125,7 +157,7 @@
       'rep.cleanBtn': '一键清理', 'rep.cleaning': '清理中…',
       'rep.dupNone': '本次扫描未发现重复文件。可到「高级 → 去重」做全盘深度查重。',
       'rep.dupCoverage': '查重覆盖：', 'rep.dupGoDeep': '去深度查重 →',
-      'rep.dupCleanAll': '全部移入回收站', 'rep.keep': '保留', 'rep.delN': '删除 {n} 个副本',
+      'rep.dupCleanAll': '全部移入回收站', 'rep.keep': '保留', 'rep.delN': '删除 {n} 个副本', 'rep.removeCopies': '可删除副本',
       'rep.orgGo': '去整理页生成计划 →', 'rep.orgNone': '未发现可整理的散落目录/文件',
       'rep.healthOverall': '系统存储健康', 'rep.volTitle': '承载的卷', 'rep.refresh': '刷新',
       'health.temp': '温度', 'health.wear': 'SSD 寿命已用', 'health.poh': '通电时间', 'health.powerCycle': '通电次数',
@@ -141,6 +173,10 @@
       'similar.truncated': '达到文件数量上限，结果不完整',
       'similar.groupsTruncated': '仅显示前 {n} 组',
       'similar.skipped': '跳过：',
+      'similar.rootsUsed': '扫描范围：',
+      'home.selectedN': '已选 {n} 个', 'home.noneSelected': '未选择任何磁盘',
+      'common.loading': '加载中…', 'common.retry': '重试',
+      'err.loadingFailed': '加载失败：',
     },
     en: {
       'nav.home': 'Home', 'nav.advanced': 'Advanced',
@@ -174,7 +210,7 @@
       'rep.cleanBtn': 'Clean', 'rep.cleaning': 'Cleaning…',
       'rep.dupNone': 'No duplicates found in this scan. Use Advanced → Dedup for a full deep scan.',
       'rep.dupCoverage': 'Dedup coverage: ', 'rep.dupGoDeep': 'Deep dedup →',
-      'rep.dupCleanAll': 'Move all to Recycle Bin', 'rep.keep': 'Keep', 'rep.delN': 'Delete {n} copies',
+      'rep.dupCleanAll': 'Move all to Recycle Bin', 'rep.keep': 'Keep', 'rep.delN': 'Delete {n} copies', 'rep.removeCopies': 'Removable copies',
       'rep.orgGo': 'Go to Organize →', 'rep.orgNone': 'No loose folders/files to organize',
       'rep.healthOverall': 'Storage health', 'rep.volTitle': 'Volumes', 'rep.refresh': 'Refresh',
       'health.temp': 'Temperature', 'health.wear': 'SSD wear used', 'health.poh': 'Power-on hours', 'health.powerCycle': 'Power cycles',
@@ -190,6 +226,10 @@
       'similar.truncated': 'File cap reached; results are incomplete',
       'similar.groupsTruncated': 'Showing first {n} groups only',
       'similar.skipped': 'Skipped: ',
+      'similar.rootsUsed': 'Scan roots: ',
+      'home.selectedN': '{n} selected', 'home.noneSelected': 'No drive selected',
+      'common.loading': 'Loading…', 'common.retry': 'Retry',
+      'err.loadingFailed': 'Failed to load: ',
     }
   };
   function t(key) { var d = I18N[S.lang] || I18N.zh; return d[key] || key; }

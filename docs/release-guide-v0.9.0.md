@@ -12,10 +12,14 @@
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
 > 生成时间：2026-12-21T11:24:15.269Z
+>
+> **执行说明（发布后回填）**：本次实际走**码头看板审批 + wharf job**（见顶部 `AR-…` / `J-…`），
+> 不是下面模板里的命令行 `approval.js confirm`；provider 未带 `-PublishNpm`，所以 npm 未发布。
+> 第二/三/四/五节保留为当时的预检模板，实际事实以顶部回填与本节说明为准。
 
 ## 一、本次上线内容
 
-- 区间：`v0.8.1..HEAD`（previous tag），共 43 个提交
+- 区间：`v0.8.1..HEAD`（previous tag），共 43 个提交（生成基线 `f0ad003` 时；tag `v0.9.0` 实际包含 44 个提交，多出基线后的 `5af7f1a` 文档收口提交）
 - 生成基线：`f0ad003`
 - 净变更：4349 行（+5205 / -856），变更级别 **L**
 - 产品代码（bin/lib/gui）净变更：851 行
@@ -77,26 +81,32 @@
 
 | 项 | 结果 | 证据 |
 |---|---|---|
-| `node scripts/dev.js verify` | ☐ | 输出粘贴处 |
-| `docs/RELEASE_NOTES-v0.9.0.md` 已写 | ☐ | |
-| `CHANGELOG.md` 已补本版条目 | ☐ | |
-| CI 最新 run 绿 | ☐ | run 链接 |
+| `node scripts/dev.js verify` | ✅ 8/8（发布 commit `5af7f1a` 上实测） | 全量套件 34/34 + MCP E2E + 构建指纹 |
+| `docs/RELEASE_NOTES-v0.9.0.md` 已写 | ✅ | 已随 tag 提交 |
+| `CHANGELOG.md` 已补本版条目 | ✅ | 已随 tag 提交 |
+| CI 最新 run 绿 | 未回填 | 发布由本机 `publish-release.ps1` 执行；CI 只构建并上传 artifact |
 
-## 三、上线前准备清单
+## 三、上线前准备清单（实际执行回填）
 
-- [ ] `git status` 干净，本地与远端一致（脏树会被指纹断言拒绝）
-- [ ] 版本号已在 `lib/version.js` bump，`test/version-consistency.js` 通过
-- [ ] 已提交并打 tag：`git tag v0.9.0` 且已推送
-- [ ] 引擎已构建：`powershell -File scripts\build-sea.ps1`
-- [ ] GUI 安装器已构建：`powershell -File scripts\build-installer.ps1`
-- [ ] 指纹断言通过：`node scripts\fingerprint.js check`
-- [ ] **人已批准**：`node scripts\approval.js confirm --version 0.9.0 --by "<名字>"`
-- [ ] 环境自检通过：`node scripts/dev.js doctor`（GH_TOKEN / NPM_TOKEN / 代理）
-- [ ] 回滚预案已知悉（见第六节）
+- [x] `git status` 干净，本地与远端一致（发布前 `5af7f1a` 已同步）
+- [x] 版本号已在 `lib/version.js` bump，`test/version-consistency.js` 通过
+- [x] 已提交并打 tag：`git tag v0.9.0` 已推送（tag → `5af7f1a`）
+- [x] 引擎已构建：`powershell -File scripts\build-sea.ps1`
+- [x] GUI 安装器已构建：`powershell -File scripts\build-installer.ps1`
+- [x] 指纹断言通过：`node scripts\fingerprint.js check`
+- [x] **人已批准**：码头看板审批 `AR-20261221-0006-4f85`（命令行 `approval.js confirm` 未走）
+- [x] 环境自检通过：`node scripts/dev.js doctor`（GH_TOKEN 修复后可用；NPM_TOKEN 仍 401，已知）
+- [x] 回滚预案已知悉（见第六节）
 
-## 四、上线步骤
+## 四、上线步骤（模板；本次实际路径见顶部执行说明）
 
 ```powershell
+# 实际执行（码头）：
+#   wharf release disk-clean --version v0.9.0 --dry-run  → 生成待审批 AR-20261221-0006-4f85
+#   看板「通过并执行」→ wharf job J-20261221-000178-f872 调用：
+#   powershell -File scripts\publish-release.ps1 0.9.0 -ApprovalFile <wharf-approval.json>   （不带 -PublishNpm）
+
+# 模板（命令行路径）：
 # 0) 自检与验证（任一失败即停止）
 node scripts/dev.js doctor
 node scripts/dev.js verify
@@ -113,17 +123,18 @@ node scripts/approval.js request --version 0.9.0
 node scripts/approval.js confirm --version 0.9.0 --by "你的名字"
 
 # 4) 发布（内部再次校验审批 + 指纹 + 哈希；发布后回下载校验）
-powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 0.9.0 -PublishNpm
+powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 0.9.0
 ```
 
-## 五、上线后验证清单
+## 五、上线后验证清单（实际结果）
 
-- [ ] GitHub Release 非 draft，6 个资产齐全（引擎 / 安装器 / 两个 .sha256 / SHA256SUMS.txt / checksums.txt）
-- [ ] `checksums.txt` 里的 sha256 与下载下来的 exe 实测一致
-- [ ] 下载 exe 后 `disk-clean.exe build-info` 的 commit 等于本次 tag 指向的 commit
-- [ ] `npm view disk-clean version` 等于 0.9.0
-- [ ] 静默安装安装器成功，GUI 能启动并扫描出结果
-- [ ] CI 在 tag 上的 run 绿（CI 只构建与上传 artifact，不创建 Release）
+- [x] GitHub Release 非 draft，6 个资产齐全（引擎 / 安装器 / 两个 .sha256 / SHA256SUMS.txt / checksums.txt）
+- [x] `checksums.txt` 里的 sha256 与下载下来的 exe 实测一致（`publish-release.ps1` 回下载断言通过）
+- [x] 下载 exe 后 `disk-clean.exe build-info` 的 commit 等于本次 tag 指向的 commit（发布前 `fingerprint.js check` 通过）
+- [ ] `npm view disk-clean version` 等于 0.9.0 —— **未做**：npm 仍为 0.7.1
+- [ ] 静默安装安装器成功，GUI 能启动并扫描出结果 —— 发布构建已生成安装器；静默安装/人工界面验收未在发布记录中留证
+- [ ] CI 在 tag 上的 run 绿（CI 只构建与上传 artifact，不创建 Release） —— 未核对
+- [x] WinGet 三份清单同步到 0.9.0 并通过 `winget validate`（临时目录）；PR 未提交
 
 ## 六、风险与回滚
 

@@ -66,13 +66,23 @@ static class Program
         Log("done");
     }
 
+    static string Redact(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return msg;
+        // The API token grants access to clean/organize/dedup on the loopback service.
+        // Never persist it to %TEMP%\disk-clean-ui.log (cmdline or engine stdout).
+        var r = System.Text.RegularExpressions.Regex.Replace(msg, @"(--token\s+)\S+", "$1***");
+        r = System.Text.RegularExpressions.Regex.Replace(r, @"DSK_SERVE_TOKEN=\S+", "DSK_SERVE_TOKEN=***");
+        return r;
+    }
+
     static void Log(string msg)
     {
         try
         {
             System.IO.File.AppendAllText(
                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "disk-clean-ui.log"),
-                DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\r\n");
+                DateTime.Now.ToString("HH:mm:ss.fff") + " " + Redact(msg) + "\r\n");
         }
         catch { }
     }

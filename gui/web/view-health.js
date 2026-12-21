@@ -14,16 +14,19 @@
     return '<div class="gauge"><div class="gauge-l"><span>' + esc(label) + '</span><span>' + esc(text) + '</span></div>' +
       '<div class="gauge-b"><div style="width:' + Math.max(2, Math.round(ratio * 100)) + '%;background:' + (color || 'var(--accent,#4d9fff)') + '"></div></div></div>';
   }
-  function renderHealth() {
+  function renderHealth(force) {
     var box = $('tab-health');
     box.innerHTML = '<div class="notice">读取磁盘健康数据…</div>';
-    api('/api/health-check').then(function (j) {
+    api('/api/health-check' + (force ? '?force=1' : '')).then(function (j) {
       box.innerHTML = '';
       // Back to report
       var nav = el('div', 'row gap');
       var backBtn = el('button', 'btn small', '← ' + t('rep.tabOverview'));
       backBtn.onclick = function(){ DC.switchView('home'); DC.home.switchReportTab('overview'); };
       nav.appendChild(backBtn);
+      var refreshBtn = el('button', 'btn small', t('rep.refresh'));
+      refreshBtn.onclick = function () { renderHealth(true); };
+      nav.appendChild(refreshBtn);
       box.appendChild(nav);
       var disks = j.disks || [];
       if (!disks.length) { box.appendChild(el('div', 'notice', '（无磁盘健康数据）')); return; }
@@ -41,9 +44,6 @@
           '<span class="chip">✅ ' + cnt.ok + '</span>' +
           (cnt.warn ? '<span class="chip" style="color:var(--warn,#f4b740)">⚠ ' + cnt.warn + '</span>' : '') +
           (cnt.danger ? '<span class="chip" style="color:var(--danger,#ef5350)">⛔ ' + cnt.danger + '</span>' : '');
-        var refreshBtn = el('button', 'btn small', t('rep.refresh'));
-        refreshBtn.onclick = renderHealth;
-        banner.appendChild(refreshBtn);
         box.appendChild(banner);
       }
 
@@ -87,7 +87,14 @@
         }
         box.appendChild(card);
       });
-    }).catch(function (e) { box.innerHTML = ''; toast(e.message, 'err'); });
+    }).catch(function (e) {
+      box.innerHTML = '';
+      box.appendChild(el('div', 'notice', '健康检查失败：' + esc(e.message) + '（需要管理员权限）'));
+      var rb = el('button', 'btn small', t('common.retry'));
+      rb.onclick = function () { renderHealth(true); };
+      box.appendChild(rb);
+      toast(e.message, 'err');
+    });
   }
   function fmtNum(n) { return typeof n === 'number' ? Number(n).toLocaleString() : '—'; }
 

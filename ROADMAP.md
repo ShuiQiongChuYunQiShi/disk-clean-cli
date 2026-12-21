@@ -197,7 +197,7 @@ Commands:
 - ✅ `disk-clean health`：读取所有物理盘 SMART（Get-PhysicalDisk + Get-StorageReliabilityCounter：温度/Wear/通电小时/读写错误），健康分级（健康/注意/警告/危险 + 具体问题列表）。
 - ✅ 本机两块 SSD 实测：JZ-SSD2T-XW 健康（39°C/寿命 0%）、J.ZAO KP SERIES 2TB SSD 注意（57°C 超 55°C 阈值，提示"温度 57°C"）。
 - ✅ 结果落盘 `~/.disk-clean/health.json`；PS 脚本走临时 .ps1（`-File` 避免多行 `-Command` 传参问题）。
-- ⬜ **未完成**：scan 报告可选包含 health 摘要（原计划 v1.1，至今未做）。
+- ⬜ **未排期 / 未做**：scan 报告可选包含 health 摘要（原计划 v1.1；仍未实现，已从“Phase 0–18 完成”的交付声明中拆出）。
 
 ---
 
@@ -316,8 +316,9 @@ Commands:
 
 ## 18. 后续方向（v0.8 起）
 
-Phase 0–18 是**已完成的能力建设史**。后续整改方向以 `docs/PRODUCT-REVIEW.md` 为准
-（那里有成体系的优先级、真实盘实测数字与验收条件）：
+Phase 0–18 是**已完成的能力建设史**（health 摘要一项未排期）。后续整改方向以
+`docs/DIRECTION-REVIEW-2026-12-12.md` 与最新复盘 `docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md` 为准
+（`docs/PRODUCT-REVIEW.md` 已归档为历史快照）：
 
 | 优先级 | 项 | 目标 / 验收 |
 |---|---|---|
@@ -327,5 +328,5 @@ Phase 0–18 是**已完成的能力建设史**。后续整改方向以 `docs/PR
 | P3 | **T9–T13** | 进度 ETA + 非 TTY 降级、CLI 扫描范围确认、**GUI 去恒定提权**、HTML 报告导出 |
 
 > **为什么不再往本文件追加 Phase**：Phase 列表记录"做完了什么"，而待办会随实测数字变化
-> （T6 的目标就是从真实扫描结果里量出来的）。放在 PRODUCT-REVIEW 里可以带着证据一起更新，
+> （T6 的目标就是从真实扫描结果里量出来的）。放在 DIRECTION-REVIEW / 复盘里可以带着证据一起更新，
 > 也避免"同一件事两处写、然后各自漂移"——本仓库已经因为这类重复吃过多次亏。

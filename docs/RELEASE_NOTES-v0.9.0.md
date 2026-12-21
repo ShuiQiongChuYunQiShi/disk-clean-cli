@@ -55,8 +55,8 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 - Actions 全部 pin 到 commit SHA；`checkout` 关闭凭据持久化，`setup-node` 关闭包缓存。
 - 新增 `zizmor` workflow（Actions 安全审计）与 `dependabot.yml`（7 天冷却）。
 - 运行期依赖：`jpeg-js`、`pngjs`（纯 JS）。CI 从"零依赖"断言改为白名单断言。
-- WinGet 清单当前为 0.8.1 并通过 `winget validate`；**尚未提交 PR**。新增
-  `scripts/sync-winget.js` 在 v0.9.0 发布后同步三份清单（版本/日期/URL/SHA）并校验内部一致性。
+- WinGet 清单已同步到 0.9.0 并通过 `winget validate`（临时目录）；**尚未提交 PR**。新增
+  `scripts/sync-winget.js` 在发布后同步三份清单（版本/日期/URL/SHA）并校验内部一致性。
 - `doctor` 增加"新版本可用"只读提示；`release-guide` 记录生成基线，`doctor` 检查指南新鲜度。
 - CI（tag push / workflow_dispatch）对 CI 构建的 exe 生成 `actions/attest-build-provenance`
   （pin v4.2.2）；本机 `publish-release.ps1` 上传的 Release 资产字节不同，**该 attestation 只覆盖
@@ -65,15 +65,17 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 ## 五、验证
 
 - 全量套件：34/34（32 个套件 + 2 个 T1 自检）。
-- 行覆盖率：84.41%（全局阈值 81%，每文件底线 30%）。
+- 行覆盖率：**原记录 84.41%（阈值 81%）是统计器缺陷导致的虚高值（已作废）**；2026-12-21 修正
+  V8 range 嵌套与 UTF-16 偏移统计后实测 69.09%（5309/7684 行），阈值重校准为 67%（详见
+  `docs/COVERAGE-BASELINE.md`）。
 - `uvx zizmor .`：0 findings（此前 13 个，7 个 high）。
-- `winget validate`：三份清单在临时目录中联合校验通过（v0.9.0 发布后需重新校验）。
+- `winget validate`：三份 0.9.0 清单在临时目录中联合校验通过（发布后复核）。
 - 每个新门禁都做了注入验证（放回缺陷必须变红），见对应提交说明。
 
 ## 六、发布前追加整改（2026-12-16，同属 v0.9.0）
 
 > `181fbf4` 之后有 11 个发布前整改提交，2026-12-21 又追加了复盘与发布收口提交；
-> v0.9.0 尚未打 tag/Release，发布时应一并包含。
+> 这些内容均已包含在 v0.9.0 中（tag `v0.9.0` → `5af7f1a`）。
 
 - **dedup 回滚记录逐组落盘**：每组硬链接成功后立即写入 `dedup-map.json`，中途崩溃仍可回滚；
   CLI 记录真实 keep/size。
@@ -82,13 +84,15 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 - **若干门禁与边界加固**：organize rollback token 绑定批次摘要；similar 文件根准入与目录一致；
   coverage 未采集文件 fail-closed；token 会话清理与上限；config set 只接受已声明标量键；
   报告指纹改内容哈希；构建链 fail-closed；两个 `.ps1` 恢复全 ASCII。
-- **文档与实现对齐**：README（v0.9.0 未发布、npm 0.7.1、依赖白名单）、CAPABILITY-MATRIX、
+- **文档与实现对齐**：README（当时发布状态、npm 0.7.1、依赖白名单）、CAPABILITY-MATRIX、
   RELEASE-PLAYBOOK（asInvoker）、SECURITY.md、skills。
 
 ### 2026-12-21 复盘与发布收口
 
 - 全量套件：34/34（32 个套件 + 2 个 T1 自检，新增 `e2e-cleanup`、`ps1-ascii`、`winget-manifest`）。
-- 行覆盖率：84.41%（全局阈值 81%，每文件底线 30%）。
+- 行覆盖率：**原记录 84.41%（阈值 81%）是统计器缺陷导致的虚高值（已作废）**；2026-12-21 修正
+  V8 range 嵌套与 UTF-16 偏移统计后实测 69.09%（5309/7684 行），阈值重校准为 67%（详见
+  `docs/COVERAGE-BASELINE.md`）。
 - GUI 相似图片页 + `POST /api/similar` 关闭能力矩阵 §3 唯一欠债；MFT 概览预扫默认化（可回退）。
 - 修复：`scripts/mcp-e2e.js` 失败路径残留、`lib/mcp/server.js` stdin 关闭打断在途调用、
   `lib/audit.js` 原子写；README / CAPABILITY-MATRIX / PLAYBOOK 现状声明修正并加门禁。
@@ -105,7 +109,7 @@ AI 客户端常见的失误是"预览 A、执行 B"，这个契约在协议层�
 - 发布审批：v0.9.0 已通过码头看板审批（commit 级）并走通真实 `publish-release.ps1`；
   本机命令行 `approval.js confirm` 路径仍只有测试覆盖。
 - WinGet 三份清单已同步到 0.9.0 并通过 `winget validate`（临时目录）；`microsoft/winget-pkgs` PR 尚未提交。
-- npm 渠道尚未发布 v0.9.0（`dist-tags.latest` 仍为 0.7.1）：当前 `NPM_TOKEN` 401，且本次码头 provider
+- npm 渠道仍为 0.7.1（v0.9.0 未上 npm，`dist-tags.latest` 仍为 0.7.1）：当时 `NPM_TOKEN` 401，且本次码头 provider
   不带 `-PublishNpm`；需刷新 token 后另行发布。
 - Build attestation 目前只覆盖 CI 构建的 exe；`publish-release.ps1` 上传的本机 Release 资产
   字节不同，不在此证明范围内（见 `SECURITY.md` 与 `docs/RELEASE-PLAYBOOK.md`）。

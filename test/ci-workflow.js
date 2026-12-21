@@ -128,6 +128,24 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
     'build.yml 的 attestation 需要 job 级 id-token: write 与 attestations: write');
   assert(/subject-path:\s*dist\/disk-clean-win-x64\.exe/.test(buildYml),
     'attestation 的 subject-path 应为 CI 构建的 dist/disk-clean-win-x64.exe');
+  // 必需步骤：只断言结构合法不够，删掉测试/MCP E2E/覆盖率步骤时 workflow 依然"合法"。
+  for (const step of [
+    [/run:\s*node scripts\/check-syntax\.js/, 'check-syntax'],
+    [/run:\s*node test\/all\.js/, 'test/all.js'],
+    [/run:\s*node scripts\/mcp-e2e\.js/, 'mcp-e2e.js'],
+    [/run:\s*npm run coverage:check/, 'coverage:check'],
+  ]) {
+    assert(step[0].test(buildYml), 'build.yml 缺少必需步骤：' + step[1]);
+  }
 }
 
-console.log('PASS ci-workflow: ' + files.length + ' 个工作流文件结构合法，共校验 ' + checked + ' 个 step；层级用键无误');
+// 所有第三方 actions 必须 pin 到完整 40 位 commit SHA（tag 可被移动）
+for (const f of files) {
+  const src = fs.readFileSync(path.join(wfDir, f), 'utf8');
+  const uses = Array.from(src.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)/gm)).map(function (m) { return m[1]; });
+  for (const u of uses) {
+    assert(/^[^@]+@[0-9a-f]{40}$/.test(u), f + ' 的 uses 必须 pin 到 40 位 commit SHA：' + u);
+  }
+}
+
+console.log('PASS ci-workflow: ' + files.length + ' 个工作流文件结构合法，共校验 ' + checked + ' 个 step；层级用键无误，必需步骤与 SHA pin 完整');

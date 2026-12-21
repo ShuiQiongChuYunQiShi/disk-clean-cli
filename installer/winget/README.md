@@ -16,19 +16,18 @@
    `disk-clean-setup-0.9.0.exe` 一致，由 `scripts/sync-winget.js` 写入。
    - 不在本文件复制哈希：清单才是唯一事实源，文档里的副本每次都会漂移（本文件曾长期写着 v0.7.2 的值）。
    - 提交 PR 前若 Release 有变动，以 Release 的 `SHA256SUMS.txt` 为准重核。
-   - **下次发布顺序**（Release 不存在时 SHA/URL 没有真值）：
-     1. 人工完成审批与 `scripts/publish-release.ps1 0.9.0 -PublishNpm`，确认 Release 资产可下载；
-     2. 取 Release 的 `SHA256SUMS.txt`，或本地 `gui/dist/disk-clean-setup-0.9.0.exe.sha256`；
+   - **下次发布顺序**（Release 不存在时 SHA/URL 没有真值，占位符 `<ver>` 表示下一个版本）：
+     1. 人工完成审批与 `scripts/publish-release.ps1 <ver>`（npm 是否发布是独立决策，不默认带 `-PublishNpm`），确认 Release 资产可下载；
+     2. 取 Release 的 `SHA256SUMS.txt`，或本地 `gui/dist/disk-clean-setup-<ver>.exe.sha256`；
      3. 同步三份清单（自动更新版本/日期/URL/SHA）：
         ```powershell
-        node scripts/sync-winget.js --version 0.9.0 --sha256 <64位hex> --date <YYYY-MM-DD>
+        node scripts/sync-winget.js --version <ver> --sha256 <64位hex> --date <YYYY-MM-DD>
         # 或直接读本地 .sha256 文件：
-        node scripts/sync-winget.js --version 0.9.0 --sha-file gui/dist/disk-clean-setup-0.9.0.exe.sha256 --date <YYYY-MM-DD>
+        node scripts/sync-winget.js --version <ver> --sha-file gui/dist/disk-clean-setup-<ver>.exe.sha256 --date <YYYY-MM-DD>
         ```
      4. 校验：`node scripts/sync-winget.js --check`（发布前清单可加 `--allow-pending` 只查内部一致）；
-     5. `winget validate installer/winget`；提交 PR 前确认 Release 资产 URL 可下载。
-   - 发布前（v0.9.0 尚未发布）不要在清单里预填 0.9.0 的占位 SHA；`test/winget-manifest.js` 会在发布前
-     检查清单内部自洽，并要求“待发布”声明与清单版本一致。
+     5. 临时目录 `winget validate`（目录只放 YAML）；提交 PR 前确认 Release 资产 URL 可下载。
+   - 发布前不要预填新版本的占位 SHA；`test/winget-manifest.js` 会检查清单内部自洽，并要求“待发布”时期清单版本与 release-guide 状态一致。
 3. **PackageIdentifier 的 publisher 段**（`ShuiQiongChuYunQiShi`）需要与 GitHub 账号一致，
    否则 `winget validate` 不会报错，但提交后会被审阅者要求改。
 

@@ -24,7 +24,7 @@
       statCard(j.threshold, t('similar.thresholdUsed')) +
       statCard(fmtDur(j.elapsedMs), t('similar.elapsed'));
     out.appendChild(stats);
-    if (j.roots && j.roots.length) out.appendChild(el('div', 'muted', '扫描范围：' + esc(j.roots.join('、'))));
+    if (j.roots && j.roots.length) out.appendChild(el('div', 'muted', esc(t('similar.rootsUsed') + j.roots.join('、'))));
     if (j.truncated) out.appendChild(el('div', 'notice', esc(t('similar.truncated'))));
     if (j.groupsTruncated) {
       out.appendChild(el('div', 'notice', esc(t('similar.groupsTruncated').replace('{n}', String((j.groups || []).length)))));

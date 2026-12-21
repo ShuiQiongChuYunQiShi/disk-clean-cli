@@ -52,6 +52,21 @@ function copyDir(src, dst) {
   }
 }
 
+// 1b. 指南已发布时：清单 SHA/URL 必须与发布指南头部记录一致（发布后同步不能漏）
+{
+  const guidePath = path.join(ROOT, 'docs', 'release-guide-v' + VERSION + '.md');
+  if (fs.existsSync(guidePath) && !guidePending()) {
+    const head = fs.readFileSync(guidePath, 'utf8').split(/\r?\n/).slice(0, 25).join('\n');
+    const m = /安装器 sha256 `([0-9a-fA-F]{64})`/.exec(head);
+    assert(m, '已发布指南头部缺少安装器 sha256 记录');
+    const live = SYNC.check({ dir: LIVE_DIR, allowPending: false });
+    assert(live.ok, '已发布后清单严格检查应通过：' + live.problems.join('; '));
+    assert(live.sha256.toLowerCase() === m[1].toLowerCase(),
+      '清单 InstallerSha256 与发布指南不一致：清单=' + live.sha256 + ' 指南=' + m[1]);
+    assert(live.url.indexOf('/v' + VERSION + '/') >= 0, '清单 InstallerUrl 应指向 v' + VERSION + '：' + live.url);
+  }
+}
+
 // 2. 同步脚本：临时目录里把三份清单同步到当前 VERSION，并校验 URL/SHA/日期
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-winget-'));
 try {

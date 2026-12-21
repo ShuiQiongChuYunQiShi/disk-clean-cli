@@ -126,21 +126,29 @@
     var idx = 0;
     function nextPreview(){
       if (idx >= types.length) {
-        var note = previews.map(function(p,i){ return labels[i] + '：' + (p.note||'') + (p.estBytes?' ≈'+fmtBytes(p.estBytes):''); }).join('<br>');
+        var note = previews.map(function(p,i){ return esc(labels[i]) + '：' + esc(p.note||'') + (p.estBytes?' ≈'+fmtBytes(p.estBytes):''); }).join('<br>');
         confirmModal('一键全清（低风险）— 确认执行', '<p>'+note+'</p><p class="muted">将按顺序执行两类清理（移入回收站，可恢复）。全部写入审计日志。</p><label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpBulk" checked> 创建系统还原点</label>', t('common.run'), function(){
           var doRp=false; try{var c=document.getElementById('rpBulk'); if(c) doRp=c.checked;}catch(e){}
-          var seq=0;
+          var seq=0, failed=0;
           function nextExec(){
-            if(seq>=types.length){ toast('✔ 低风险清理完成','ok'); toast(t('msg.staleStats'),''); return; }
+            if(seq>=types.length){
+              if (failed) toast('⚠ 低风险清理未全部完成：' + failed + ' 类失败，请查看错误提示', 'err');
+              else { toast('✔ 低风险清理完成', 'ok'); toast(t('msg.staleStats'),''); }
+              return;
+            }
             var body={type: types[seq], paths: [], dryRun: false};
             if(doRp && seq===0) body.restorePoint=true;
-            api('/api/clean', body).then(function(){ seq++; nextExec(); }).catch(function(e){ toast('✗ '+labels[seq]+': '+e.message,'err'); seq++; nextExec(); });
+            api('/api/clean', body).then(function(j){
+              if (j.partial) { failed++; toast('⚠ ' + labels[seq] + ' 部分完成：' + (j.note||''), 'err'); }
+              else if (j.restorePointWarning) { toast('⚠ 还原点：' + j.restorePointWarning, 'err'); }
+              seq++; nextExec();
+            }).catch(function(e){ failed++; toast('✗ '+labels[seq]+': '+e.message,'err'); seq++; nextExec(); });
           }
           nextExec();
         });
         return;
       }
-      api('/api/clean', {type: types[idx], paths: [], dryRun: true}).then(function(j){ previews.push(j); idx++; nextPreview(); }).catch(function(e){ previews.push({note: e.message, estBytes:0}); idx++; nextPreview(); });
+      api('/api/clean', {type: types[idx], paths: [], dryRun: true}).then(function(j){ previews.push(j); idx++; nextPreview(); }).catch(function(e){ previews.push({note: '预览失败：' + e.message, estBytes:0}); idx++; nextPreview(); });
     }
     nextPreview();
   }
@@ -172,7 +180,7 @@
     box.appendChild(head);
 
     var tbl = el('table');
-    tbl.innerHTML = '<tr><th>' + esc(t('rep.keep')) + '</th><th>' + esc(t('rep.delN').replace('{n}', '')) + '</th><th></th></tr>';
+    tbl.innerHTML = '<tr><th>' + esc(t('rep.keep')) + '</th><th>' + esc(t('rep.removeCopies')) + '</th><th></th></tr>';
     groups.slice(0, 50).forEach(function (g) {
       var tr = el('tr');
       tr.innerHTML = '<td class="mono-list" style="max-width:340px;overflow:hidden;text-overflow:ellipsis">' + esc(g.keep || '') + '</td>' +
@@ -186,7 +194,7 @@
     var deepWrap = el('div', 'card');
     deepWrap.appendChild(el('div', 'card-title', '深度全盘查重（全盘哈希，排除系统/程序目录）'));
     var deepBtn = el('button', 'btn primary', '开始深度查重（可能需数分钟）');
-    var deepInfo = el('div', 'muted', '范围：' + (rep.summary.roots || []).join('、'));
+    var deepInfo = el('div', 'muted', esc('范围：' + ((rep.summary && rep.summary.roots) || []).join('、')));
     deepWrap.appendChild(deepInfo);
     deepWrap.appendChild(deepBtn);
     var deepRes = el('div', '');
@@ -209,10 +217,15 @@
           var hardBtn2 = el('button', 'btn small good', '硬链接');
           hardBtn2.onclick = function(){
             confirmModal('硬链接合并', '<p>保留每组 1 个原件，其余转为硬链接（同卷内），可回滚。范围：' + esc((roots||[]).join('、')) + '</p>', t('common.run'), function(){
-              api('/api/dedup', { roots: roots, hardlink: true, groups: j.groups }).then(function(r){ toast('✔ 合并 ' + r.hardlinked + ' 个', 'ok'); }).catch(function(e){ toast(e.message,'err'); });
+              hardBtn2.disabled = true;
+              api('/api/dedup', { roots: roots, hardlink: true, groups: [g], dryRun: false }).then(function(r){
+                hardBtn2.disabled = false;
+                if (r.dryRun) { toast('仅预览：将合并 ' + r.hardlinked + ' 个（未执行）', ''); return; }
+                toast('✔ 合并 ' + (r.hardlinked||0) + ' 个' + (r.failed ? '，失败 ' + r.failed + ' 个' : '') + (r.refused ? '，拒绝 ' + r.refused + ' 个' : ''), (r.failed || r.refused) ? 'err' : 'ok');
+              }).catch(function(e){ hardBtn2.disabled = false; toast('✗ ' + e.message,'err'); });
             });
           };
-          tr.innerHTML = '<td>' + fmtBytes(g.size) + '</td><td>' + (g.files||[]).length + '</td><td>' + (g.files||[]).slice(0,3).map(esc).join('<br>') + '</td>';
+          tr.innerHTML = '<td>' + fmtBytes(g.size) + '</td><td>' + (g.files||[]).length + '</td><td>' + (g.files||[]).slice(0,3).map(function (f) { return esc(f && f.path != null ? f.path : f); }).join('<br>') + '</td>';
           var td = el('td', ''); td.appendChild(hardBtn2); tr.appendChild(td);
           tbl2.appendChild(tr);
         });
@@ -281,21 +294,41 @@
 
   /* clean with two-step confirm (preview → execute) */
   function cleanByType(type, label) {
+    var isRecycle = type === 'recycle-bin';
     var payload = { type: type, paths: [], dryRun: true };
-    confirmModal('清理 ' + (label || type) + ' — 预览', '预览将执行（移入回收站，可恢复）。点击确认生成预览。', t('common.preview'), function () {
+    var previewHint = isRecycle
+      ? '将永久清空回收站（不可恢复）——点击预览查看真实条目数与大小。'
+      : '预览将执行（移入回收站，可恢复）。点击确认生成预览。';
+    confirmModal('清理 ' + (label || type) + ' — 预览', previewHint, t('common.preview'), function () {
       api('/api/clean', payload).then(function (j) {
-        var note = (j.note || '') + ('（dry-run，' + (j.estBytes != null ? fmtBytes(j.estBytes) : '') + '）');
-        var body2 = '<p>' + esc(note) + '</p><p class="muted">再次确认后才会真正执行。全部操作写入审计日志。</p>' +
-          '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpCheck" checked> 创建系统还原点（推荐，清理前自动创建）</label>';
-        confirmModal('确认执行 ' + (label || type), body2, t('common.run'), function () {
-          var doRp = false; try { var c = document.getElementById('rpCheck'); if (c) doRp = c.checked; } catch(e) {}
+        var note = j.note || (j.result && j.result.note) || '';
+        var body2, okLabel;
+        if (isRecycle) {
+          body2 = '<p>' + esc(note) + '</p><p class="muted" style="color:var(--danger)">此操作永久删除回收站全部内容，不可恢复。</p>' +
+            '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rbConfirm"> 我确认永久删除回收站全部内容，且知悉不可恢复</label>';
+          okLabel = '永久删除';
+        } else {
+          body2 = '<p>' + esc((j.note || '') + (j.estBytes != null ? '（dry-run，' + fmtBytes(j.estBytes) + '）' : '（dry-run）')) +
+            '</p><p class="muted">再次确认后才会真正执行。全部操作写入审计日志。</p>' +
+            '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpCheck" checked> 创建系统还原点（推荐，清理前自动创建）</label>';
+          okLabel = t('common.run');
+        }
+        confirmModal('确认执行 ' + (label || type), body2, okLabel, function () {
+          var doRp = false;
+          try { var c = document.getElementById('rpCheck'); if (c) doRp = c.checked; } catch(e) {}
+          if (isRecycle) {
+            var rc = null; try { rc = document.getElementById('rbConfirm'); } catch(e) {}
+            if (!rc || !rc.checked) { toast('请先勾选确认永久删除', 'err'); return; }
+          }
           var body2payload = { type: type, paths: [], dryRun: false };
-          if (doRp) body2payload.restorePoint = true;
-          api('/api/clean', body2payload).then(function () {
-            toast('✔ 清理完成', 'ok');
+          if (doRp && !isRecycle) body2payload.restorePoint = true;
+          api('/api/clean', body2payload).then(function (r) {
+            if (r.result && r.result.partial) toast('⚠ 部分完成：' + (r.note || ''), 'err');
+            else toast('✔ ' + (r.note || '清理完成'), 'ok');
+            if (r.restorePointWarning) toast('⚠ 还原点：' + r.restorePointWarning, 'err');
             toast(t('msg.staleStats'), '');
           }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
-        }, false);
+        }, isRecycle);
       }).catch(function (e) { toast(e.message, 'err'); });
     }, false);
   }

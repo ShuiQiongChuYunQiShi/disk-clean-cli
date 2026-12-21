@@ -17,15 +17,16 @@
 // 用法：
 //   node scripts/coverage.js                 # 跑全量测试并出覆盖率（只记录，不判定）
 //   node scripts/coverage.js --quiet         # 只输出汇总
-//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 81% 且每文件达标
+//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 67% 且每文件达标
 //   node scripts/coverage.js --check --min 75  # 临时覆盖全局阈值（用于验证门禁真的会红）
 //   node scripts/coverage.js --check --min-file 99  # 临时覆盖每文件底线（注入验证）
 //
-// 门槛策略（2026-12-10 起，2026-12-11 按三轮实测校准）：默认 81%。
-//   三轮连跑的结果都是 83.70%（4944/5907 行，notMeasured=6，28 个套件），波动为 0；
-//   阈值取 floor(最小值) - 2，-2 是给正常改动的缓冲，避免门禁变成随机红灯。
-//   此前的 80% 是拍的值；现在的数字有三次运行作依据。记录见 docs/COVERAGE-BASELINE.md。
-// 81% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
+// 门槛策略（2026-12-21 修正统计器后重校准）：默认 67%。
+//   旧统计器有两个缺陷：① 直接并集所有 count>0 的 V8 range，模块包装函数 count=1
+//   覆盖整份文件，导致“被 require 即全文件覆盖”（81% / 84.41% 是虚高值）；
+//   ② 偏移按 UTF-8 字节计算，含中文/CRLF 时行号错位。修正后实测 69.09%
+//   （5309/7684 行，34 套件），取 floor(69.09) - 2 = 67。
+// 67% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
 // 全局阈值对单个未测分支近乎无感（2.7pp 余量约 159 行），所以 --check 同时做
 // 每文件底线（默认 30%）和关键模块阈值（KEY_FILES）：一个模块整体裸奔会被拦住，
 // 而不是被别处的高覆盖平均掉。阈值都可被命令行覆盖，因此"门禁是否真的会红"
@@ -41,17 +42,17 @@ const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
-const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 81;
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 67;
 const minFileIdx = process.argv.indexOf('--min-file');
-const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 30;
+const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 25;
 // 关键模块：它们的缺陷会直接造成数据损坏或门禁失效，所以底线高于普通文件。
-// 数值取 2026-12-11 实测覆盖率的向下取整再留 2-5pp 缓冲；调低需要在本行写明理由。
+// 数值取 2026-12-21 修正统计器后的实测覆盖率向下取整再留缓冲；调低需要在本行写明理由。
 const KEY_FILES = {
-  'lib/organize.js': 85,
-  'lib/clean.js': 80,
-  'lib/guard.js': 65,
-  'lib/engine-core.js': 85,
-  'scripts/approval.js': 65,
+  'lib/organize.js': 55,       // 实测 60.6%（大量失败分支未测）
+  'lib/clean.js': 80,          // 实测 83.9%
+  'lib/guard.js': 90,          // 实测 98.2%（安全单源，必须保持高覆盖）
+  'lib/engine-core.js': 70,    // 实测 75.3%
+  'scripts/approval.js': 55,   // 实测 58.7%
 };
 function fileThreshold(file) {
   return Math.max(MIN_FILE_PCT, KEY_FILES[file] || 0);
@@ -66,8 +67,8 @@ const NOT_MEASURED_ALLOW = {
   'scripts/bench-scan.js': '人工性能基准入口，测试不加载',
   'scripts/bump-version.js': '人工发布入口，测试不加载',
   'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
-  'scripts/coverage.js': '由 npm script 运行，自身不在采集范围',
   'scripts/dev.js': '人工研发入口，以子进程方式调用',
+  // scripts/coverage.js 已由 test/safety-gates.js 直接 require 做算法单测，进入采集
 };
 
 // 只统计项目自己的代码。node:internal/* 与 node_modules 一律排除 ——
@@ -87,33 +88,68 @@ function isProjectFile(url) {
   return INCLUDE_PREFIX.indexOf(top) >= 0;
 }
 
-// 把 V8 的 functions[].ranges 展开成「字节偏移 → 是否执行」的区间集合。
-// V8 的语义是嵌套的：外层 range count=0 表示整段没跑，内层 range count>0 表示其中某段跑了。
-// 所以按 startOffset 排序后取最内层（最小范围）为准。
+// 把 V8 的 functions[].ranges 归约成「已执行区间」。
+//
+// V8 的语义是嵌套的：外层（模块包装函数）range count=1 覆盖整份脚本，内层函数/分支
+// range count=0 覆盖其中未执行的部分。旧实现把所有 count>0 的区间直接并集——
+// 于是模块包装函数那一整段 [0, len] count=1 让**整份文件都算覆盖**，覆盖率系统性虚高。
+// 正确做法：把所有 range 按区间套叠扫一遍，每个位置取最内层 range 的 count；
+// 只有最内层 count>0 的位置才算已执行。相同跨度取 count 较小者（保守）。
 function executedRanges(funcs) {
-  const spans = [];
-  for (const fn of funcs) {
-    if (!fn.ranges || fn.ranges.length === 0) continue;
-    // 每个函数内，ranges 已按嵌套层次排列；取所有 count>0 的区间
-    for (const r of fn.ranges) {
-      if (r.count > 0) spans.push([r.startOffset, r.endOffset]);
+  const all = [];
+  for (const fn of (funcs || [])) {
+    for (const r of ((fn && fn.ranges) || [])) {
+      if (!r || !(r.endOffset > r.startOffset)) continue;
+      all.push({ start: r.startOffset, end: r.endOffset, count: r.count });
     }
   }
-  return spans;
+  if (!all.length) return [];
+  const byPos = new Map();
+  for (const r of all) {
+    let e = byPos.get(r.start);
+    if (!e) { e = { starts: [], ends: [] }; byPos.set(r.start, e); }
+    e.starts.push(r);
+    e = byPos.get(r.end);
+    if (!e) { e = { starts: [], ends: [] }; byPos.set(r.end, e); }
+    e.ends.push(r);
+  }
+  const positions = Array.from(byPos.keys()).sort(function (a, b) { return a - b; });
+  let active = [];
+  const covered = [];
+  for (let i = 0; i < positions.length; i++) {
+    const pos = positions[i];
+    const ev = byPos.get(pos);
+    if (ev.ends.length) active = active.filter(function (r) { return ev.ends.indexOf(r) < 0; });
+    for (const r of ev.starts) active.push(r);
+    const next = positions[i + 1];
+    if (next === undefined || next <= pos || !active.length) continue;
+    let inner = active[0];
+    for (const r of active) {
+      const span = r.end - r.start;
+      const innerSpan = inner.end - inner.start;
+      // 最内层（跨度最小）优先；同跨度时取 count 较小者，避免把未覆盖判成覆盖
+      if (span < innerSpan || (span === innerSpan && r.count < inner.count)) inner = r;
+    }
+    if (inner.count > 0) {
+      if (covered.length && covered[covered.length - 1][1] === pos) covered[covered.length - 1][1] = next;
+      else covered.push([pos, next]);
+    }
+  }
+  return covered;
 }
 
-// 把「已执行区间」映射到源码行：一行只要有任意字节被执行，就算该行覆盖。
+// 把「已执行区间」映射到源码行：一行只要有任意字符被执行，就算该行覆盖。
+// V8 的 startOffset/endOffset 是 UTF-16 字符单位（JS 字符串下标），不是 UTF-8 字节；
+// 旧实现按 Buffer.byteLength 与固定 +1 算行起点，含中文/CRLF 时整份行号错位。
 function lineCoverage(src, spans) {
-  const lines = src.split(/\r?\n/);
+  const lines = src.split('\n').map(function (l) { return l.endsWith('\r') ? l.slice(0, -1) : l; });
   const covered = new Array(lines.length).fill(false);
-  // 预先算每行的字节起止
-  let off = 0;
-  const lineStart = [];
-  for (let i = 0; i < lines.length; i++) {
-    lineStart.push(off);
-    off += Buffer.byteLength(lines[i], 'utf8') + 1; // +1 为换行
+  const lineStart = [0];
+  for (let i = 0; i < src.length; i++) {
+    if (src.charCodeAt(i) === 10) lineStart.push(i + 1);
   }
   for (const [s, e] of spans) {
+    if (!(e > s)) continue;
     // 二分找到 s 所在行，逐行标记到 e
     let lo = 0, hi = lineStart.length - 1, idx = 0;
     while (lo <= hi) {
@@ -344,4 +380,6 @@ function main() {
   }
 }
 
-process.exit(main());
+if (require.main === module) process.exit(main());
+
+module.exports = { executedRanges, lineCoverage, fileThreshold, KEY_FILES, MIN_LINES_PCT, MIN_FILE_PCT, NOT_MEASURED_ALLOW };

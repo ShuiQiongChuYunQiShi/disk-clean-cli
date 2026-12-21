@@ -11,8 +11,9 @@
 
 ## [0.9.0] - 2026-12-21
 
-> v0.9.0 尚未打 tag / Release。本节包含 2026-12-12 主体提交，以及 `181fbf4` 之后的
-> 发布前整改与 2026-12-21 复盘/发布收口提交（全部随 v0.9.0 一并交付）。
+> v0.9.0 已于 2026-12-21 发布 GitHub Release（tag `v0.9.0` → `5af7f1a`，6 资产；npm 渠道仍为 0.7.1）。
+> 本节包含 2026-12-12 主体提交，以及 `181fbf4` 之后的发布前整改与 2026-12-21 复盘/发布收口提交
+>（全部随 v0.9.0 一并交付）。
 
 ### 2026-12-16 发布前整改（`181fbf4` 之后 11 个提交）
 
@@ -35,7 +36,7 @@
   wharf 清单与文档补齐 `similar` 等命令。
 - **文档修正与门禁扩展**（`de8bc9d`）：README 中英文补 v0.9.0 段落与真实 npm 状态、
   依赖白名单；新增 SECURITY.md；重写两个 skills；docs-consistency 扩展计数/依赖/旧表述检查。
-- **发布指南标注未发布状态**（`4d19589`）：v0.9.0 已提交但无 tag/Release，token 当前失效。
+- **发布指南标注未发布状态**（`4d19589`）：当时 v0.9.0 已提交、仍在等待发布（后于 12-21 发布），token 当时失效。
 
 ### 2026-12-21 综合复盘整改
 
@@ -49,7 +50,7 @@
 - **`lib/audit.js` 的 `writeJson` 改原子写**（同目录临时文件 + rename）：dedup-map 现按组落盘，
   半截 JSON 会让回滚记录静默全丢；`test/safety-gates.js` B3 新增原子写断言（注入验证必红）。
 - **README 发布状态事实错误**（中英）：原文称可从 Releases 的 exe 获取 v0.9.0 能力，
-  但最新 Release 仍是 v0.8.1、v0.9.0 尚未打 tag；改为说明需从源码构建。
+  但当时最新 Release 仍是 v0.8.1、v0.9.0 还没有 tag；改为说明需从源码构建。
 - **README 方向指针过期**（中英）：不再指向不存在的 ROADMAP §18 后继章节，改指 DIRECTION-REVIEW。
 - **CAPABILITY-MATRIX 矛盾**：§2 删掉“GUI 没有报告历史”（§1 已有 `/api/reports`、§3 已记已修）；
   §1「系统还原点」GUI 列补上实际存在的 `/api/clean`、`/api/organize`；
@@ -68,7 +69,7 @@
   - `.github/workflows/build.yml`：新增源码形态 MCP E2E 步骤（此前只在本地 dev verify 跑，
     v0.9.0 契约变更因此长期未被发现）。
   - `test/release-env.js`：不再硬编码 0.8.1，改读 `lib/version.js` 的 `VERSION`。
-- 复盘批次全量套件增至 33/33（新增 2 个套件），覆盖率复跑 84.11%（阈值 81%）；
+- 复盘批次全量套件增至 33/33（新增 2 个套件），覆盖率当时记录 84.11%（阈值 81%；**该数值基于有缺陷的统计器，已作废**，见 [Unreleased]）；
   `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 移除过期条目 `scripts/mcp-e2e.js`
   （新测试以子进程运行它，已进入采集，过期登记按门禁规则报错后清理）。
 
@@ -82,7 +83,7 @@
   `PackageVersion`/`ReleaseDate`/`InstallerUrl`/`InstallerSha256`，`--check` 校验三份清单内部一致与
   `--allow-pending` 待发布语义）与 `test/winget-manifest.js`（套件 31→32，总数 34/34）；
   `installer/winget/README.md` 写明 0.9.0 发布后步骤与 `microsoft/winget-pkgs` PR 路径；
-  当前清单仍为 0.8.1（发布前不预填假 SHA）。
+  发布后清单已同步到 0.9.0（`60a837c`）并通过 `winget validate`；`microsoft/winget-pkgs` PR 尚未提交。
 
 #### Changed
 - **MFT 概览预扫默认化**（`1acea6c`）：单盘符根扫描不再要求 `--suggest` 即默认尝试 MFT 概览（失败/无权限/非 NTFS

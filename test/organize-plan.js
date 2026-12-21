@@ -32,6 +32,8 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       organizeCandidates: [
         { path: 'C:\\Soft', bytes: 1024 * 1024 * 200, cat: '安装包' },
         { path: 'C:\\图吧工具箱', bytes: 1024 * 1024 * 100, cat: '其他' },
+        { path: 'C:\\Users\\T\\OneDrive\\Documents\\Loose', bytes: 1024 * 1024 * 100, cat: '文档' },
+        { path: 'C:\\Users\\T\\OneDrive\\Documents\\Loose2', bytes: 1024 * 1024 * 100, cat: '文档' },
       ],
     }), 'utf8');
 
@@ -82,6 +84,36 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     const refused = await organize.rollback({ dryRun: false, expectBatch: p1.batch });
     assert(refused.ok === false && /已变化/.test(refused.error),
       '批次已变时必须拒绝执行，实际：' + JSON.stringify(refused));
+
+    // ---- 5. 回滚 partial：失败项留在原批次（不追加反向批次），全部成功后弹出批次 ----
+    {
+      const audit2 = require('../lib/audit.js');
+      const mapF2 = audit2.mapFile();
+      const srcA = path.join(tmp, 'origA.txt');
+      const srcB = path.join(tmp, 'origB.txt');
+      const dstA = path.join(tmp, '整理区', '其他', 'origA.txt');
+      const dstB = path.join(tmp, '整理区', '其他', 'origB.txt');
+      fs.mkdirSync(path.dirname(dstA), { recursive: true });
+      fs.writeFileSync(srcA, 'AAAA');
+      fs.renameSync(srcA, dstA); // 只有 A 在整理区；B 缺失 -> 部分失败
+      fs.writeFileSync(mapF2, JSON.stringify([{ ts: '2026-01-01T00:00:00Z', items: [
+        { src: srcA, dst: dstA }, { src: srcB, dst: dstB },
+      ] }]));
+      const rb1 = await organize.rollback({ dryRun: false });
+      assert(rb1.ok && rb1.partial === true && rb1.movedCount === 1 && rb1.failedCount === 1,
+        'partial 回滚应成功 1 失败 1，实际 ' + JSON.stringify(rb1).slice(0, 200));
+      assert(fs.existsSync(srcA) && !fs.existsSync(dstA), 'A 应已移回原位置');
+      const mapAfter1 = audit2.readJson(mapF2);
+      assert(Array.isArray(mapAfter1) && mapAfter1.length === 1 && mapAfter1[0].items.length === 1 && mapAfter1[0].items[0].src === srcB,
+        '失败项应保留为原批次唯一待办（不得追加反向批次）：' + JSON.stringify(mapAfter1));
+      // 补齐 B 后再次回滚，应成功并清空 map
+      fs.writeFileSync(dstB, 'BBBB');
+      const rb2 = await organize.rollback({ dryRun: false });
+      assert(rb2.ok && rb2.movedCount === 1 && rb2.failedCount === 0, '剩余项应可回滚：' + JSON.stringify(rb2).slice(0, 160));
+      assert(fs.existsSync(srcB) && !fs.existsSync(dstB), 'B 应已移回原位置');
+      const mapAfter2 = audit2.readJson(mapF2);
+      assert(!mapAfter2 || mapAfter2.length === 0, '全部回滚后 map 应为空：' + JSON.stringify(mapAfter2));
+    }
 
     console.log('PASS organize-plan.js');
   } finally {

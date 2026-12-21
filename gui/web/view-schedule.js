@@ -3,7 +3,7 @@
 (function () {
   var DC = window.DC;
   var $ = DC.$, el = DC.el, esc = DC.esc;
-  var api = DC.api, toast = DC.toast, mkInput = DC.mkInput;
+  var api = DC.api, toast = DC.toast, confirmModal = DC.confirmModal, mkInput = DC.mkInput;
   DC.views = DC.views || {};
 
   function renderSchedule() {
@@ -36,7 +36,7 @@
 
       if ((j.items || []).length === 0) { box.appendChild(el('div', 'notice', '（暂无定时任务）')); return; }
       var tbl = el('table');
-      tbl.innerHTML = '<tr><th>名称</th><th>频率</th><th>时间</th><th>扫描根</th><th>操作</th></tr>';
+      tbl.innerHTML = '<tr><th>名称</th><th>频率</th><th>时间</th><th>状态</th><th>下次运行</th><th>扫描根</th><th>操作</th></tr>';
       j.items.forEach(function (it) {
         var tr = el('tr');
         var runB = el('button', 'btn small', '运行');
@@ -44,12 +44,20 @@
         var td = el('td');
         td.appendChild(runB); td.appendChild(rmB);
         runB.onclick = function () {
-          api('/api/schedule', { action: 'run', name: it.name }).then(function () { toast('✔ 定时扫描完成', 'ok'); }).catch(function (e) { toast(e.message, 'err'); });
+          runB.disabled = true; runB.textContent = '扫描中…';
+          api('/api/schedule', { action: 'run', name: it.name }).then(function () {
+            runB.disabled = false; runB.textContent = '运行';
+            toast('✔ 定时扫描完成', 'ok');
+          }).catch(function (e) { runB.disabled = false; runB.textContent = '运行'; toast(e.message, 'err'); });
         };
         rmB.onclick = function () {
-          api('/api/schedule', { action: 'remove', name: it.name }).then(function () { toast('✔ 已删除', 'ok'); renderSchedule(); }).catch(function (e) { toast(e.message, 'err'); });
+          confirmModal('删除定时任务', '<p>将删除计划任务 <b>' + esc(it.name) + '</b> 及其系统注册。</p>', '删除', function () {
+            api('/api/schedule', { action: 'remove', name: it.name }).then(function () { toast('✔ 已删除', 'ok'); renderSchedule(); }).catch(function (e) { toast(e.message, 'err'); });
+          });
         };
-        tr.innerHTML = '<td>' + esc(it.name) + '</td><td>' + esc(it.when + (it.day ? ' ' + it.day : '')) + '</td><td>' + esc(it.time) + '</td><td>' + esc((it.roots || []).join(', ')) + '</td>';
+        tr.innerHTML = '<td>' + esc(it.name) + '</td><td>' + esc(it.when + (it.day ? ' ' + it.day : '')) + '</td><td>' + esc(it.time) + '</td>' +
+          '<td>' + esc(it.status || '未知') + '</td><td>' + esc(it.nextRun || '—') + '</td>' +
+          '<td>' + esc((it.roots || []).join(', ')) + '</td>';
         tr.appendChild(td);
         tbl.appendChild(tr);
       });

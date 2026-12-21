@@ -399,11 +399,83 @@ function runCli(args, home) {
         'T13 HTML 必须是自包含单文件（不得引用外部资源）');
     }
     n++;
+
+    // ============ T14：CLI 布尔/值选项解析 + 前后顺序 ============
+    {
+      const { parseOpts, hasYes, hasDryRun } = require('../lib/cli-args.js');
+      const p1 = parseOpts(['scan', '--yes', 'C:\\', 'D:\\']);
+      assert(hasYes(p1) && p1._.join('|') === 'scan|C:\\|D:\\', 'T14 --yes 不得吞掉后面的根：' + JSON.stringify(p1));
+      const p2 = parseOpts(['--dry-run', 'rollback']);
+      assert(hasDryRun(p2) && p2._.join('|') === 'rollback', 'T14 --dry-run 不得吞掉 rollback：' + JSON.stringify(p2));
+      const p3 = parseOpts(['--restore-point', 'junk-temp']);
+      assert(p3.flags['restore-point'] && p3._.join('|') === 'junk-temp', 'T14 --restore-point 不得吞掉类型');
+      const p4 = parseOpts(['similar', '--json', 'D:\\Pics', '--threshold', '4']);
+      assert(p4.flags.json && p4._.join('|') === 'similar|D:\\Pics' && p4.values.threshold === '4', 'T14 --json 与值选项解析：' + JSON.stringify(p4));
+      const p5 = parseOpts(['clean', '-y', 'junk-temp']);
+      assert(hasYes(p5) && p5._.join('|') === 'clean|junk-temp', 'T14 -y 等价 --yes');
+      const p6 = parseOpts(['scan', '--no-mft', 'D:\\']);
+      assert(p6.flags['no-mft'] && p6._.join('|') === 'scan|D:\\', 'T14 --no-mft 解析');
+      // 端到端：--dry-run 放在位置参数前仍按预览处理（旧解析会报缺少清理类型）
+      const jtDir = path.join(tree, 'Temp');
+      const jtPath = path.join(jtDir, 'candidate.tmp');
+      fs.mkdirSync(jtDir, { recursive: true });
+      fs.writeFileSync(jtPath, 'x');
+      fs.writeFileSync(path.join(home, '.disk-clean', 'report.json'), JSON.stringify({
+        summary: { roots: [tree] },
+        suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [jtPath] }],
+        emptyDirSample: [],
+      }), 'utf8');
+      const jtOut = runCli(['clean', '--dry-run', 'junk-temp'], home);
+      assert(jtOut.indexOf(jtPath) >= 0, 'T14 CLI junk-temp 应从 suggestion.paths 提取候选（与 MCP/GUI 同源），输出：' + jtOut.slice(0, 300));
+      assert(/dry-run|预览/.test(jtOut), 'T14 --dry-run 在类型前也应生效');
+    }
+    n++;
+
+    // ============ T15：recycle 命令 + 报告归档按文件名打开 ============
+    {
+      const recOut = runCli(['recycle', 'list'], home);
+      assert(/回收站/.test(recOut), 'T15 recycle list 应可运行并输出回收站说明，实际：' + recOut.slice(0, 120));
+      // 报告历史目录里的归档可只传文件名打开（help/MCP 的承诺）
+      const repArchive = path.join(tree, 'arch-src.json');
+      fs.writeFileSync(repArchive, JSON.stringify({
+        generatedAt: new Date().toISOString(), summary: { roots: [tree], totalBytes: 1, totalFiles: 1, totalDirs: 0 },
+        category: [], suggestions: [], topFiles: [], topDirs: [],
+      }), 'utf8');
+      const reportLib = require('../lib/report.js');
+      const arch = reportLib.archive(JSON.parse(fs.readFileSync(repArchive, 'utf8')), { dir: path.join(home, '.disk-clean', 'reports'), keep: 5 });
+      assert(arch.ok, 'T15 归档前置失败');
+      const repOut = runCli(['report', path.basename(arch.file)], home);
+      assert(repOut.indexOf('磁盘分析报告') >= 0, 'T15 report <文件名> 应能在报告历史目录找到归档，实际：' + repOut.slice(0, 160));
+    }
+    n++;
+
+    // ============ T16：空 roots 不得覆盖旧报告；取消标记产出部分报告 ============
+    {
+      const engine = require('../lib/engine.js');
+      const sentinel = path.join(tree, 'sentinel-report.json');
+      fs.writeFileSync(sentinel, '{"keep":1}', 'utf8');
+      const er = await engine.run(['--report', sentinel]);
+      assert(er.exitCode === 1 && /未指定扫描根目录/.test(er.error || ''), 'T16 空 roots 必须失败，实际 ' + JSON.stringify(er).slice(0, 160));
+      assert(fs.readFileSync(sentinel, 'utf8') === '{"keep":1}', 'T16 空 roots 不得覆盖已有报告');
+      const ctree = path.join(tree, 'ctree');
+      fs.mkdirSync(ctree, { recursive: true });
+      fs.writeFileSync(path.join(ctree, 'a.txt'), 'x');
+      const cancelFlag = path.join(tree, 'cancel.flag');
+      fs.writeFileSync(cancelFlag, '1');
+      const creport = path.join(tree, 'cancel-report.json');
+      const cr = await engine.run(['--roots', ctree, '--report', creport, '--cancel-file', cancelFlag]);
+      assert(cr.exitCode === 3, 'T16 取消应返回 exitCode 3，实际 ' + cr.exitCode);
+      assert(cr.data && cr.data.summary && cr.data.summary.status === 'cancelled', 'T16 取消报告 status 应为 cancelled');
+      assert(fs.existsSync(creport), 'T16 取消也应写出部分报告');
+    }
+    n++;
+
     console.log('cli-and-config OK (' + n + ' 组断言：v7-5 blacklist 已删 / v7-6 auditLines 生效 / ' +
       'v7-9 drives 单源+命令 / v7-4 clean stale-large / v7-3 rollback 要求 --yes / ' +
       'v7-2 fs.linkSync / v7-7 双份副本上报 / ' +
       'T4 junkRules+organizeRules 已删且不得卷土重来 / T5 建议显示 title 而非 [type] type / ' +
       'T8 错误消息与引导（E1–E5）/ T9+T10+T13 范围确认+进度降级+HTML 导出 / ' +
+      'T14 参数解析与候选单源 / T15 recycle+报告归档按名打开 / T16 取消标记与空 roots 保护 / ' +
       '凭据入口（env 优先、文件回退、不回显）)');
   } finally {
     process.env.USERPROFILE = prevHome;

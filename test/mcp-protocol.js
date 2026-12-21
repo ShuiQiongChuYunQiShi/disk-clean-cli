@@ -225,6 +225,27 @@ async function main() {
   const invalidReq = JSON.parse(h.rawLines[h.rawLines.length - 1]);
   assert(invalidReq.error && invalidReq.error.code === ERR.INVALID_REQUEST, 'A4 缺 jsonrpc -> -32600');
 
+  // A3c. disk_scan 省略 roots 必须回退到本地盘（旧实现传空 roots，扫 0 个根还返回 ok）
+  {
+    const eng = require('../lib/engine.js');
+    const origRun = eng.run;
+    let captured = null;
+    eng.run = async function (argv) {
+      captured = argv;
+      return { exitCode: 0, data: { ok: true, summary: { roots: ['C:\\'] }, suggestions: [], elapsedMs: 1 } };
+    };
+    try {
+      const r = toolOk(await h.rpc('tools/call', { name: 'disk_scan', arguments: { mft: false, suggest: false } }));
+      assert(r.ok === true && Array.isArray(captured), 'A3c disk_scan 应调用 engine.run');
+      const idx = captured.indexOf('--roots');
+      assert(idx >= 0 && captured[idx + 1] && captured[idx + 1].length > 0,
+        'A3c disk_scan 省略 roots 必须回退本地盘并传 --roots，实际 argv=' + JSON.stringify(captured));
+      assert(/^[A-Za-z]:\\/.test(captured[idx + 1].split(';')[0]), 'A3c 默认根应是规范化盘符根：' + captured[idx + 1]);
+    } finally {
+      eng.run = origRun;
+    }
+  }
+
   // A3b. disk_scan mft:false 应转发 --no-mft，且 mftOverview 不混入 summary/决策字段
   {
     const scanTree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-scan-'));
@@ -262,18 +283,33 @@ async function main() {
   const auditRes = toolOk(await h.rpc('tools/call', { name: 'disk_audit', arguments: {} }));
   assert(auditRes.ok && Array.isArray(auditRes.entries), 'A5 disk_audit 返回数组');
 
-  // A6. 未确认的破坏性工具必须 dry-run
+  // A6. 未确认的破坏性工具必须 dry-run；hardlink 组必须经服务端真实文件内容校验
   const dedupNoRoots = toolError(await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'scan', roots: ['Z:\\nonexistent-root'] } }));
   assert(/不可访问/.test(dedupNoRoots.error), 'A6 dedup 根不可访问时拒绝（不静默返回 0 组）');
-  const hlinkDry = toolOk(await h.rpc('tools/call', {
-    name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [{ size: 10, files: [{ path: 'C:\\TempZone\\a', size: 10 }, { path: 'C:\\TempZone\\b', size: 10 }] }] },
-  }));
-  assert(hlinkDry.dryRun === true && hlinkDry.groups === 1, 'A6 hardlink 未确认 -> dry-run');
-  assert(typeof hlinkDry.confirmToken === 'string', 'A6 hardlink dry-run 签发 confirmToken');
-  const hlinkNoToken = toolError(await h.rpc('tools/call', {
-    name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [{ size: 10, files: [{ path: 'C:\\TempZone\\a', size: 10 }, { path: 'C:\\TempZone\\b', size: 10 }] }], confirm: true },
-  }));
-  assert(/confirmToken/.test(hlinkNoToken.error), 'A6 hardlink confirm:true 无 token 被拒绝（实际：' + hlinkNoToken.error + '）');
+  {
+    const hlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-hl-'));
+    try {
+      const data = Buffer.alloc(10, 0x5a);
+      const ha = path.join(hlDir, 'a.bin'), hb = path.join(hlDir, 'b.bin'), hc = path.join(hlDir, 'c.bin');
+      fs.writeFileSync(ha, data); fs.writeFileSync(hb, data); fs.writeFileSync(hc, Buffer.alloc(10, 0x6b));
+      const validGroup = { size: 10, files: [{ path: ha, size: 10 }, { path: hb, size: 10 }] };
+      const diffGroup = { size: 10, files: [{ path: ha, size: 10 }, { path: hc, size: 10 }] };
+      const hlinkDry = toolOk(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [validGroup] },
+      }));
+      assert(hlinkDry.dryRun === true && hlinkDry.groups === 1, 'A6 hardlink 未确认 -> dry-run');
+      assert(typeof hlinkDry.confirmToken === 'string', 'A6 hardlink dry-run 签发 confirmToken');
+      // G8：调用方自造的两个内容不同文件（approx:false）必须被拒绝，不签发 token
+      const hlinkBad = toolError(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [diffGroup] },
+      }));
+      assert(/内容不一致/.test(hlinkBad.error), 'G8 内容不同的 hardlink 组必须被拒绝（实际：' + hlinkBad.error + '）');
+      const hlinkNoToken = toolError(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [validGroup], confirm: true },
+      }));
+      assert(/confirmToken/.test(hlinkNoToken.error), 'A6 hardlink confirm:true 无 token 被拒绝（实际：' + hlinkNoToken.error + '）');
+    } finally { rmrf(hlDir); }
+  }
   const rbDry = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'recycle-bin' } }));
   assert(rbDry.dryRun === true && rbDry.irreversible === true, 'A6 recycle-bin 未确认 -> dry-run 且标注不可恢复');
   assert(typeof rbDry.note === 'string' && /不可恢复/.test(rbDry.note), 'A6 recycle-bin 明示不可恢复');
@@ -314,6 +350,34 @@ async function main() {
     }
   }
 
+  // A6c. 回滚期间新增的 hardlink 记录不得被旧 token 的旧 entries 覆盖丢失
+  {
+    const dedupLib = require('../lib/dedup.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-dedup-merge-'));
+    const mapBefore = dedupLib.readDedupMap().entries;
+    try {
+      const data = Buffer.alloc(512, 0x22);
+      const x = path.join(dir, 'x.bin'), y = path.join(dir, 'y.bin');
+      fs.writeFileSync(x, data); fs.linkSync(x, y);
+      dedupLib.appendDedupEntries([{ victim: y, keep: x, size: data.length, at: new Date().toISOString() }]);
+      const dryRb = toolOk(await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'rollback' } }));
+      assert(typeof dryRb.confirmToken === 'string', 'A6c rollback dry-run 应返回 confirmToken');
+      // 预览之后又新增一条回滚记录（模拟并发的新 hardlink）：旧 token 绑定的 entries 已变，
+      // 必须拒绝执行（回滚对象漂移），且不得丢失任何记录。
+      const newV = path.join(dir, 'new.bin');
+      dedupLib.appendDedupEntries([{ victim: newV, keep: x, size: data.length, at: new Date().toISOString() }]);
+      const rrRaw = await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'rollback', confirm: true, confirmToken: dryRb.confirmToken } });
+      const rrBody = JSON.parse(rrRaw.result.content[0].text);
+      assert(rrRaw.result.isError === true && /不匹配|无效/.test(rrBody.error || ''), 'A6c 新增记录后旧回滚 token 必须失效，实际 ' + JSON.stringify(rrBody).slice(0, 160));
+      const after = dedupLib.readDedupMap().entries;
+      assert(after.some(e => e.victim === newV), 'A6c 不得覆盖预览后新增的回滚记录');
+      assert(after.some(e => e.victim === y), 'A6c token 失效时原回滚记录应保持');
+    } finally {
+      dedupLib.writeDedupMap(mapBefore);
+      rmrf(dir);
+    }
+  }
+
   // A7. 报告类工具
   const rep0 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
   assert(rep0.ok && rep0.summary && rep0.summary.totalBytes === 4096, 'A7 disk_report 读取合成报告');
@@ -321,6 +385,8 @@ async function main() {
   assert(repSum.section === 'summary' && repSum.value.roots[0] === 'C:\\TempZone\\', 'A7 section 过滤');
   const repBad = toolError(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'nonexistent' } }));
   assert(/无此字段/.test(repBad.error), 'A7 未知 section 报错');
+  const repProto = toolError(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: '__proto__' } }));
+  assert(/无此字段/.test(repProto.error), 'A7 原型键 section 不得命中继承属性：' + repProto.error);
   // A7b. 渐进式返回：section + offset 分页必须与完整列表一致
   const suggAll = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions', limit: 100 } }));
   const sugg1 = toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions', limit: 1, offset: 0 } }));
@@ -346,6 +412,24 @@ async function main() {
     name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true },
   }));
   assert(/confirmToken/.test(noToken.error), 'A8 confirm:true 无 token 被拒绝（实际：' + noToken.error + '）');
+
+  // A8c. 自动提取必须过滤受保护路径（真实报告里 junk-temp.paths 会含 C:\Windows\Temp）
+  {
+    const saved = audit.readJson(audit.reportFile());
+    try {
+      audit.writeJson(audit.reportFile(), {
+        summary: { roots: ['C:\\'], totalFiles: 0, totalDirs: 0, totalBytes: 0 },
+        suggestions: [{ type: 'junk-temp', estBytes: 10, items: [], paths: ['C:\\Windows\\Temp', 'C:\\Users\\Test\\AppData\\Local\\Temp'] }],
+        emptyDirSample: [],
+      });
+      const r = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp' } }));
+      assert(r.dryRun === true && r.pathCount === 1, 'A8c 自动提取应过滤受保护路径，实际 ' + JSON.stringify(r.paths));
+      assert((r.paths || []).indexOf('C:\\Windows\\Temp') < 0, 'A8c 受保护路径不得进入候选');
+      assert((r.paths || []).indexOf('C:\\Users\\Test\\AppData\\Local\\Temp') >= 0, 'A8c 合法临时路径应保留');
+    } finally {
+      audit.writeJson(audit.reportFile(), saved);
+    }
+  }
 
   // A9. 白名单内 + 未确认 -> dry-run，且绝不产生审计记录
   const before = audit.readAudit().length;

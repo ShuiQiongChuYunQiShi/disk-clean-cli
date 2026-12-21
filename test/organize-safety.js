@@ -64,7 +64,19 @@ function runCli(args) {
       assert(res4.failed && res4.failed.length === 1 && String(res4.failed[0].reason).indexOf('系统目录') >= 0, 'system dir rejected by engine');
       assert(!fs.existsSync('C:\\Windows\\evil.pdf'), 'nothing written to Windows');
 
-      console.log('organize-safety OK (move+map / rollback / danger-reject)');
+      // G4b: OneDrive 源/目标与正斜杠系统路径必须被引擎第二道防线拒绝
+      fs.writeFileSync(path.join(tmp, 'plan-cloud.json'), JSON.stringify([
+        { src: 'C:\\Users\\T\\OneDrive\\keep.pdf', dst: path.join(tmp, '整理区', '其他', 'keep.pdf') },
+        { src: 'C:/Windows/System32/evil.dll', dst: path.join(tmp, '整理区', '其他', 'evil.dll') },
+      ]));
+      const out5 = execFileSync('node', [helper, '--organize', '--plan', path.join(tmp, 'plan-cloud.json'), '--map', mapFile], { encoding: 'utf8', windowsHide: true });
+      const idx5 = out5.lastIndexOf('\n');
+      const res5 = JSON.parse(idx5 >= 0 ? out5.slice(idx5 + 1) : out5);
+      assert(res5.failed && res5.failed.length === 2, 'OneDrive 与系统路径都应被引擎拒绝，实际 ' + JSON.stringify(res5.failed));
+      assert(/云同步/.test(String(res5.failed[0].reason)), 'OneDrive 拒绝原因应说明云同步：' + res5.failed[0].reason);
+      assert(/系统目录/.test(String(res5.failed[1].reason)), '正斜杠 Windows 路径也应被拒绝：' + res5.failed[1].reason);
+
+      console.log('organize-safety OK (move+map / rollback / danger-reject / cloud+slash-reject)');
     }
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch (e) {}

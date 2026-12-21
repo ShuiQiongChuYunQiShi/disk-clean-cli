@@ -28,12 +28,16 @@
     else api('/api/drives').then(function (j) { S.lastDrives = j.drives || []; fillDrives(S.lastDrives); }).catch(function () { fillDrives(['C:']); });
 
     goBtn.onclick = function () {
-      box.appendChild(el('div', 'notice', 'MFT 直读扫描中（约 8 倍速，秒级）…'));
+      if (goBtn.disabled) return;
+      goBtn.disabled = true;
+      var loading = el('div', 'notice', 'MFT 直读扫描中（需管理员，约 8 倍速，秒级）…');
+      box.appendChild(loading);
       api('/api/mftscan', { drive: driveSel.value }).then(function (j) {
+        goBtn.disabled = false;
         box.innerHTML = '';
         box.appendChild(row);
         var s = j.summary || {};
-        box.appendChild(el('div', 'stat-card', '<div class="stat-num">' + fmtBytes(s.totalBytes) + '</div><div class="stat-label">' + driveSel.value + ' 总大小 · ' + (s.totalFiles || 0) + ' 文件</div>'));
+        box.appendChild(el('div', 'stat-card', '<div class="stat-num">' + fmtBytes(s.totalBytes) + '</div><div class="stat-label">' + esc(driveSel.value) + ' 总大小 · ' + (s.totalFiles || 0) + ' 文件</div>'));
         var tbl = el('table');
         tbl.innerHTML = '<tr><th>分类</th><th>大小</th><th>文件数</th></tr>';
         (j.category || []).slice(0, 12).forEach(function (c) {
@@ -50,7 +54,12 @@
           top.appendChild(tr);
         });
         box.appendChild(top);
-      }).catch(function (e) { toast(e.message, 'err'); });
+      }).catch(function (e) {
+        goBtn.disabled = false;
+        if (loading && loading.parentNode) loading.remove();
+        box.appendChild(el('div', 'notice', 'MFT 扫描失败：' + esc(e.message)));
+        toast(e.message, 'err');
+      });
     };
   }
 

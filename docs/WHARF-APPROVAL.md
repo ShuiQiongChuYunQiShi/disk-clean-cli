@@ -14,10 +14,10 @@
 
 ```powershell
 # 命令行审批
-powershell -File scripts/publish-release.ps1 0.8.0
+powershell -File scripts/publish-release.ps1 <版本>
 
 # 码头看板审批（看板触发时由 {approvalFile} 传入）
-powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval.json>
+powershell -File scripts/publish-release.ps1 <版本> -ApprovalFile <wharf-approval.json>
 ```
 
 没有 `--yes` / `--force` / `--skip-approval`，两种来源都一样。
@@ -50,7 +50,7 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 }
 ```
 
-看板/CLI 发起发布（`wharf release disk-clean --version 0.8.0`）时，码头：
+看板/CLI 发起发布（`wharf release disk-clean --version <版本>`）时，码头：
 
 1. 校验工作区干净、测试证据（`wharf test disk-clean`）、审批；
 2. 把 `{version}` 与 `{approvalFile}` 替换进上面的 args；
@@ -65,8 +65,8 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 
 - `read`：`scan` / `report` / `drives` / `health` / `audit` / `doctor` / `build-info` /
   `mftscan` / `quota` / `similar` / `organize plan` / `schedule list` / `config show` /
-  `approval.js check|request|list`
-- `write`：`schedule` / `config` / `serve` / `mcp`
+  `recycle list` / `approval.js check|request|list`
+- `write`：`schedule` / `config` / `serve` / `mcp` / `recycle` / `recycle restore`
 - `destructive`：`clean` / `organize apply|rollback` / `dedup` / `dedup --hardlink` /
   `dedup rollback` / `fix-shortcuts` / `approval.js confirm|revoke`
 
@@ -87,11 +87,18 @@ powershell -File scripts/publish-release.ps1 0.8.0 -ApprovalFile <wharf-approval
 - 上游改进请求：已向 wharf 提交（希望按 flag 集合而不是前缀匹配）。在它实现之前，
   这里保持保守分类；修改前请先重读本节与 `wharf.project.json` 的 commands。
 
-## 实测证据（2026-12-08）
+## 实测证据（2026-12-08 / 2026-12-21）
 
 v0.8.1 的发布已经通过看板走通：待审批 AR-20261208-0010-9898 → job
 `J-20261208-000155-2dc9` 成功（127 秒），GitHub Release 6 个资产，
 `checksums.txt` 与本地产物 sha256 一致（commit `2298b0e`）。
+
+v0.9.0（2026-12-21）同样经看板走通：待审批 `AR-20261221-0006-4f85`（批准人 杜泽军）→
+job `J-20261221-000178-f872` succeeded；证据 `EV-20261221-001`（34/34）；tag `v0.9.0` →
+`5af7f1a`，GitHub Release 6 个资产。注意：`wharf.project.json` 的 `providers.release`
+当前**不带 `-PublishNpm`**，所以看板发布只发 GitHub Release，npm 渠道需要另行决定与执行。
+首次尝试 `AR-20261221-0005-262b` / job `J-20261221-000177-e290` 因凭据文件里的旧
+GH token 401 在 preflight 失败（零副作用、审批已消费）；修复凭据后重新发起成功。
 
 途中暴露并修复的环境问题（都是"wharf job 的 PATH 比交互式 shell 窄"）：
 
