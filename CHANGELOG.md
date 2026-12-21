@@ -9,6 +9,55 @@
 > 且没有 MCP server）。**0.6.0 已于 2026-09-11 发布到 npm**，`dist-tags.latest` 已更新，
 > `npx -y disk-clean mcp` 亦经端到端验证可用。
 
+## [Unreleased]
+
+> 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
+
+### Fixed
+- **覆盖率统计器假绿**（`edf34e3`）：旧 `scripts/coverage.js` 直接并集所有 `count>0` 的 V8 range（模块
+  包装函数 `count=1` 覆盖整份文件）且按 UTF-8 字节/固定 `+1` 算行偏移（V8 为 UTF-16、仓库 CRLF）；
+  修正为最内层 range 判定 + 正确行偏移。真实覆盖率 69.09%（5309/7684，34 套件），阈值从失效的 81%
+  重校准为 67% / 每文件 25% / 关键模块 55/80/90/70/55；`docs/COVERAGE-BASELINE.md` 已重写并标明旧值作废。
+- **guard 路径归一化绕过**（`edf34e3`）：`C:/Windows/...`、`C:\Temp\..\Users\...`、8.3 短名/junction
+  可绕过受保护路径/扫描根判定；`normalizeLexical` + `protectedHits` + `checkDestructivePath` 词法与
+  canonical realpath 双层检查（未削弱任何安全规则），`disk_safety_check` 同步复用。
+- **organize 绕过 OneDrive 云同步**（`edf34e3`）：候选/plan/apply/rollback/引擎 `--organize` 全部接入
+  `checkDestructivePath`；`apply` 0 成功返回 `ok:false`、部分失败标 `partial`。
+- **MCP hardlink 信任自造 groups**（`edf34e3`）：硬链接前校验存在/普通文件/同大小/≤32MB/全量
+  SHA-256 一致；MCP dry-run 即拒绝不合法组；备份恢复不删唯一原件；rollback 合并当前 map 不丢新增记录。
+- **MCP `disk_scan` 空 roots 覆盖报告**（`edf34e3`）：引擎空 roots 返回 exit 1 不写报告；MCP 省略 roots
+  回退本地盘并规范化盘符根；报告写入失败返回非零退出码并透出 `reportWriteError`。
+- **取消链路**（`edf34e3`）：新增 `--cancel-file` 协作取消 → `status:'cancelled'` 部分报告 exit 3；
+  serve 10 秒兜底 kill；scan 错误改从 stdout JSON 提取原因；job 淘汰只删已完成任务。
+- **三面候选提取漂移**（`edf34e3`）：`clean.pathsFromReport` 单源（过滤受保护/OneDrive/扫描根、去重、
+  上限 500），CLI junk-temp 不再忽略 suggestion paths，MCP 不再因 `C:\Windows\Temp` 整批拒绝。
+- **CLI 参数解析**（`edf34e3`）：新增 `lib/cli-args.js` 显式布尔/值表，修 `--yes/--dry-run/--json/--no-mft`
+  吞位置参数、`dedup --dry-run`/`-y` 失效；新增 `recycle list|restore` 命令；`report <文件名>` 可查归档。
+- **阈值/确认/审计/状态写入**（`edf34e3`）：>32MB 重复组标 approx 且不进 clean 候选；`health.check`
+  失败不读旧结果；`quota.aggregate` 不再父子重复计费/前缀误命中；`report.archive` `wx` 占位 + 排序
+  修正 + keep=0；`config.save`/报告/健康历史/定时配置原子写；schedule 注册失败回滚配置；CLI/GUI
+  dedup 审计与逐组落盘；`clean` 路径清单改 UTF-8 临时文件（不再内联超长命令行）+ 每项 try/catch；
+  清空回收站 fail-closed + 真实数量二次确认；回收站空 fallback 不跑 PowerShell。
+- **GUI 误报/误操作/XSS/可访问性**（`edf34e3`）：回收站清空独立不可逆确认（不再默认还原点）；清理
+  partial/预览金额正确显示；整理页 0 勾选不再回退整份计划；主页逐组硬链接真实执行且只合并该组、
+  正确渲染路径（修 `[object Object]`）；报告 roots/note 转义；报告历史 UI（`/api/reports` 可达）；
+  模态框 dialog/Esc/焦点管理、盘符卡片键盘操作、toast/进度 live region、危险按钮对比度、配额页盘符选择、
+  健康页 force 刷新、定时任务删除确认；C# 日志对 `--token`/`DSK_SERVE_TOKEN` 脱敏。
+
+### Added
+- `lib/cli-args.js`（CLI 参数解析单测在 `test/cli-and-config.js` T14）。
+- CLI `recycle list / restore <key...>`（能力矩阵 #6 修复）、GUI 报告历史入口、`view-similar` i18n 范围标签。
+- 门禁：CI 必需步骤与全部 `uses` 40 位 SHA（`ci-workflow`）、发布后状态 C5 与 docs 索引登记 J
+  （`docs-consistency`）、GUI 模块全集与交互静态锁（`gui-smoke`）、WinGet 清单与已发布指南 SHA/URL 交叉
+  （`winget-manifest`）、覆盖率算法单测 G5 与路径归一化/云同步/配额/硬链接内容 G1–G7（`safety-gates`）。
+
+### Changed
+- 文档发布状态与覆盖修正：`README*`（Option C npm 0.7.1 警告、GUI 双语措辞精确化）、`RELEASE_NOTES-v0.9.0`、
+  `release-guide-v0.9.0`（发布后实际执行回填）、`docs/README`（现行/快照分离）、`AGENTS`、`ROADMAP`、
+  `CONTRIBUTING`、`RELEASE-PLAYBOOK`（9 Tab/取消机制/发布后 WinGet+npm 收尾）、`WHARF-APPROVAL`（v0.9.0
+  看板证据）、`installer/winget/README`、`skills/release-sop`、`skills/gui-development`、`COVERAGE-BASELINE`。
+- 新增 `docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md` 并登记进 docs 索引。
+
 ## [0.9.0] - 2026-12-21
 
 > v0.9.0 已于 2026-12-21 发布 GitHub Release（tag `v0.9.0` → `5af7f1a`，6 资产；npm 渠道仍为 0.7.1）。
