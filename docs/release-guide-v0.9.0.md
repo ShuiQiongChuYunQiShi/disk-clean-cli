@@ -2,31 +2,41 @@
 
 > ## ⏳ 已提交、待发布（2026-12-21 复核）
 >
-> - 代码：v0.9.0 已在 `master`（`181fbf4` 及之后的复盘整改提交；生成本指南时 HEAD=`127cdd7`，`v0.8.1..HEAD` 共 35 个提交；提交本指南后多 1 条文档提交），**没有 v0.9.0 tag / GitHub Release**（最新 Release 仍为 v0.8.1）。
+> - 代码：v0.9.0 已在 `master`（`181fbf4` 及之后至 `f0ad003` 的复盘与发布收口提交；生成本指南时 `v0.8.1..HEAD` 共 43 个提交，基线 `f0ad003`；提交本指南后多 1 条文档提交，doctor 的发布指南新鲜度检查会忽略仅修改本指南的提交）。**没有 v0.9.0 tag / GitHub Release**（最新 Release 仍为 v0.8.1）。
 > - npm：`dist-tags.latest` 仍为 **0.7.1**，v0.9.0 未发布。
 > - `GH_TOKEN` / `NPM_TOKEN` 当前均返回 401，发布审批必须由人执行；下面的清单保留为执行记录。
-> - 发布前需人工决定版本策略：`[Unreleased]` 并入 v0.9.0，还是另发 0.9.1（见 `docs/RETROSPECTIVE-2026-12-21.md` §9）。
+> - `[Unreleased]` 已并入 `[0.9.0]`；发布前仍需人工构建最终产物、审批与发布（按下方清单）。
+> - 发布后：更新 WinGet 清单（`node scripts/sync-winget.js --version 0.9.0 --sha256 <hex> --date <YYYY-MM-DD>` → `--check` → `winget validate`）并提交 `microsoft/winget-pkgs` PR；回填本文件顶部状态头。
 > - 发布完成后在本文件顶部回填 tag、资产、commit 与校验结果（格式参考 `docs/release-guide-v0.8.1.md`）。
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-21T10:25:29.582Z
+> 生成时间：2026-12-21T11:24:15.269Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.8.1..HEAD`（previous tag），共 35 个提交
-- 净变更：3223 行（+4032 / -809），变更级别 **L**
-- 产品代码（bin/lib/gui）净变更：633 行
+- 区间：`v0.8.1..HEAD`（previous tag），共 43 个提交
+- 生成基线：`f0ad003`
+- 净变更：4349 行（+5205 / -856），变更级别 **L**
+- 产品代码（bin/lib/gui）净变更：851 行
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| feat | 3 | 新能力 |
+| feat | 6 | 新能力 |
 | fix | 12 | 缺陷修复 |
-| 其他 | 20 | 文档/测试/构建等 |
+| 其他 | 25 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `f0ad003` docs(release): fold the post-v0.9.0 work into the 0.9.0 docs
+- `705e11f` feat(winget): add manifest sync and validation tooling
+- `b1c87c8` chore(ci): attest the CI-built engine and assert the workflow gates
+- `87ff821` test(gates): check CHANGELOG coverage and release-guide freshness
+- `1acea6c` feat(scan): make the MFT overview prepass a configurable default
+- `ddd2223` feat(similar): add /api/similar and the GUI similar-images view
+- `deb18f1` docs: record the remediation commit range in the retrospective
+- `6607276` docs(release): refresh the v0.9.0 guide for the current HEAD
 - `127cdd7` docs: add the 2026-12-21 retrospective and register it
 - `5faad52` docs: record the post-v0.9.0 remediation in the changelog and release notes
 - `15ed1a4` fix: close retrospective findings and gate the regressions
