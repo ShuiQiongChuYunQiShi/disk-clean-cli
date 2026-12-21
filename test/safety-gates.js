@@ -316,8 +316,11 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       // 同一类问题：audit.writeJson 也被 dedup-map 使用（现在每组硬链接后都落盘）。
       // 半截 JSON 会让 readJson 静默返回 null，之前的回滚记录全部丢失。
       const auditSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'audit.js'), 'utf8');
-      assert(/function writeJson[\s\S]{0,400}renameSync/.test(auditSrc),
-        'B3 writeJson 必须原子写（临时文件 + rename）；dedup-map 逐组落盘，半截 JSON 会丢全部回滚记录');
+      const sfSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'statefile.js'), 'utf8');
+      assert(/function writeJson[\s\S]{0,200}statefile\.atomicWriteJson/.test(auditSrc),
+        'B3 audit.writeJson 必须走 statefile 原子写；dedup-map 逐组落盘，半截 JSON 会丢全部回滚记录');
+      assert(/function renameWithRetrySync/.test(sfSrc) && /function atomicWriteFileSync[\s\S]{0,1800}renameWithRetrySync/.test(sfSrc),
+        'B3 statefile 原子写必须是临时文件 + 重命名（Windows 重试）');
       const t2 = path.join(tmp, 'atomic2.json');
       assert(audit.writeJson(t2, { ok: true }) === true, 'B3 audit.writeJson 应成功');
       assert(JSON.parse(fs.readFileSync(t2, 'utf8')).ok === true, 'B3 audit.writeJson 应写出完整 JSON');
@@ -334,11 +337,22 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       assert(r.ok === true && JSON.parse(fs.readFileSync(cfgFile, 'utf8')).thresholds.staleMinDays === 10, 'G7 config.save 应写出有效 JSON');
       assert(!fs.readdirSync(tmp).some(function (f) { return f.indexOf('config-atomic.json.tmp-') === 0; }), 'G7 不应残留临时文件');
       const cfgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'config.js'), 'utf8');
-      assert(/function save[\s\S]{0,400}renameSync/.test(cfgSrc), 'G7 config.save 必须原子写');
+      assert(/function save[\s\S]{0,400}statefile\.atomicWriteJson/.test(cfgSrc), 'G7 config.save 必须走 statefile 原子写');
     }
     n++;
 
-    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写)');
+    // ============ H1：健康分级稳定码（GUI 不再靠中文等级比较） ============
+    {
+      const health = require('../lib/health.js');
+      assert(health.grade({ Health: 'OK', Wear: 0 }).code === 'healthy', 'H2 健康分级应返回 code=healthy');
+      assert(health.grade({ Health: 'Warning', Wear: 0 }).code === 'warning', 'H2 健康分级应返回 code=warning');
+      assert(health.grade({ Health: 'OK', Wear: 85 }).code === 'warning', 'H2 寿命 85% 应返回 code=warning');
+      assert(health.grade({ Health: 'OK', Wear: 95 }).code === 'danger', 'H2 寿命 95% 应返回 code=danger');
+      assert(health.grade({ Health: 'OK', Wear: 0, Temp: 60 }).code === 'notice', 'H2 温度超阈值应返回 code=notice');
+    }
+    n++;
+
+    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写 / H1 健康分级码)');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ }
   }

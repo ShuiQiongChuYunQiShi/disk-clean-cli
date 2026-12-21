@@ -614,12 +614,10 @@ async function cmdDedupRollback(o) {
     if (x.action === 'restored') { ok++; okPaths.add(String(x.path).toLowerCase()); }
     else bad++;
   }
-  // 重新读取当前 map 再删除本次成功项：回滚期间可能又有新的 hardlink 写入，
-  // 不能拿开始时读到的旧 map 覆盖（会丢新增回滚记录）。
-  const current = dedupLib.readDedupMap().entries;
-  const remain = current.filter(function(e) { return !okPaths.has(String(e.victim).toLowerCase()); });
-  if (remain.length) dedupLib.writeDedupMap(remain);
-  else { try { fs.unlinkSync(audit.dedupMapFile()); } catch (e) { /* ignore */ } }
+  // 锁内重读当前 map 再删除本次成功项：回滚期间可能又有新的 hardlink 写入，
+  // 不能拿开始时读到的旧 map 覆盖（会丢新增回滚记录），也不能在空结果时裸 unlink 抢删新文件。
+  const rem = dedupLib.removeDedupEntries(function(e) { return okPaths.has(String(e.victim).toLowerCase()); });
+  if (!rem.ok) console.log(col(C.yellow, '⚠ 回滚记录更新失败：' + rem.error));
   audit.appendAudit({
     ts: new Date().toISOString(), type: 'dedup', action: 'rollback',
     paths: rr.map(function (x) { return x.path; }).slice(0, 200), executed: ok,
@@ -820,17 +818,15 @@ async function cmdConfig(o) {
     const key = o._[1];
     const value = o._[2];
     if (!key || value === undefined) return fail('用法: disk-clean config set <json路径> <值>（如 thresholds.looseMinBytes 209715200）');
-    const cfg = configLib.load(file);
-    // 只允许 DEFAULT_CONFIG 已声明的标量叶子（拒绝未知键/数组对象/原型键）。
-    const r = configLib.setKey(cfg, key, value);
+    // 只允许 DEFAULT_CONFIG 已声明的标量叶子（拒绝未知键/数组对象/原型键）；
+    // updateKey 在文件锁内完成 load→setKey→save，并发进程改不同键不会互相覆盖。
+    const r = configLib.updateKey(file, key, value);
     if (!r.ok) return fail(r.error);
-    const saved = configLib.save(r.config, file);
-    if (!saved.ok) return fail(saved.error);
-    console.log(col(C.green, '✔ ') + r.key + ' = ' + JSON.stringify(r.value) + '  (' + saved.file + ')');
+    console.log(col(C.green, '✔ ') + r.key + ' = ' + JSON.stringify(r.value) + '  (' + r.file + ')');
     return 0;
   }
   if (sub === 'reset') {
-    const r = configLib.save(configLib.DEFAULT_CONFIG, file);
+    const r = configLib.reset(file);
     if (!r.ok) return fail(r.error);
     console.log(col(C.green, '✔ 配置已重置为默认 (' + r.file + ')'));
     return 0;
