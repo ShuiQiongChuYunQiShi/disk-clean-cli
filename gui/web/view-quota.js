@@ -3,7 +3,7 @@
 (function () {
   var DC = window.DC;
   var $ = DC.$, el = DC.el, esc = DC.esc, fmtBytes = DC.fmtBytes;
-  var api = DC.api, toast = DC.toast;
+  var api = DC.api, toast = DC.toast, t = DC.t;
   var S = DC.state;
   DC.views = DC.views || {};
 
@@ -12,7 +12,8 @@
     box.innerHTML = '';
     var row = el('div', 'row gap');
     var driveSel = el('select', 'input');
-    var goBtn = el('button', 'btn primary', '分析配额');
+    driveSel.setAttribute('aria-label', t('quota.driveLabel'));
+    var goBtn = el('button', 'btn primary', t('quota.runBtn'));
     row.appendChild(driveSel); row.appendChild(goBtn);
     box.appendChild(row);
     var out = el('div', '');
@@ -32,12 +33,16 @@
       var drive = driveSel.value || 'C:';
       goBtn.disabled = true;
       out.innerHTML = '';
-      out.appendChild(el('div', 'notice', '读取配额数据（' + esc(drive) + '，MFT 直读，需管理员）…'));
+      var loading = el('div', 'notice', t('quota.loading', { drive: drive }));
+      loading.setAttribute('role', 'status');
+      out.appendChild(loading);
       api('/api/quota', { drive: drive }).then(function (j) {
         goBtn.disabled = false;
         out.innerHTML = '';
         var total = j.users.reduce(function (s, u) { return s + u.bytes; }, 0) + (j.systemBytes || 0);
-        out.appendChild(el('div', 'muted', esc('卷 ' + (j.drive || drive) + ' · 总量 ' + fmtBytes(total) + ' · 系统/其他 ' + fmtBytes(j.systemBytes) + ' · MFT 记录 ' + (j.mftRecords || 0))));
+        out.appendChild(el('div', 'muted', esc(t('quota.summary', {
+          drive: j.drive || drive, total: fmtBytes(total), system: fmtBytes(j.systemBytes), records: j.mftRecords || 0,
+        }))));
         (j.users || []).forEach(function (u) {
           var card = el('div', 'card');
           var pct = total > 0 ? ((u.bytes / total) * 100).toFixed(1) : '0.0';
@@ -54,14 +59,36 @@
       }).catch(function (e) {
         goBtn.disabled = false;
         out.innerHTML = '';
-        out.appendChild(el('div', 'notice', '读取失败：' + esc(e.message)));
+        var errBox = el('div', 'notice');
+        errBox.setAttribute('role', 'alert');
+        errBox.style.color = 'var(--danger)';
+        errBox.textContent = t('quota.loadFailed', { msg: e.message }) + ' ';
+        var retry = el('button', 'btn small', t('common.retry'));
+        retry.onclick = function () { analyze(); };
+        errBox.appendChild(retry);
+        out.appendChild(errBox);
         toast(e.message, 'err');
       });
     }
     goBtn.onclick = analyze;
-    if (S.lastDrives.length) fillDrives(S.lastDrives);
-    else api('/api/drives').then(function (j) { S.lastDrives = j.drives || []; fillDrives(S.lastDrives); analyze(); }).catch(function (e) { fillDrives([]); toast(e.message, 'err'); });
-    if (S.lastDrives.length) analyze();
+    if (S.lastDrives.length) { fillDrives(S.lastDrives); analyze(); }
+    else api('/api/drives').then(function (j) {
+      S.lastDrives = j.drives || [];
+      fillDrives(S.lastDrives);
+      analyze();
+    }).catch(function (e) {
+      fillDrives([]);
+      out.innerHTML = '';
+      var errBox = el('div', 'notice');
+      errBox.setAttribute('role', 'alert');
+      errBox.style.color = 'var(--danger)';
+      errBox.textContent = t('quota.drivesFailed', { msg: e.message }) + ' ';
+      var retry = el('button', 'btn small', t('common.retry'));
+      retry.onclick = function () { renderQuota(); };
+      errBox.appendChild(retry);
+      out.appendChild(errBox);
+      toast(e.message, 'err');
+    });
   }
 
   DC.views.quota = renderQuota;

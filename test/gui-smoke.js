@@ -186,11 +186,28 @@ const REQUIRED_APIS = [
       assert(/openReportHistory/.test(read('home-scan.js')) && /\/api\/reports/.test(read('home-scan.js')),
         'GUI 主页应能打开报告历史（/api/reports 不再是孤儿端点）');
       assert(/driveSel/.test(read('view-quota.js')), '配额页应提供盘符选择并显示当前卷');
-      assert(/confirmModal\('删除定时任务'/.test(read('view-schedule.js')), '删除定时任务需二次确认');
+      assert(/confirmModal\(t\('sched\.deleteTitle'\)/.test(read('view-schedule.js')), '删除定时任务需二次确认');
       assert(/step\.replace|\/rep\.delN\/\.replace/.test(read('home-report.js')) === false && /rep\.removeCopies/.test(read('home-report.js')),
         '重复文件表头不得再把 {n} 替换成空串');
       assert(/setAttribute\('role', 'checkbox'\)/.test(read('home-scan.js')) && /aria-live/.test(read('core.js')),
         '盘符卡片应可键盘操作，toast 应带 live region');
+      // i18n 基础设施与可访问性/错误态回归锁（2026-12-22）
+      assert(/data-i18n-title="lang\.switch"/.test(index.body) && /data-i18n-aria-label="lang\.switch"/.test(index.body),
+        '语言按钮 title/aria-label 必须接入 data-i18n-*');
+      assert(/role="tabpanel"/.test(index.body) && /aria-controls="rtab-clean"/.test(index.body) && /aria-labelledby="rtabBtn-clean"/.test(index.body),
+        '报告 Tab 必须有 tabpanel/aria-controls/aria-labelledby 关联');
+      assert(/ArrowLeft/.test(read('home-scan.js')) && /ArrowRight/.test(read('home-scan.js')),
+        '报告 Tab 必须支持左右方向键切换');
+      assert(/aria-current/.test(read('core.js')), '导航当前项必须设置 aria-current');
+      for (const f of ['view-audit.js', 'view-config.js', 'view-schedule.js', 'view-organize.js', 'view-dedup.js', 'view-quota.js']) {
+        assert(/setAttribute\('role', 'alert'\)/.test(read(f)), f + ' 的错误态必须使用 role=alert 内联提示');
+      }
+      assert(/setAttribute\('aria-label'/.test(read('view-organize.js')) && /setAttribute\('aria-label'/.test(read('view-schedule.js')) && /setAttribute\('aria-label'/.test(read('view-config.js')),
+        '表单控件/计划勾选框必须带可访问名称');
+      for (const f of ['view-config.js', 'view-schedule.js', 'view-organize.js', 'view-dedup.js']) {
+        assert(/\.disabled = true/.test(read(f)), f + ' 的异步操作必须有 pending 禁用保护');
+      }
+      assert(/setAttribute\('role', 'alert'\)/.test(read('home-report.js')), 'home-report 内联错误/读取失败也应有 role=alert');
     }
 
     console.log('PASS gui-smoke.js（' + assets.length + ' 个资源可加载，' +

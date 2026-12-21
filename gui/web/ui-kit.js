@@ -26,6 +26,27 @@
   }
   function fmtNum(n) { return typeof n === 'number' ? Number(n).toLocaleString() : '-'; }
 
+  // 稳定等级码优先（lib/health.js 的 gradeCode）；旧数据无 gradeCode 时按 ASCII 兼容值推断。
+  function gradeCode(d) {
+    if (d && d.gradeCode && /^(healthy|notice|warning|danger)$/.test(d.gradeCode)) return d.gradeCode;
+    var g = String(d && d.grade || '').toLowerCase();
+    if (g === 'healthy') return 'healthy';
+    if (g === 'notice') return 'notice';
+    if (g === 'warning') return 'warning';
+    if (g === 'danger' || g === 'unhealthy') return 'danger';
+    return 'notice';
+  }
+  function gradeClass(code) {
+    return code === 'healthy' ? 'grade-ok' : code === 'notice' ? 'grade-note' : code === 'warning' ? 'grade-warn' : 'grade-danger';
+  }
+  function gradeLabel(code, tr) {
+    if (code === 'healthy') return tr('health.grade.healthy');
+    if (code === 'notice') return tr('health.grade.notice');
+    if (code === 'warning') return tr('health.grade.warning');
+    return tr('health.grade.danger');
+  }
+  var GRADE_RANK = { healthy: 0, notice: 1, warning: 2, danger: 3 };
+
   // Card with title + badge + body + optional action button
   function card(title, badgeText, bodyHtml, actionLabel, actionClass) {
     var root = el('div', 'card');
@@ -53,15 +74,15 @@
     paths.slice(0, limit).forEach(function(p){
       wrap.appendChild(el('div', 'item-line', '<span class="item-path">' + esc(p) + '</span>'));
     });
-    if (paths.length > limit) wrap.appendChild(el('div', 'muted', '... ' + paths.length + ' items'));
+    if (paths.length > limit) wrap.appendChild(el('div', 'muted', '... ' + paths.length));
     return wrap;
   }
 
   // Health card for a single disk (d may have trend array passed as 3rd arg)
   function healthCard(d, t, trendArr) {
     var tr = t || function(k){ return k; };
-    var gradeClass = d.grade === 'Healthy' || d.grade === '健康' ? 'grade-ok' : d.grade === 'Notice' || d.grade === '注意' ? 'grade-note' : d.grade === 'Warning' || d.grade === '警告' ? 'grade-warn' : 'grade-danger';
-    var chips = [d.media, d.bus, d.size ? fmtBytes(d.size) : null, d.firmware ? 'FW ' + d.firmware : null].filter(Boolean)
+    var code = gradeCode(d);
+    var chips = [d.media, d.bus, d.size ? fmtBytes(d.size) : null, d.firmware ? tr('health.fw', { v: d.firmware }) : null].filter(Boolean)
       .map(function(c){ return '<span class="chip">' + esc(c) + '</span>'; }).join('');
     var gauges =
       gaugeHtml(tr('health.temp'), d.temp, 80, d.temp != null ? d.temp + ' C' : '-', d.temp > 55 ? '#ef5350' : d.temp > 45 ? '#f4b740' : '#3ddc84') +
@@ -70,15 +91,15 @@
       gaugeHtml(tr('health.powerCycle'), d.powerCycle, 50000, d.powerCycle != null ? Number(d.powerCycle).toLocaleString() : '-') +
       gaugeHtml(tr('health.startStop'), d.startStop, 100000, d.startStop != null ? Number(d.startStop).toLocaleString() : '-') +
       gaugeHtml(tr('health.loadUnload'), d.loadUnload, 600000, d.loadUnload != null ? Number(d.loadUnload).toLocaleString() : '-');
-    var errLine = 'Read corr ' + fmtNum(d.readErrCorr) + ' / uncorr ' + fmtNum(d.readErrUncorr) +
-      '  Write corr ' + fmtNum(d.writeErrCorr) + ' / uncorr ' + fmtNum(d.writeErrUncorr) +
+    var errLine = esc(tr('health.readCorr')) + ' ' + fmtNum(d.readErrCorr) + ' / ' + esc(tr('health.readUncorr')) + ' ' + fmtNum(d.readErrUncorr) +
+      '  ' + esc(tr('health.writeCorr')) + ' ' + fmtNum(d.writeErrCorr) + ' / ' + esc(tr('health.writeUncorr')) + ' ' + fmtNum(d.writeErrUncorr) +
       (d.serial ? '  S/N ' + esc(String(d.serial).slice(0,10)) : '');
     var volHtml = '';
     if (d.volumes && d.volumes.length) {
       volHtml = '<div class="muted" style="margin-top:6px">' + esc(tr('rep.volTitle')) + '</div><table>';
       d.volumes.forEach(function(v){
         var pct = v.size && v.free != null && v.size > 0 ? Math.round(100 * (v.size - v.free) / v.size) : null;
-        volHtml += '<tr><td>' + esc(v.letter ? v.letter + ':' : '(no letter)') + '</td><td>' + esc(v.fs || '-') + '</td><td>' + (v.size ? fmtBytes(v.size) : '-') + '</td><td>' + (pct != null ? pct + '% used / ' + fmtBytes(v.free) + ' free' : '-') + '</td></tr>';
+        volHtml += '<tr><td>' + esc(v.letter ? v.letter + ':' : tr('health.noLetter')) + '</td><td>' + esc(v.fs || '-') + '</td><td>' + (v.size ? fmtBytes(v.size) : '-') + '</td><td>' + (pct != null ? esc(tr('health.usedFree', { pct: pct, free: fmtBytes(v.free) })) : '-') + '</td></tr>';
       });
       volHtml += '</table>';
     }
@@ -87,15 +108,15 @@
       var temps = trendArr.map(function(x){ return x.temp; });
       var wears = trendArr.map(function(x){ return x.wear; });
       var errs = trendArr.map(function(x){ return (x.readErrUncorr||0)+(x.writeErrUncorr||0); });
-      trendHtml = '<div class="muted" style="margin-top:8px">Trend (last ' + trendArr.length + '): ' +
-        'Temp ' + sparkline(temps, '#ef5350') + ' ' +
-        'Wear ' + sparkline(wears, '#f4b740') + ' ' +
-        'Err ' + sparkline(errs, '#ab7bff') + '</div>';
+      trendHtml = '<div class="muted" style="margin-top:8px">' + esc(tr('health.trendTitle', { n: trendArr.length })) + ' ' +
+        esc(tr('health.trendTemp')) + ' ' + sparkline(temps, '#ef5350') + ' ' +
+        esc(tr('health.trendWear')) + ' ' + sparkline(wears, '#f4b740') + ' ' +
+        esc(tr('health.trendErr')) + ' ' + sparkline(errs, '#ab7bff') + '</div>';
     }
     var cardEl = el('div', 'health-card');
-    cardEl.innerHTML = '<div class="health-grade ' + gradeClass + '">' + esc(d.grade || '?') + '</div>' +
+    cardEl.innerHTML = '<div class="health-grade ' + gradeClass(code) + '">' + esc(gradeLabel(code, tr)) + '</div>' +
       '<div class="grow"><div><b>' + esc(d.name) + '</b> ' + chips + '</div>' +
-      (d.op && d.op !== 'OK' ? '<div class="issue">Status: ' + esc(d.op) + '</div>' : '') +
+      (d.op && d.op !== 'OK' ? '<div class="issue">' + esc(tr('health.statusLabel', { status: d.op })) + '</div>' : '') +
       (d.issues && d.issues.length ? '<div class="issue">! ' + d.issues.map(esc).join('; ') + '</div>' : '') +
       '<div class="gauges">' + gauges + '</div>' +
       trendHtml +
@@ -121,14 +142,19 @@
 
   // Overall health banner
   function healthBanner(disks, t) {
-    if (!disks || !disks.length) return el('div', 'notice', 'No disk data');
-    var GRADE_RANK = {'Healthy':0,'健康':0,'Notice':1,'注意':1,'Warning':2,'警告':2,'Danger':3,'危险':3};
+    var tr = t || function(k){ return k; };
+    if (!disks || !disks.length) return el('div', 'notice', tr('health.noData'));
     var worst = null;
-    disks.forEach(function(d){ if (!worst || (GRADE_RANK[d.grade]||0) > (GRADE_RANK[worst.grade]||0)) worst = d; });
-    var cnt = { ok: disks.filter(function(d){ return d.grade==='Healthy'||d.grade==='健康'; }).length, warn: disks.filter(function(d){ return d.grade==='Notice'||d.grade==='注意'||d.grade==='Warning'||d.grade==='警告'; }).length, danger: disks.filter(function(d){ return d.grade==='Danger'||d.grade==='危险'; }).length };
+    disks.forEach(function(d){ if (!worst || (GRADE_RANK[gradeCode(d)] || 0) > (GRADE_RANK[gradeCode(worst)] || 0)) worst = d; });
+    var cnt = {
+      ok: disks.filter(function(d){ return gradeCode(d) === 'healthy'; }).length,
+      warn: disks.filter(function(d){ var c = gradeCode(d); return c === 'notice' || c === 'warning'; }).length,
+      danger: disks.filter(function(d){ return gradeCode(d) === 'danger'; }).length
+    };
+    var worstCode = gradeCode(worst);
     var banner = el('div', 'card health-banner');
-    banner.innerHTML = '<span class="health-grade ' + (worst.grade==='Healthy'||worst.grade==='健康' ? 'grade-ok' : worst.grade==='Notice'||worst.grade==='注意' ? 'grade-note' : worst.grade==='Warning'||worst.grade==='警告' ? 'grade-warn' : 'grade-danger') + '">' + esc(worst.grade) + '</span>' +
-      '<b>' + esc((t||function(k){return k;})('rep.healthOverall')) + ': ' + esc(worst.grade) + '</b>' +
+    banner.innerHTML = '<span class="health-grade ' + gradeClass(worstCode) + '">' + esc(gradeLabel(worstCode, tr)) + '</span>' +
+      '<b>' + esc(tr('rep.healthOverall')) + ': ' + esc(gradeLabel(worstCode, tr)) + '</b>' +
       (worst.issues && worst.issues.length ? '<span class="muted"> - ' + esc(worst.issues[0]) + '</span>' : '') +
       '<span class="chip">OK ' + cnt.ok + '</span>' +
       (cnt.warn ? '<span class="chip" style="color:var(--warn)">! ' + cnt.warn + '</span>' : '') +
@@ -145,6 +171,7 @@
     sparkline: sparkline,
     card: card,
     itemList: itemList,
+    gradeCode: gradeCode,
     healthCard: healthCard,
     healthBanner: healthBanner
   };

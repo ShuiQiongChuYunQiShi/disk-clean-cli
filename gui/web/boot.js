@@ -16,6 +16,6 @@
   }).catch(function (e) {
     // 404 = 还没有报告（首次使用，正常）；其他错误（401/5xx/网络）不能静默吞掉
     if (e && e.status === 404) return;
-    DC.toast('读取最近报告失败：' + (e && e.message ? e.message : e), 'err');
+    DC.toast(DC.t('home.reportLoadFailed', { msg: e && e.message ? e.message : e }), 'err');
   });
 })();

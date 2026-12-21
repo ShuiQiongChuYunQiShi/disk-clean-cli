@@ -7,6 +7,24 @@
   DC.views = DC.views || {};
 
   var lastPlan = null;
+  function showOrgError(msg) {
+    var box = $('tab-organize');
+    if (!box) return;
+    var e = box.querySelector('.org-error');
+    if (!e) {
+      e = el('div', 'notice org-error');
+      e.setAttribute('role', 'alert');
+      e.style.color = 'var(--danger)';
+      box.insertBefore(e, box.children[2] || null);
+    }
+    e.textContent = msg;
+    e.classList.remove('hidden');
+  }
+  function clearOrgError() {
+    var box = $('tab-organize');
+    var e = box && box.querySelector('.org-error');
+    if (e) { e.textContent = ''; e.classList.add('hidden'); }
+  }
   function renderOrganize() {
     var box = $('tab-organize');
     box.innerHTML = '';
@@ -14,29 +32,46 @@
     var backBtn = el('button', 'btn small', '← ' + t('rep.tabOverview'));
     backBtn.onclick = function(){ DC.switchView('home'); DC.home.switchReportTab('organize'); };
     nav.appendChild(backBtn);
-    nav.appendChild(el('span', 'muted', '整理建议 / 主页整理 Tab 互通'));
+    nav.appendChild(el('span', 'muted', t('org.backLabel')));
     box.appendChild(nav);
     var row = el('div', 'row gap');
     var planBtn = el('button', 'btn', t('sugg.organize'));
-    var incProg = el('button', 'btn', '包含程序目录');
+    planBtn.setAttribute('data-org-action', 'plan');
+    var incProg = el('button', 'btn', t('org.includeProgramBtn'));
+    incProg.setAttribute('data-org-action', 'program');
     row.appendChild(planBtn); row.appendChild(incProg);
     box.appendChild(row);
+    var errBox = el('div', 'notice org-error hidden');
+    errBox.setAttribute('role', 'alert');
+    errBox.style.color = 'var(--danger)';
+    box.appendChild(errBox);
 
     planBtn.onclick = function () { runOrganizePlan(false); };
     incProg.onclick = function () {
-      confirmModal('包含程序目录（高风险）', '<p>将把程序/游戏目录也加入整理计划。移动程序目录会重写快捷方式，可能影响已安装程序。</p><p class="muted">生成计划后仍可逐项勾选并先预览再执行。</p>', '生成计划', function () { runOrganizePlan(true); });
+      confirmModal(t('org.includeProgramTitle'),
+        '<p>' + esc(t('org.includeProgramBody')) + '</p><p class="muted">' + esc(t('org.includeProgramHint')) + '</p>',
+        t('org.includeProgramConfirm'), function () { runOrganizePlan(true); });
     };
 
     if (lastPlan) renderPlanTable(box, lastPlan);
-    else box.appendChild(el('div', 'notice', '运行 plan 生成整理计划（只读预览）。'));
+    else box.appendChild(el('div', 'notice', t('org.planHint')));
   }
 
   function runOrganizePlan(includeProgram) {
+    var box = $('tab-organize');
+    var btns = box.querySelectorAll('[data-org-action]');
+    btns.forEach(function (b) { b.disabled = true; });
+    clearOrgError();
     api('/api/organize', { cmd: 'plan', includeProgram: includeProgram }).then(function (j) {
+      btns.forEach(function (b) { b.disabled = false; });
       lastPlan = j.items || [];
-      toast((j.note || '') + ' — ' + lastPlan.length + ' 项', 'ok');
-      renderPlanTable($('tab-organize'), lastPlan, j.note);
-    }).catch(function (e) { toast(e.message, 'err'); });
+      toast((j.note || '') + ' — ' + lastPlan.length, 'ok');
+      renderPlanTable(box, lastPlan, j.note);
+    }).catch(function (e) {
+      btns.forEach(function (b) { b.disabled = false; });
+      showOrgError(t('org.planFailed', { msg: e.message }));
+      toast(e.message, 'err');
+    });
   }
 
   function renderPlanTable(box, items, note) {
@@ -44,15 +79,17 @@
     if (old) old.remove();
     var wrap = el('div', 'plan-table');
     if (note) wrap.appendChild(el('p', 'muted', esc(note)));
-    if (items.length === 0) { wrap.appendChild(el('div', 'notice', '（无整理计划）')); box.appendChild(wrap); return; }
+    if (items.length === 0) { wrap.appendChild(el('div', 'notice', t('org.noPlan'))); box.appendChild(wrap); return; }
     var tbl = el('table');
-    tbl.innerHTML = '<tr><th></th><th>路径</th><th>分类</th><th>大小</th></tr>';
+    tbl.innerHTML = '<tr><th></th><th>' + esc(t('org.colPath')) + '</th><th>' + esc(t('org.colCategory')) + '</th><th>' + esc(t('org.colSize')) + '</th></tr>';
     items.forEach(function (it, i) {
       var tr = el('tr');
       tr.innerHTML = '<td><input type="checkbox" class="plan-check" checked></td>' +
         '<td>' + esc(it.src) + ' <span class="muted">→</span> ' + esc(it.dst) + '</td>' +
         '<td>' + esc(it.kind || 'file') + (it.warn ? ' <span class="muted" style="color:var(--warn)">⚠</span>' : '') + '</td>' +
         '<td>' + fmtBytes(it.bytes) + '</td>';
+      var ck = tr.querySelector('.plan-check');
+      if (ck) ck.setAttribute('aria-label', t('org.selectItem', { path: it.src || '' }));
       tbl.appendChild(tr);
     });
     wrap.appendChild(tbl);
@@ -62,31 +99,42 @@
     var rbBtn = el('button', 'btn', t('common.rollback'));
     btnRow.appendChild(previewBtn); btnRow.appendChild(applyBtn); btnRow.appendChild(rbBtn);
     wrap.appendChild(btnRow);
+    function setBusy(b) { previewBtn.disabled = b; applyBtn.disabled = b; rbBtn.disabled = b; }
 
     previewBtn.onclick = function () {
       var sel = selectedPlanItems();
-      if (sel.length === 0) { toast('请至少勾选一项', 'err'); return; }
+      if (sel.length === 0) { toast(t('org.selectRequired'), 'err'); return; }
+      setBusy(true);
+      clearOrgError();
       api('/api/organize', { cmd: 'apply', items: sel, dryRun: true }).then(function (j) {
-        confirmModal('预览整理', '<p>' + esc(j.note || '') + '</p>', 'OK', null, false);
-      }).catch(function (e) { toast(e.message, 'err'); });
+        setBusy(false);
+        confirmModal(t('org.previewTitle'), '<p>' + esc(j.note || '') + '</p>', t('common.ok'), null, false);
+      }).catch(function (e) { setBusy(false); showOrgError(e.message); toast(e.message, 'err'); });
     };
     applyBtn.onclick = function () {
       var sel = selectedPlanItems();
-      if (sel.length === 0) { toast('请至少勾选一项', 'err'); return; }
-      confirmModal('确认执行整理（移动目录，可回滚）', '<p class="mono">' + sel.length + ' 项将被移动。程序目录移动后快捷方式会被重写。</p>', t('common.run'), function () {
+      if (sel.length === 0) { toast(t('org.selectRequired'), 'err'); return; }
+      confirmModal(t('org.applyConfirmTitle'), '<p class="mono">' + esc(t('org.applyConfirmBody', { n: sel.length })) + '</p>', t('common.run'), function () {
+        setBusy(true);
+        clearOrgError();
         api('/api/organize', { cmd: 'apply', items: sel, dryRun: false }).then(function (j) {
-          if (j.partial) toast('⚠ ' + (j.note || '') + (j.failed && j.failed.length ? '（失败 ' + j.failed.length + ' 项）' : ''), 'err');
-          else toast('✔ ' + (j.note || '') + (j.failed && j.failed.length ? '（失败 ' + j.failed.length + ' 项）' : ''), 'ok');
-          if (j.restorePointWarning) toast('⚠ 还原点：' + j.restorePointWarning, 'err');
-        }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
+          setBusy(false);
+          var failed = j.failed && j.failed.length ? t('org.failedCount', { n: j.failed.length }) : '';
+          if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: failed }), 'err');
+          else toast(t('org.applyDone', { note: j.note || '', failed: failed }), 'ok');
+          if (j.restorePointWarning) toast(t('rep.restorePointWarn', { msg: j.restorePointWarning }), 'err');
+        }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
       });
     };
     rbBtn.onclick = function () {
-      confirmModal('回滚上一批整理', '<p>将恢复最近一次整理（含快捷方式还原）。</p>', t('common.rollback'), function () {
+      confirmModal(t('org.rollbackConfirmTitle'), '<p>' + esc(t('org.rollbackConfirmBody')) + '</p>', t('common.rollback'), function () {
+        setBusy(true);
+        clearOrgError();
         api('/api/organize', { cmd: 'rollback', dryRun: false }).then(function (j) {
-          if (j.partial) toast('⚠ ' + (j.note || ''), 'err');
+          setBusy(false);
+          if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: '' }), 'err');
           else toast('✔ ' + (j.note || ''), 'ok');
-        }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
+        }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
       });
     };
     box.appendChild(wrap);

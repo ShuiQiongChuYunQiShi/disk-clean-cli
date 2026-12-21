@@ -34,7 +34,7 @@
       <button class="nav-item" data-view="audit">&#9776; <span data-i18n="nav.audit">审计</span></button>
     </nav>
     <div class="sidebar-foot">
-      <button id="langBtn" title="切换语言">EN</button>
+      <button id="langBtn" title="切换语言" data-i18n-title="lang.switch" data-i18n-aria-label="lang.switch">EN</button>
       <span class="foot-note" data-i18n="foot.admin">需要管理员权限</span>
     </div>
   </aside>
@@ -73,12 +73,12 @@
       <div id="homeReport" class="hidden">
         <div id="scanRange" class="scan-range"></div>
         <div id="reportTabs" class="rep-tabs" role="tablist">
-          <button class="rep-tab on" data-rtab="overview" role="tab" aria-selected="true" data-i18n="rep.tabOverview">概览</button>
-          <button class="rep-tab" data-rtab="clean" role="tab" aria-selected="false" data-i18n="rep.tabClean">清理中心</button>
-          <button class="rep-tab" data-rtab="dupes" role="tab" aria-selected="false" data-i18n="rep.tabDupes">重复文件</button>
-          <button class="rep-tab" data-rtab="organize" role="tab" aria-selected="false" data-i18n="rep.tabOrganize">整理建议</button>
+          <button id="rtabBtn-overview" class="rep-tab on" data-rtab="overview" role="tab" aria-selected="true" aria-controls="rtab-overview" data-i18n="rep.tabOverview">概览</button>
+          <button id="rtabBtn-clean" class="rep-tab" data-rtab="clean" role="tab" aria-selected="false" aria-controls="rtab-clean" tabindex="-1" data-i18n="rep.tabClean">清理中心</button>
+          <button id="rtabBtn-dupes" class="rep-tab" data-rtab="dupes" role="tab" aria-selected="false" aria-controls="rtab-dupes" tabindex="-1" data-i18n="rep.tabDupes">重复文件</button>
+          <button id="rtabBtn-organize" class="rep-tab" data-rtab="organize" role="tab" aria-selected="false" aria-controls="rtab-organize" tabindex="-1" data-i18n="rep.tabOrganize">整理建议</button>
         </div>
-        <div id="rtab-overview" class="rep-pane">
+        <div id="rtab-overview" class="rep-pane" role="tabpanel" aria-labelledby="rtabBtn-overview">
           <div class="row gap wrap">
             <div class="stat-card"><div class="stat-num" id="statTotal">-</div><div class="stat-label" data-i18n="home.statTotal">总大小</div></div>
             <div class="stat-card"><div class="stat-num" id="statFiles">-</div><div class="stat-label" data-i18n="home.statFiles">文件</div></div>
@@ -91,9 +91,9 @@
             <div id="categoryChart" class="chart"></div>
           </div>
         </div>
-        <div id="rtab-clean" class="rep-pane hidden"></div>
-        <div id="rtab-dupes" class="rep-pane hidden"></div>
-        <div id="rtab-organize" class="rep-pane hidden"></div>
+        <div id="rtab-clean" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-clean"></div>
+        <div id="rtab-dupes" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-dupes"></div>
+        <div id="rtab-organize" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-organize"></div>
       </div>
     </section>
 

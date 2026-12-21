@@ -27,7 +27,7 @@
     if (j.roots && j.roots.length) out.appendChild(el('div', 'muted', esc(t('similar.rootsUsed') + j.roots.join('、'))));
     if (j.truncated) out.appendChild(el('div', 'notice', esc(t('similar.truncated'))));
     if (j.groupsTruncated) {
-      out.appendChild(el('div', 'notice', esc(t('similar.groupsTruncated').replace('{n}', String((j.groups || []).length)))));
+      out.appendChild(el('div', 'notice', esc(t('similar.groupsTruncated', { n: (j.groups || []).length }))));
     }
     var sk = j.skipped || {};
     var skipParts = Object.keys(sk).filter(function (k) { return k !== 'notImage' && sk[k] > 0; })
@@ -104,7 +104,11 @@
       }).catch(function (e) {
         btn.disabled = false;
         out.innerHTML = '';
-        out.appendChild(el('div', 'notice', esc('✗ ' + e.message)));
+        var errBox = el('div', 'notice');
+        errBox.setAttribute('role', 'alert');
+        errBox.style.color = 'var(--danger)';
+        errBox.textContent = t('similar.failed', { msg: e.message });
+        out.appendChild(errBox);
         toast(e.message, 'err');
       });
     };
