@@ -314,6 +314,7 @@ function doctor() {
   // 两个渠道必须分开报：GitHub Release 与 npm 各自独立发布，混在一个“已是最新”
   // 里会误导（2026-12-16 复盘：Release 最新 v0.8.1、npm 仍 0.7.1，却显示“已是最新”）。
   {
+    const currentVersion = require('../lib/version.js').VERSION;
     const ghBin = ghCli || 'gh';
     const apiArgs = ['api', 'repos/ShuiQiongChuYunQiShi/disk-clean-cli/releases/latest', '--jq', '.tag_name'];
     // 先带 token；token 失效时退回匿名（公共仓库只读不需要凭据），
