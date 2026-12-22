@@ -258,11 +258,11 @@ disk-clean mcp
 | `audit` | Show the JSONL audit log. |
 | `config` | Rules config: exclude prefixes, thresholds, retention, and `scan.mftPrepass` (default true). |
 | `schedule` | Scheduled scans via Windows Task Scheduler (`remove` previews unless `--yes`). |
-| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. |
+| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. Repeat runs use an incremental USN-journal cache (`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`); `--refresh` ignores it and re-reads the whole $MFT. The cache only accelerates MFT-derived views — the full walk and every clean/organize/dedup decision always run live. Any uncertainty (no admin, non-NTFS, USN unavailable, journal wrap/reset, failed validation) silently falls back to a full read. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
 | `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--max-file-bytes` default 64MB, `--max-pixels` default 40MP, `--json`). Oversized images go to `skipped.tooLarge`/`tooManyPixels`; known unsupported formats (webp/gif/bmp/tif/heic) are counted in `skipped.unsupportedFormat`. Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
 | `oddities [roots...]` | Read-only odd-file detection: empty files, unreadable files (open/read errors with code) and broken symlinks/junctions. `--max-items`, `--max-files`, `--min-age-days`, `--json`. Skips protected/cloud dirs, never deletes. Also `disk_oddities` MCP tool and GUI Odd Files tab. |
-| `quota [drive]` | Per-user quota analysis via MFT (needs admin; defaults to `C:` with an explicit notice): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
+| `quota [drive]` | Per-user quota analysis via MFT (needs admin; defaults to `C:` with an explicit notice): users ranked + per-user Downloads/Documents/Desktop/... breakdown. Shares the incremental MFT cache; `--refresh` forces a full re-read. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
 | `mcp` | Start the **MCP server** (stdio, 17 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
@@ -332,7 +332,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (41 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (42 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```

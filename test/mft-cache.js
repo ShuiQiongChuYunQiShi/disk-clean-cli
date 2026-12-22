@@ -1,0 +1,477 @@
+// test/mft-cache.js — MFT 增量缓存（版本 L）
+//
+// 为什么需要合成 NTFS 镜像：真实 $MFT 读取需要管理员权限和整盘，CI 上不可重复。
+// 这里在临时目录里造一个最小 NTFS 卷镜像（引导扇区 + $MFT runlist + 若干 MFT 记录），
+// 通过注入 openVolume/readSync/usn 让 mftscan.scan 走**真实**的缓存编排路径：
+//   全量读取 → 写快照 → 命中 → USN 重放 → 脏记录重读 → 用同一个 deriveResult 重算。
+// 断言的核心是“增量结果必须与全量结果逐字段相等”，以及任何不确定因素都回退全量。
+'use strict';
+require('./_isolate.js');
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const mft = require('../lib/mftscan.js');
+const mftcache = require('../lib/mftcache.js');
+const usnLib = require('../lib/usn.js');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+let n = 0;
+
+// ---------------- 合成 NTFS 镜像 ----------------
+const BPS = 512, SPC = 8, CLUSTER = BPS * SPC, MFT_LCN = 4, MAX_RECS = 32;
+const RUN_CLUSTERS = Math.ceil(MAX_RECS * 1024 / CLUSTER);
+const MFT_OFF = MFT_LCN * CLUSTER;
+
+function align8(n) { return (n + 7) & ~7; }
+
+// 构造一条 MFT 记录：FILE 头 + 可选 FILE_NAME + 可选 DATA + 结束标记。
+function mkRecord(o) {
+  const rec = Buffer.alloc(1024, 0);
+  rec.write('FILE', 0, 'ascii');
+  rec.writeUInt16LE(0x38, 20); // firstAttr
+  const inUse = o.inUse !== false;
+  rec.writeUInt16LE(inUse ? (o.isDir ? 3 : 1) : 0, 22);
+  rec.writeUInt32LE(o.recNo !== undefined ? o.recNo : 0, 44);
+  let off = 0x38;
+  if (o.name) {
+    const nameBuf = Buffer.from(o.name, 'utf16le');
+    const vLen = 66 + nameBuf.length;
+    const aLen = align8(24 + vLen);
+    rec.writeUInt32LE(0x30, off);
+    rec.writeUInt32LE(aLen, off + 4);
+    rec.writeUInt8(0, off + 8);         // resident
+    rec.writeUInt16LE(24, off + 10);    // name offset
+    rec.writeUInt32LE(vLen, off + 16);  // value length
+    rec.writeUInt16LE(24, off + 20);    // value offset
+    const vp = off + 24;
+    rec.writeUInt32LE(o.parent === undefined ? 5 : o.parent, vp); // 父目录记录号（低 32 位）
+    rec.writeUInt8(nameBuf.length / 2, vp + 64);
+    rec.writeUInt8(3, vp + 65); // Win32&DOS
+    nameBuf.copy(rec, vp + 66);
+    off += aLen;
+  }
+  if (o.run) {
+    // 非驻留 DATA：runlist 编码 lcn/clusters（单字节偏移/长度足够本测试）
+    const aLen = 72;
+    rec.writeUInt32LE(0x80, off);
+    rec.writeUInt32LE(aLen, off + 4);
+    rec.writeUInt8(1, off + 8);           // non-resident
+    rec.writeUInt32LE(64, off + 32);      // runlist offset
+    rec.writeBigUInt64LE(BigInt(o.run.clusters * CLUSTER), off + 40); // allocated
+    rec.writeBigUInt64LE(BigInt(o.run.clusters * CLUSTER), off + 48); // real
+    let rp = off + 64;
+    rec.writeUInt8(0x11, rp++);           // lenBytes=1, offBytes=1
+    rec.writeUInt8(o.run.clusters, rp++);
+    rec.writeUInt8(o.run.lcn, rp++);
+    rec.writeUInt8(0, rp++);              // 结束
+    off += aLen;
+  } else if (o.size !== undefined && o.size !== null) {
+    const aLen = 72;
+    rec.writeUInt32LE(0x80, off);
+    rec.writeUInt32LE(aLen, off + 4);
+    rec.writeUInt8(1, off + 8);
+    rec.writeUInt32LE(64, off + 32);
+    rec.writeBigUInt64LE(BigInt(o.size), off + 40);
+    rec.writeBigUInt64LE(BigInt(o.size), off + 48);
+    rec.writeUInt8(0x01, off + 64); // 一个稀疏 run：长度 1，无 LCN 偏移
+    rec.writeUInt8(1, off + 65);
+    rec.writeUInt8(0, off + 66);
+    off += aLen;
+  }
+  rec.writeUInt32LE(0xFFFFFFFF, off);
+  return rec;
+}
+
+function makeImage(dir, records, opts) {
+  const o = opts || {};
+  const totalClusters = MFT_LCN + RUN_CLUSTERS + 2;
+  const buf = Buffer.alloc(totalClusters * CLUSTER, 0);
+  buf.write('NTFS', 3, 'ascii');
+  buf.writeUInt16LE(BPS, 11);
+  buf.writeUInt8(SPC, 13);
+  buf.writeBigUInt64LE(BigInt(totalClusters * CLUSTER / BPS), 40);
+  buf.writeBigUInt64LE(BigInt(MFT_LCN), 48);
+  buf.writeBigUInt64LE(o.serial !== undefined ? BigInt(o.serial) : 0x12345678n, 72);
+  mkRecord({ recNo: 0, run: { lcn: MFT_LCN, clusters: RUN_CLUSTERS } }).copy(buf, MFT_OFF);
+  for (const r of records) mkRecord(r).copy(buf, MFT_OFF + r.recNo * 1024);
+  const file = path.join(dir, o.name || 'vol.img');
+  fs.writeFileSync(file, buf);
+  return { file: file, cache: path.join(dir, (o.name || 'vol') + '.cache') };
+}
+
+function writeRecord(img, r) {
+  const fd = fs.openSync(img.file, 'r+');
+  try { fs.writeSync(fd, mkRecord(r), 0, 1024, MFT_OFF + r.recNo * 1024); }
+  finally { fs.closeSync(fd); }
+}
+function clearRecord(img, recNo) {
+  const fd = fs.openSync(img.file, 'r+');
+  try { fs.writeSync(fd, Buffer.alloc(1024), 0, 1024, MFT_OFF + recNo * 1024); }
+  finally { fs.closeSync(fd); }
+}
+
+// 与 mft.openVolume 同布局，但读的是普通镜像文件（测试无需管理员）。
+function openImage(file) {
+  const fd = fs.openSync(file, 'r');
+  const boot = Buffer.alloc(512);
+  fs.readSync(fd, boot, 0, 512, 0);
+  const bps = boot.readUInt16LE(11), spc = boot.readUInt8(13);
+  const mftLcn = Number(boot.readBigUInt64LE(48));
+  const totalSectors = Number(boot.readBigUInt64LE(40));
+  return {
+    fd: fd, bps: bps, spc: spc, clusterSize: bps * spc, mftOff: mftLcn * bps * spc,
+    volumeBytes: totalSectors * bps, volumeSerial: boot.readBigUInt64LE(72).toString(16),
+  };
+}
+
+// ---------------- 假 USN 日志 ----------------
+function makeUsn() {
+  const st = {
+    journalId: 4242n, firstUsn: 0n, nextUsn: 100n, lowestValidUsn: 0n,
+    maxUsn: 1n << 62n, changes: [], reads: 0,
+  };
+  return {
+    st: st,
+    queryJournal() {
+      return {
+        ok: true, journalId: st.journalId.toString(16),
+        firstUsn: st.firstUsn.toString(), nextUsn: st.nextUsn.toString(),
+        lowestValidUsn: st.lowestValidUsn.toString(), maxUsn: st.maxUsn.toString(),
+        maximumSize: '0', allocationDelta: '0', source: 'fake',
+      };
+    },
+    readChanges(drive, start, end) {
+      st.reads++;
+      const s = BigInt(start), e = BigInt(end);
+      if (s < st.firstUsn || s < st.lowestValidUsn) return { ok: false, code: 'JOURNAL_TRUNCATED', error: 'truncated' };
+      const dirty = new Set();
+      for (const c of st.changes) if (BigInt(c.usn) >= s && BigInt(c.usn) < e) dirty.add(c.recNo);
+      return { ok: true, dirty: dirty, records: [], bytes: 0 };
+    },
+    change(recNo, usn) { st.changes.push({ recNo: recNo, usn: usn === undefined ? st.nextUsn : usn }); },
+    advance(k) { st.nextUsn += BigInt(k || 1); },
+  };
+}
+
+function scanImg(img, usn, extra) {
+  return mft.scan('D:', Object.assign({
+    openVolume: function () { return openImage(img.file); },
+    usn: usn,
+    cacheFile: img.cache,
+  }, extra || {}));
+}
+
+// 比较“可重建结果”：去掉本次调用瞬时字段与时间戳。
+function comparable(r) {
+  const c = JSON.parse(JSON.stringify(r));
+  delete c.elapsedMs;
+  delete c.cache;
+  if (c.summary) delete c.summary.scannedAt;
+  return c;
+}
+function sameResult(a, b, label) {
+  assert(JSON.stringify(comparable(a)) === JSON.stringify(comparable(b)),
+    label + '：增量结果必须与全量结果逐字段相等\n  增量=' + JSON.stringify(comparable(a)).slice(0, 400) +
+    '\n  全量=' + JSON.stringify(comparable(b)).slice(0, 400));
+}
+
+// 基础记录集（避开记录号 5 = NTFS 根）
+function baseRecords() {
+  return [
+    { recNo: 1, isDir: true, name: 'Users', parent: 5 },
+    { recNo: 2, isDir: true, name: 'Alice', parent: 1 },
+    { recNo: 3, name: 'a.txt', parent: 2, size: 1000 },
+    { recNo: 4, name: 'b.log', parent: 2, size: 2000 },
+    { recNo: 6, isDir: true, name: 'Games', parent: 5 },
+    { recNo: 7, name: 'g.dat', parent: 6, size: 5000 },
+    { recNo: 8, name: '$Secure', parent: 9, size: 4096 },
+    { recNo: 10, isDir: true, name: 'deep', parent: 6 },
+    { recNo: 11, name: 'd.bin', parent: 10, size: 700 },
+  ];
+}
+const CAT = { txt: '文档', log: '日志', dat: '数据', bin: '其他' };
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mftcache-'));
+try {
+  // ================= 1. 快照编解码（纯函数） =================
+  {
+    const meta = {
+      drive: 'D:', volumeSerial: 'abcdef', journalId: '10f', nextUsn: '12345678901234',
+      firstUsnAtSave: '0', bps: 512, spc: 8, clusterSize: 4096, volumeBytes: 1e12,
+      mftOff: 4096, recordCount: 3, rulesFingerprint: 'abc', updatedAt: '2026-12-22T00:00:00Z',
+    };
+    const map = new Map([
+      [1, { recNo: 1, isDir: true, sysfile: false, name: '目录', parentRef: 5, size: 0, haveSize: true }],
+      [2, { recNo: 2, isDir: false, sysfile: false, name: 'a.txt', parentRef: 1, size: 123456789, haveSize: true }],
+      [3, { recNo: 3, isDir: false, sysfile: true, name: '$X', parentRef: null, size: 7, haveSize: true }],
+    ]);
+    const buf = mftcache.encodeSnapshot(meta, { ok: true, summary: { x: 1 } }, map, {});
+    const dec = mftcache.decodeSnapshot(buf);
+    assert(dec.ok, '快照解码应成功：' + dec.error);
+    assert(dec.meta.drive === 'D:' && dec.meta.recordCount === 3, 'meta 往返');
+    const res = mftcache.inflateResult(dec);
+    assert(res.ok && res.result.summary.x === 1, '结果区往返');
+    const recs = mftcache.inflateRecords(dec);
+    assert(recs.ok && recs.map.size === 3, '记录区往返：' + recs.error);
+    assert(recs.map.get(2).size === 123456789 && recs.map.get(2).name === 'a.txt', '记录字段往返');
+    assert(recs.map.get(1).isDir === true && recs.map.get(3).sysfile === true && recs.map.get(1).parentRef === 5, '标志位往返');
+    assert(recs.map.get(3).parentRef === null, 'null parentRef 往返');
+    // 孤立代理项（NTFS 合法、UTF-8 不合法）：UTF-16LE 存储必须原样保留
+    const lone = new Map([[9, { recNo: 9, isDir: false, sysfile: false, name: 'x\uD800y', parentRef: 5, size: 1, haveSize: true }]]);
+    const meta9 = Object.assign({}, meta, { recordCount: 1 });
+    const dec9 = mftcache.decodeSnapshot(mftcache.encodeSnapshot(meta9, {}, lone, {}));
+    const r9 = mftcache.inflateRecords(dec9);
+    assert(r9.ok && r9.map.get(9).name === 'x\uD800y', '孤立代理项必须无损往返（UTF-8 会替换成 U+FFFD）');
+    // 损坏：翻转一个字节 → 校验和失败
+    const bad = Buffer.from(buf); bad[20] ^= 0xFF;
+    assert(!mftcache.decodeSnapshot(bad).ok, '翻转字节必须被校验和拒绝');
+    const trunc = buf.subarray(0, buf.length - 10);
+    assert(!mftcache.decodeSnapshot(trunc).ok, '截断文件必须被拒绝');
+    const badCount = Object.assign({}, meta, { recordCount: 4 });
+    const decBad = mftcache.decodeSnapshot(mftcache.encodeSnapshot(badCount, {}, map, {}));
+    assert(decBad.ok && !mftcache.inflateRecords(decBad).ok, '记录数与头部不一致必须被拒绝');
+    n++;
+  }
+
+  // ================= 2. planUpdate 失效矩阵（纯函数） =================
+  {
+    const meta = {
+      drive: 'D:', volumeSerial: 'aa', journalId: '10', nextUsn: '100', firstUsnAtSave: '0',
+      bps: 512, spc: 8, clusterSize: 4096, volumeBytes: 100, mftOff: 4096, recordCount: 1,
+      rulesFingerprint: 'fp', updatedAt: 't',
+    };
+    const geom = { drive: 'D:', bps: 512, spc: 8, clusterSize: 4096, volumeBytes: 100, mftOff: 4096 };
+    const j = { ok: true, journalId: '10', firstUsn: '0', nextUsn: '100', lowestValidUsn: '0' };
+    assert(mftcache.planUpdate({ meta, journal: j, geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).mode === 'hit', '无变化应命中');
+    assert(mftcache.planUpdate({ meta, journal: j, geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'other' }).reason === 'rules-changed', '规则变化应重算而非命中');
+    assert(mftcache.planUpdate({ meta, journal: Object.assign({}, j, { nextUsn: '150' }), geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).mode === 'incremental', '有新变更应增量');
+    assert(mftcache.planUpdate({ meta, journal: Object.assign({}, j, { journalId: '11' }), geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'journal-id-changed', '日志 ID 变化必须失效');
+    assert(mftcache.planUpdate({ meta, journal: Object.assign({}, j, { firstUsn: '200', lowestValidUsn: '200', nextUsn: '300' }), geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'journal-wrapped', '日志回绕必须失效');
+    assert(mftcache.planUpdate({ meta, journal: j, geometry: geom, volumeSerial: 'bb', rulesFingerprint: 'fp' }).reason === 'volume-serial-changed', '卷序列号变化必须失效');
+    assert(mftcache.planUpdate({ meta, journal: j, geometry: Object.assign({}, geom, { mftOff: 8192 }), volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'geometry-changed:mftOff', '几何变化必须失效');
+    assert(mftcache.planUpdate({ meta, journal: Object.assign({}, j, { nextUsn: '50' }), geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'checkpoint-ahead-of-journal', '检查点超前必须失效');
+    assert(mftcache.planUpdate({ meta, journal: { ok: false }, geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'usn-unavailable', 'USN 不可用必须失效');
+    assert(mftcache.planUpdate({ meta: null, journal: j, geometry: geom, volumeSerial: 'aa', rulesFingerprint: 'fp' }).reason === 'no-snapshot', '无快照');
+    n++;
+  }
+
+  // ================= 3. USN 记录解析（纯函数） =================
+  {
+    function usnRec(o) {
+      const nameBuf = Buffer.from(o.name, 'utf16le');
+      const recLen = align8(60 + nameBuf.length);
+      const b = Buffer.alloc(recLen, 0);
+      b.writeUInt32LE(recLen, 0);
+      b.writeUInt16LE(o.major === undefined ? 2 : o.major, 4);
+      b.writeBigUInt64LE(o.fileRef, 8);
+      b.writeBigUInt64LE(o.parent || 5n, 16);
+      b.writeBigInt64LE(BigInt(o.usn), 24);
+      b.writeUInt32LE(o.reason || 0x100, 40);
+      b.writeUInt16LE(nameBuf.length, 56);
+      b.writeUInt16LE(60, 58);
+      nameBuf.copy(b, 60);
+      return b;
+    }
+    const buf = Buffer.concat([
+      usnRec({ fileRef: (7n << 48n) | 123n, usn: 100, name: 'a.txt' }),
+      usnRec({ fileRef: 456n, usn: 101, name: '目录' }),
+    ]);
+    const p = usnLib.parseUsnRecords(buf);
+    assert(p.ok && p.dirty.size === 2 && p.dirty.has(123) && p.dirty.has(456), 'USN 记录应解析出低 48 位记录号：' + JSON.stringify(Array.from(p.dirty || [])));
+    assert(p.records[1].name === '目录', 'USN 文件名应正确解码');
+    const pEnd = usnLib.parseUsnRecords(buf, { endUsn: 101 });
+    assert(pEnd.ok && pEnd.dirty.size === 1 && pEnd.dirty.has(123), 'endUsn 之后的记录不应计入脏集合');
+    const pTrunc = usnLib.parseUsnRecords(buf.subarray(0, buf.length - 5));
+    assert(!pTrunc.ok && pTrunc.code === 'TRUNCATED', '截断的 USN 流必须被拒绝');
+    const pV3 = usnLib.parseUsnRecords(usnRec({ fileRef: 1n, usn: 1, name: 'x', major: 3 }));
+    assert(!pV3.ok && pV3.code === 'UNSUPPORTED_VERSION', 'V3 记录必须被明确拒绝');
+    n++;
+  }
+
+  // ================= 4. fsutil 输出解析（纯函数） =================
+  {
+    const en = [
+      'Usn Journal ID   :          0x01d9a5a5b0c0d0e0',
+      'First Usn        :                 0x0',
+      'Next Usn         :         0x1a2b3c4d',
+      'Lowest Valid Usn :                 0x0',
+      'Max Usn          :        0x7fffffffffff',
+      'Maximum Size     :        0x4000000',
+      'Allocation Delta :        0x800000',
+    ].join('\r\n');
+    const p = usnLib.parseFsutilJournal(en);
+    assert(p.ok && p.journalId === '1d9a5a5b0c0d0e0' && p.nextUsn === String(0x1a2b3c4d), '英文 fsutil 输出应被解析：' + JSON.stringify(p));
+    // 本机实测的中文措辞（Windows 11）：注意“最低的有效 Usn”“分配差”，
+    // 与直译不同；解析必须按语义匹配而不是钉死一种翻译。
+    const zh = [
+      'Usn 日志 ID   : 0x01d9a1c6f46a8891',
+      '第一个 Usn        : 0x00000002a3000000',
+      '下一个 Usn         : 0x00000002a543ae60',
+      '最低的有效 Usn : 0x0000000000000000',
+      '最大 Usn          : 0x00000fffffff0000',
+      '最大大小     : 0x0000000002000000 (32.0 MB)',
+      '分配差 : 0x0000000000800000 ( 8.0 MB)',
+      '支持的最小记录版本: 2',
+      '支持的最大记录版本: 4',
+      '写入范围跟踪: 已禁用',
+    ].join('\r\n');
+    const pz = usnLib.parseFsutilJournal(zh);
+    assert(pz.ok && pz.nextUsn === String(0x2a543ae60) && pz.firstUsn === String(0x2a3000000) && pz.lowestValidUsn === '0',
+      '中文 fsutil 输出应被解析（含“最低的有效 Usn”“分配差”）：' + JSON.stringify(pz));
+    assert(!usnLib.parseFsutilJournal('garbage 0x1').ok, '无法识别的输出必须失败（上层回退 C#）');
+    assert(!usnLib.parseFsutilJournal(en.replace('Max Usn          :        0x7fffffffffff', 'Max Usn          :        0x1')).ok, 'Max < Next 的矛盾输出必须被关系式校验拒绝');
+    n++;
+  }
+
+  // ================= 5. 集成：全量 → 命中 → 增量 =================
+  {
+    const dir = path.join(TMP, 'integ'); fs.mkdirSync(dir, { recursive: true });
+    const img = makeImage(dir, baseRecords());
+    const usn = makeUsn();
+    const r1 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r1.ok && r1.cache.mode === 'full' && r1.cache.saved === true, '首次扫描应为全量并写缓存：' + JSON.stringify(r1.cache));
+    assert(fs.existsSync(img.cache), '缓存文件应已写入');
+    assert(r1.summary.totalFiles === 4, '首次扫描文件数（系统文件除外）：' + r1.summary.totalFiles);
+    const r2 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r2.cache.mode === 'hit', '无变化时第二次应为命中：' + JSON.stringify(r2.cache));
+    sameResult(r1, r2, '命中与首次全量');
+    const snap100 = fs.readFileSync(img.cache); // 检查点 100 的快照，用于“同一变更重放”验证
+
+    // 变更：改大小 / 改名 / 新文件 / 删除 / 目录移动 / 父目录改名 / 记录号复用
+    usn.advance(10);
+    writeRecord(img, { recNo: 3, name: 'a.txt', parent: 2, size: 1500 }); usn.change(3);
+    writeRecord(img, { recNo: 4, name: 'b2.log', parent: 2, size: 2000 }); usn.change(4);
+    writeRecord(img, { recNo: 9, name: 'new.bin', parent: 2, size: 300 }); usn.change(9);
+    clearRecord(img, 7); usn.change(7);
+    writeRecord(img, { recNo: 6, isDir: true, name: 'Games', parent: 2 }); usn.change(6); // 移动目录 → 后代路径变化
+    writeRecord(img, { recNo: 2, isDir: true, name: 'Alice2', parent: 1 }); usn.change(2); // 父目录改名 → 后代路径变化
+    clearRecord(img, 11);
+    writeRecord(img, { recNo: 11, name: 'reused.bin', parent: 10, size: 42 }); usn.change(11); // 记录号复用
+    usn.advance(1);
+    const r3 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r3.cache.mode === 'incremental', '有 USN 变更时应走增量：' + JSON.stringify(r3.cache));
+    assert(r3.cache.dirtyRecords === 7, '脏记录数应为 7：' + r3.cache.dirtyRecords);
+    const r4 = scanImg(img, usn, { categoryMap: CAT, refresh: true });
+    assert(r4.cache.mode === 'full' && r4.cache.reason === 'refresh', '--refresh 必须绕过缓存：' + JSON.stringify(r4.cache));
+    sameResult(r3, r4, '增量与全量（refresh）');
+
+    // 幂等重放：把检查点 100 的旧快照放回去，同一批变更必须被重放出相同结果。
+    fs.writeFileSync(img.cache, snap100);
+    const r5 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r5.cache.mode === 'incremental' && r5.cache.dirtyRecords === 7, '旧检查点应重放同一批 7 条变更：' + JSON.stringify(r5.cache));
+    sameResult(r3, r5, '同一变更重放');
+    const r6 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r6.cache.mode === 'hit', '重放保存后应再次命中：' + JSON.stringify(r6.cache));
+    n++;
+  }
+
+  // ================= 6. 失效与回退矩阵（集成） =================
+  {
+    const dir = path.join(TMP, 'inval'); fs.mkdirSync(dir, { recursive: true });
+    const img = makeImage(dir, baseRecords());
+    const usn = makeUsn();
+    assert(scanImg(img, usn, { categoryMap: CAT }).cache.mode === 'full', '基线全量');
+
+    // 6a. 缓存文件损坏 → 全量
+    {
+      const buf = fs.readFileSync(img.cache); buf[30] ^= 0xFF; fs.writeFileSync(img.cache, buf);
+      const r = scanImg(img, usn, { categoryMap: CAT });
+      assert(r.cache.mode === 'full' && /校验和/.test(r.cache.reason || ''), '损坏缓存必须回退全量：' + JSON.stringify(r.cache));
+    }
+    // 6b. 日志 ID 变化 → 全量
+    {
+      usn.st.journalId = 9999n;
+      const r = scanImg(img, usn, { categoryMap: CAT });
+      assert(r.cache.mode === 'full' && r.cache.reason === 'journal-id-changed', '日志 ID 变化必须失效：' + JSON.stringify(r.cache));
+    }
+    // 6c. 日志回绕 → 全量
+    {
+      usn.st.firstUsn = 10n ** 6n; usn.st.lowestValidUsn = 10n ** 6n; usn.st.nextUsn = 2n * 10n ** 6n;
+      const r = scanImg(img, usn, { categoryMap: CAT });
+      assert(r.cache.mode === 'full' && r.cache.reason === 'journal-wrapped', '日志回绕必须失效：' + JSON.stringify(r.cache));
+      usn.st.firstUsn = 0n; usn.st.lowestValidUsn = 0n;
+    }
+    // 6d. 卷序列号变化 → 全量
+    {
+      makeImage(dir, baseRecords(), { name: 'vol.img', serial: 0xABCDEF });
+      const r = scanImg(img, usn, { categoryMap: CAT });
+      assert(r.cache.mode === 'full' && r.cache.reason === 'volume-serial-changed', '卷序列号变化必须失效：' + JSON.stringify(r.cache));
+    }
+    // 6e. 规则变化 → 增量重算（脏记录 0）
+    {
+      const r = scanImg(img, usn, { categoryMap: { txt: '文档2' } });
+      assert(r.cache.mode === 'incremental' && r.cache.reason === 'rules-changed' && r.cache.dirtyRecords === 0, '规则变化应复用快照并重算：' + JSON.stringify(r.cache));
+      const rFull = scanImg(img, usn, { categoryMap: { txt: '文档2' }, refresh: true });
+      sameResult(r, rFull, '规则变化重算与全量');
+    }
+    // 6f. 脏记录越界 → 全量
+    {
+      usn.change(5000); usn.advance(1);
+      const r = scanImg(img, usn, { categoryMap: { txt: '文档2' } });
+      assert(r.cache.mode === 'full' && /out-of-range/.test(r.cache.reason || ''), '越界脏记录必须回退全量：' + JSON.stringify(r.cache));
+    }
+    // 6g. 记录头号与槽位不一致 → 全量
+    {
+      writeRecord(img, { recNo: 12, name: 'wrong-slot.bin', parent: 2, size: 1 }); // 写在槽位 12，但头里写 13
+      const fd = fs.openSync(img.file, 'r+');
+      try { const b = Buffer.alloc(4); b.writeUInt32LE(13, 0); fs.writeSync(fd, b, 0, 4, MFT_OFF + 12 * 1024 + 44); }
+      finally { fs.closeSync(fd); }
+      usn.change(12); usn.advance(1);
+      const r = scanImg(img, usn, { categoryMap: { txt: '文档2' } });
+      assert(r.cache.mode === 'full' && /record-number-mismatch/.test(r.cache.reason || ''), '记录号不一致必须回退全量：' + JSON.stringify(r.cache));
+    }
+    // 6h. 缓存不可写 → 扫描仍成功且不谎报
+    {
+      const blocker = path.join(dir, 'blocker'); fs.writeFileSync(blocker, 'x');
+      const r = scanImg(img, usn, { categoryMap: CAT, cacheFile: path.join(blocker, 'x.cache'), refresh: true });
+      assert(r.ok && r.cache.mode === 'full' && r.cache.saved === false && !!r.cache.saveError, '缓存写失败必须如实报告且不影响扫描：' + JSON.stringify(r.cache));
+    }
+    // 6i. cache:false → 不读写缓存
+    {
+      const r = scanImg(img, usn, { categoryMap: CAT, cache: false });
+      assert(r.ok && r.cache.mode === 'full' && r.cache.reason === 'cache-disabled', 'cache:false 必须完全绕过：' + JSON.stringify(r.cache));
+    }
+    n++;
+  }
+
+  // ================= 7. 命中路径不读 MFT（用注入 readSync 计数） =================
+  {
+    const dir = path.join(TMP, 'count'); fs.mkdirSync(dir, { recursive: true });
+    const img = makeImage(dir, baseRecords());
+    const usn = makeUsn();
+    let reads = 0;
+    const countRead = function (fd, buf, off, len, pos) { reads++; return fs.readSync(fd, buf, off, len, pos); };
+    const r1 = scanImg(img, usn, { categoryMap: CAT, readSync: countRead });
+    const afterFull = reads;
+    assert(afterFull > 0, '全量扫描应当读取 MFT');
+    reads = 0;
+    const r2 = scanImg(img, usn, { categoryMap: CAT, readSync: countRead });
+    assert(r2.cache.mode === 'hit', '应命中');
+    assert(reads === 0, '命中路径不应通过 readSync 读任何 $MFT 数据，实际 reads=' + reads);
+    assert(r1.summary.totalFiles === r2.summary.totalFiles, '命中的结果来自快照');
+    n++;
+  }
+
+  // ================= 8. applyDirty 取消与错误 ----------
+  {
+    const map = new Map([[1, { recNo: 1 }]]);
+    let calls = 0;
+    const res = mftcache.applyDirty(map, new Set([1, 2, 3]), function (rno) {
+      calls++;
+      return { recNo: rno };
+    }, { shouldCancel: function () { return calls >= 2; } });
+    let caught = null;
+    try {
+      mftcache.applyDirty(map, new Set([1, 2, 3]), function (rno) { return { recNo: rno }; }, { shouldCancel: function () { return true; } });
+    } catch (e) { caught = e; }
+    assert(caught && caught.code === 'CANCELLED', 'applyDirty 必须响应取消');
+    const bad = mftcache.applyDirty(map, new Set([4]), function () { return { error: 'boom' }; });
+    assert(!bad.ok && /record-read-failed/.test(bad.reason), '读失败必须返回原因');
+    n++;
+  }
+
+  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消）');
+} finally {
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+}

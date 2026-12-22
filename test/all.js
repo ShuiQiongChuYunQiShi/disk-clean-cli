@@ -16,6 +16,7 @@ const suites = [
   'organize-plan.js',
   'junction-guard.js',
   'mft-twophase.js',
+  'mft-cache.js',
   'safety-gates.js',
   'statefile.js',
   'task-runner.js',
