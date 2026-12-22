@@ -21,6 +21,13 @@
 - **serve 覆盖率与 HTTP 契约**（`8095e14`）：`test/serve-integration.js` 与 `test/serve-routes-golden.js` 改为进程内 `start({port:0, handleSignals:false})` + `server.close()`，`lib/serve.js` 进入覆盖率（82.75%）并从 `NOT_MEASURED_ALLOW` 移除；整体 73.84%（6460/8749 行，40 文件），阈值 71% / 每文件 25% / 关键模块新增 serve 75、statefile 70。`serve` 修复 `spawnScanJob` 非 SEA 入口不再用 `process.argv[1]`；`Host` 缺失/伪造 403；路由声明 `methods`（不符 405 + Allow，`/api/quota` 回归 POST）；token 改 sha256 + `timingSafeEqual`；`requireBody` 非对象 400；`/api/recycle/list` 精确匹配；`/api/recycle/restore` dry-run 同样校验本工具清理集合；`apiConfig`/`apiDedup` 走新状态 API。新增 405/Host/畸形 body/静态错误/归档穿越/clean dry-run/organize plan+apply dry-run/config reset/非管理员 403 等测试。
 - **GUI 全量 i18n + 可访问性/错误态**（`a25018c`）：`gui/web/core.js` 双语字典增至 333 对 key（`t()` 支持 `{var}` 占位）；`applyI18n` 支持 `data-i18n-title`/`data-i18n-aria-label`；语言切换重绘当前报告。全部 view/home/ui-kit 文案迁移（`ui-kit` 健康卡按 `gradeCode` 取文案，去除英文硬编码）；audit/config/schedule/organize/dedup/quota 加载与操作失败改为 `role="alert"` 内联错误 + 重试/持久提示，异步操作 pending 禁用；表单/计划勾选补可访问名称；报告 Tab 增加 `tabpanel`/`aria-controls`/`aria-labelledby`/方向键切换，导航 `aria-current`，回收站恢复勾选/列表带 label。新增 `test/gui-i18n.js`（字典键一致、引用 key 存在、JS/HTML 无硬编码中文、UIKit 无硬编码英文）；`test/gui-smoke.js` 增补静态回归锁。注入验证：删 `audit.loading` → gate 红；view 写回中文 → gate 红；删 `role=alert` → smoke 红。
 
+### 2026-12-22 V1 — 执行隔离与长任务（T-03，`549c245`）
+
+#### Added
+- **只读长任务子进程化**（`549c245`）：新增 `lib/worker-tasks.js`（静态 allowlist：`similar`/`mftscan`/`quota`/`healthCheck`/`dedupScan`，不登记 mutating 任务）与 `lib/task-runner.js`（source/SEA 自调用前缀、唯一 request/result/progress/cancel 临时文件、超时/取消/清理、内存 `TaskRegistry`）；`bin/disk-clean.js` 新增 `--internal-task` 早退入口（未知任务 exit 2、结果写 result 文件、stdout 只留一行 JSON）。
+- **serve/MCP 接线**：`/api/similar`、`/api/mftscan`、`/api/quota`、`/api/health-check` 与 `/api/dedup` 扫描阶段改为 `await runTask(...)` 子进程执行，响应形状不变；事件循环在任务期间仍响应 `/api/health`；serve shutdown 清理只读子进程。MCP 既有 `disk_health`/`disk_quota`/`disk_mftscan`/`disk_similar_images` 走同一 runner；新增第 16 个工具 `disk_job`（`start/status/cancel/list`，仅只读 kind，并发上限 1，stdin 关闭时取消后台任务）。`lib/quota.js` 的 `analyze(drive, opts)` 透传 `shouldCancel`。
+- **测试**：新增 `test/task-runner.js`（8 组断言：只读 allowlist/原型键拒绝、worker 协议/未知任务 exit 2、similar/dedupScan 往返、错误传播、超时、取消、TaskRegistry 生命周期）；`test/serve-integration.js` 加 40×900² PNG 夹具的响应性测试（子进程任务运行中 `/api/health` 先返回且 <1s）；`test/mcp-protocol.js` 加 `disk_job` 契约与子进程工具往返；README/能力矩阵同步（16 MCP 工具、35 套件；`docs/RELEASE-PLAYBOOK` 补执行隔离说明）。注入验证：禁用 `--internal-task` → worker 测试红；serve similar 改回同步 → 响应性测试红；任务表允许原型键 → 测试红；禁用 `TaskRegistry.cancel` → 测试红（均已恢复）。
+
 ### 2026-12-21 复盘整改（`edf34e3`）
 
 ### Fixed
