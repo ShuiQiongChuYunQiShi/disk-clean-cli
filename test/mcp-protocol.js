@@ -336,6 +336,26 @@ async function main() {
         name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [validGroup], confirm: true },
       }));
       assert(/confirmToken/.test(hlinkNoToken.error), 'A6 hardlink confirm:true 无 token 被拒绝（实际：' + hlinkNoToken.error + '）');
+      // 回归 P0（2026-12-22）：确认执行的成功路径曾引用未声明的 `results` 抛 ReferenceError，
+      // 硬链接已建立但客户端收到 isError。此处必须真实走完 dry-run → confirm:true + token。
+      const hlinkExec = toolOk(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [validGroup], confirm: true, confirmToken: hlinkDry.confirmToken },
+      }));
+      assert(hlinkExec.ok === true && hlinkExec.merged >= 1,
+        'A6 hardlink confirm 成功路径应返回 ok:true 与 merged，实际：' + JSON.stringify(hlinkExec).slice(0, 300));
+      assert(Array.isArray(hlinkExec.results),
+        'A6 hardlink confirm 成功路径必须返回 results 数组（旧 P0：results 未定义）');
+      assert(typeof hlinkExec.rollbackHint === 'string' && hlinkExec.rollbackHint.length > 0,
+        'A6 hardlink 成功应给出 rollbackHint');
+      // 成功合并会留下 dedup-map 记录；这里立刻回滚，既覆盖 rollback 的成功路径，
+      // 也保证后面"没有可回滚记录"的负例仍然成立（测试之间不能互相污染）。
+      const rbDry2 = toolOk(await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'rollback' } }));
+      assert(typeof rbDry2.confirmToken === 'string', 'A6 rollback dry-run 应签发 confirmToken');
+      const rbExec = toolOk(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'rollback', confirm: true, confirmToken: rbDry2.confirmToken },
+      }));
+      assert(rbExec.ok === true && rbExec.restored >= 1,
+        'A6 rollback confirm 成功路径应还原硬链接：' + JSON.stringify(rbExec).slice(0, 300));
     } finally { rmrf(hlDir); }
   }
   const rbDry = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'recycle-bin' } }));

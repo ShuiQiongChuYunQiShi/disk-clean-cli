@@ -110,6 +110,7 @@ let n = 0;
 }
 
 // 5. 源码契约：restore() 必须拒绝不可恢复 fallback / 非绝对原路径，且 fallback 使用 ExtendedProperty JSON
+//    （这两条分支依赖真实回收站里 list() 的条目，隔离环境无法注入，因此保留源码契约断言）
 {
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'recyclebin.js'), 'utf8');
   assert(/hit\.restorable === false/.test(src), 'restore() 必须拒绝 restorable:false 的 fallback 条目');
@@ -119,4 +120,47 @@ let n = 0;
   n++;
 }
 
-console.log('PASS recyclebin.js（' + n + ' 组断言：v2/v1 严格解析、畸形拒绝、Shell fallback JSON/只读标记、restore 源码契约）');
+// 6. restore() 行为：用注入的 $I/$R 夹具验证真实恢复逻辑（不触碰真实回收站）
+{
+  const os = require('os');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-rb-restore-'));
+  try {
+    // 6a. 成功恢复：$R 被移动回原路径，$I 被删除
+    const target = path.join(base, 'restored', 'doc.txt');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const i1 = path.join(base, '$IAAA111.txt');
+    const r1 = path.join(base, '$RAAA111.txt');
+    fs.writeFileSync(i1, makeIFile(target));
+    fs.writeFileSync(r1, 'payload');
+    const rs1 = recyclebin.restore([i1]);
+    assert(rs1.length === 1 && rs1[0].ok === true && rs1[0].restoredTo === target,
+      'restore 应把 $R 恢复到原路径：' + JSON.stringify(rs1));
+    assert(fs.readFileSync(target, 'utf8') === 'payload', '恢复后的内容应与 $R 一致');
+    assert(!fs.existsSync(r1) && !fs.existsSync(i1), '恢复后 $R 与 $I 都不应残留');
+
+    // 6b. 目标已存在：不覆盖，改用 uniquePath 生成 "(restored)" 名字
+    fs.writeFileSync(target, 'existing');
+    const i2 = path.join(base, '$IBBB222.txt');
+    const r2 = path.join(base, '$RBBB222.txt');
+    fs.writeFileSync(i2, makeIFile(target));
+    fs.writeFileSync(r2, 'payload2');
+    const rs2 = recyclebin.restore([i2]);
+    assert(rs2[0].ok === true && rs2[0].restoredTo !== target && /restored/.test(rs2[0].restoredTo),
+      '目标已存在时应改名为唯一路径：' + JSON.stringify(rs2));
+    assert(fs.readFileSync(target, 'utf8') === 'existing', '同名冲突时绝不覆盖已有文件');
+    assert(fs.readFileSync(rs2[0].restoredTo, 'utf8') === 'payload2', '改名恢复的内容应正确');
+
+    // 6c. $R 缺失：明确失败，不假成功
+    const i3 = path.join(base, '$ICCC333.txt');
+    fs.writeFileSync(i3, makeIFile(path.join(base, 'missing.txt')));
+    const rs3 = recyclebin.restore([i3]);
+    assert(rs3[0].ok === false && /R file missing/.test(rs3[0].error),
+      '$R 缺失时必须失败并说明原因：' + JSON.stringify(rs3));
+    assert(!fs.existsSync(path.join(base, 'missing.txt')), '$R 缺失时不应创建目标文件');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+  n++;
+}
+
+console.log('PASS recyclebin.js（' + n + ' 组断言：v2/v1 严格解析、畸形拒绝、Shell fallback JSON/只读标记、restore 源码契约与行为）');
