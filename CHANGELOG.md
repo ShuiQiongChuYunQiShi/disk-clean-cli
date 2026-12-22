@@ -20,6 +20,12 @@
 - **引擎进程内并发串号**（`f374052`）：`engine-core` 是模块级状态，旧实现只靠 serve 自己的锁；现在 `run()` 在引擎层用 promise 链串行，CLI/MCP/serve/schedule 都受益。并发两个不同树的 run 不再互相覆盖 `summary.roots`/文件数。
 - **`dev.js doctor` 崩溃**（`ced0b21`）：发布状态重构后 `currentVersion` 未定义导致 doctor 抛 ReferenceError；已恢复并在真实环境验证。
 
+#### Added
+- **mutating 任务子进程化 + 不可硬杀语义**（`446969e`）：`lib/worker-tasks.js` 增加 `clean`、`dedupHardlink`、`dedupRollback`、`organizeApply`、`organizeRollback`（`readOnly:false`）；`lib/task-runner.js` 对 mutating 任务不设 kill 定时器、`cancel()` 返回 false（只记录意图），只读任务仍可取消；`lib/serve.js` 的 `/api/clean`、`/api/dedup`（hardlink/rollback）、`/api/organize`（apply/rollback 的真实执行）与 `lib/mcp/tools.js` 的对应工具统一走 runner 并 await，**响应字段不变**；`schedule add/remove`、`recycle restore` 因有界/快速仍留进程内。serve shutdown 对只读任务立即终止、mutating 任务保留（不再比旧行为更差）。
+- **MCP 原生进度与取消**（`446969e`）：`tools/call` 读取 `_meta.progressToken` 时按 token 节流发送标准 `notifications/progress`；处理 `notifications/cancelled`（requestId → AbortSignal，绕过队列，仅可取消的只读子任务被终止；按规范被取消请求不再回复，队列保持可用）。`similar`/MFT/配额/健康/硬链接在 worker 内写入粗粒度进度，`task-runner` 轮询并转发。
+- **可注入执行器的低覆盖模块测试**（`446969e`）：`lib/restore.js` 的 `create/status` 支持 `opts.runner`，新增 `test/restore.js`（成功/非零退出/无 OK 标记/执行器异常/status 解析/隔离 HOME）；`lib/health.js` 的 `check(opts.runner)` 可注入，`safety-gates` H3 覆盖成功解析、失败不读旧 `health.json`、临时文件清理与空数据。
+- **覆盖率重校准**（`446969e`）：实测 76.70%（7616/9929 行，40 文件），阈值 74%，关键模块新增 `lib/task-runner.js` 70；`docs/COVERAGE-BASELINE.md` 记录原始输出。注入验证：mutating 分支回退同步 / 后台 job 接受 mutating / 取消保护移除 / progress token 忽略 / cancelled 忽略 / 恢复 8 层上限 / restore 假成功 / health 临时文件不清理，全部变红并已恢复。
+
 ### 2026-12-22 可靠性底座 + 测量补盲（状态并发 / serve 覆盖率与契约 / GUI i18n 与错误态）
 
 #### Added
