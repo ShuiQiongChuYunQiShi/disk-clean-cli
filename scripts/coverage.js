@@ -17,7 +17,7 @@
 // 用法：
 //   node scripts/coverage.js                 # 跑全量测试并出覆盖率（只记录，不判定）
 //   node scripts/coverage.js --quiet         # 只输出汇总
-//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 67% 且每文件达标
+//   node scripts/coverage.js --check         # 跑完后断言行覆盖率 >= 76% 且每文件达标
 //   node scripts/coverage.js --check --min 75  # 临时覆盖全局阈值（用于验证门禁真的会红）
 //   node scripts/coverage.js --check --min-file 99  # 临时覆盖每文件底线（注入验证）
 //
@@ -59,6 +59,13 @@ const KEY_FILES = {
   'lib/mftcache.js': 90,       // 实测 99.6%
   'lib/mftscan.js': 85,        // 实测 93.2%（真实卷错误分支不可在 CI 复现）
   'lib/usn.js': 80,            // 实测 88.8%（PowerShell/C# 真实调用路径只在管理员环境执行）
+  // V3：安全与写操作相关、但此前只受 25% 每文件底线保护的模块。
+  'lib/mcp/token.js': 90,      // 实测 97.2%（两阶段确认 token）
+  'lib/dedup.js': 80,          // 实测 86.4%（硬链接合并/回滚）
+  'lib/recyclebin.js': 55,     // 实测 61.6%（真实回收站路径不可在 CI 复现）
+  'lib/restore.js': 80,        // 实测 85.0%（还原点）
+  'lib/audit.js': 90,          // 实测 98.1%（审计是"动过什么"的证据）
+  'bin/disk-clean.js': 50,     // 实测 58.4%（命令分发壳，大量分支靠集成测试）
   'scripts/approval.js': 55,   // 实测 58.7%
 };
 function fileThreshold(file) {
@@ -264,11 +271,35 @@ function main() {
       untracked.push({ file: childRel, total: lines });
     }
   })('lib');
+  // bin/scripts 也递归：只扫顶层时，未来 scripts/<subdir>/*.js 若完全未被 require，
+  // 既不在分母、也不会触发 NOT_MEASURED_ALLOW 门禁（等于从门禁里消失）。
   (function () {
     for (const dir of ['bin', 'scripts']) {
+      const abs = path.join(repo, dir);
       let ents;
-      try { ents = fs.readdirSync(path.join(repo, dir), { withFileTypes: true }); } catch (e) { continue; }
+      try { ents = fs.readdirSync(abs, { withFileTypes: true }); } catch (e) { continue; }
       for (const e of ents) {
+        if (e.isDirectory()) {
+          if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+          (function walkDir(rel) {
+            let list;
+            try { list = fs.readdirSync(path.join(repo, rel), { withFileTypes: true }); } catch (e2) { return; }
+            for (const x of list) {
+              const childRel = rel + '/' + x.name;
+              if (x.isDirectory()) { if (x.name !== 'node_modules' && !x.name.startsWith('.')) walkDir(childRel); continue; }
+              if (!/\.js$/.test(x.name) || seen.has(childRel)) continue;
+              let lines = 0;
+              try {
+                lines = fs.readFileSync(path.join(repo, childRel), 'utf8')
+                  .split(/\r?\n/)
+                  .filter(function (l) { const t = l.trim(); return t && !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*'); })
+                  .length;
+              } catch (e3) { /* ignore */ }
+              untracked.push({ file: childRel, total: lines });
+            }
+          })(dir + '/' + e.name);
+          continue;
+        }
         if (!e.isFile() || !/\.js$/.test(e.name)) continue;
         const rel = dir + '/' + e.name;
         if (seen.has(rel)) continue;

@@ -18,18 +18,30 @@ function stateDir() {
   return path.join(os.homedir(), '.disk-clean');
 }
 
-// 返回 { '相对路径': '大小:内容哈希前16位' }；目录不存在时返回空对象
+// 除 ~/.disk-clean 外，也看守 %LOCALAPPDATA%\disk-clean 与 %APPDATA%\disk-clean：
+// GUI/WebView2 或按"应用数据目录"定位的代码写到那里时，旧守门完全看不见。
+// webview2 子目录由 GUI 正常写入且体积大，跳过（其余仍做内容哈希）。
+function roots() {
+  const out = [{ key: 'state', dir: stateDir() }];
+  if (process.env.LOCALAPPDATA) out.push({ key: 'local', dir: path.join(process.env.LOCALAPPDATA, 'disk-clean') });
+  if (process.env.APPDATA) out.push({ key: 'roaming', dir: path.join(process.env.APPDATA, 'disk-clean') });
+  return out;
+}
+
+// 返回 { '根/相对路径': '大小:内容哈希前16位' }；目录不存在时跳过
 function snapshot() {
-  const root = stateDir();
   const out = {};
-  if (!fs.existsSync(root)) return out;
-  const walk = function (dir, rel) {
+  const walk = function (dir, rel, rootKey) {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      const r = rel ? rel + '/' + e.name : e.name;
-      if (e.isDirectory()) { walk(p, r); continue; }
+      const r = rel + '/' + e.name;
+      if (e.isDirectory()) {
+        if (rootKey !== 'state' && e.name === 'webview2') continue;
+        walk(p, r, rootKey);
+        continue;
+      }
       try {
         const st = fs.statSync(p);
         const h = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16);
@@ -39,7 +51,10 @@ function snapshot() {
       }
     }
   };
-  walk(root, '');
+  for (const root of roots()) {
+    if (!fs.existsSync(root.dir)) continue;
+    walk(root.dir, root.key, root.key);
+  }
   return out;
 }
 
@@ -74,8 +89,10 @@ const EXTERNAL_LIKE = /^(health[^/]*\.(json|ps1)|credentials\.json|restore[^/]*\
 function classify(names) {
   const out = { testLike: [], externalLike: [], unknown: [] };
   for (const n of names) {
-    if (EXTERNAL_LIKE.test(n)) out.externalLike.push(n);
-    else if (TEST_LIKE.test(n)) out.testLike.push(n);
+    // 键带根前缀（state/local/roaming）；分类只看文件名本身。
+    const bare = String(n).replace(/^(state|local|roaming)\//, '');
+    if (EXTERNAL_LIKE.test(bare)) out.externalLike.push(n);
+    else if (TEST_LIKE.test(bare)) out.testLike.push(n);
     else out.unknown.push(n);
   }
   return out;

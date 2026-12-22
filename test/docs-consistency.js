@@ -53,7 +53,9 @@ const testDir = path.join(ROOT, 'test');
 // `_` 开头的是测试辅助模块（_isolate / _home-guard），不是套件，不参与注册清单
 const testFiles = fs.readdirSync(testDir)
   .filter((f) => f.endsWith('.js') && f !== 'all.js' && f.charAt(0) !== '_').sort();
-const allSrc = read('test/all.js');
+// 先剥注释再提取：旧实现用正则抓 suites 数组里的所有 '...'，把数组内注释掉的套件
+// 也算作"已注册"，恰好绕过了本段声称防住的"最隐蔽假绿"。
+const allSrc = require('./_source.js').stripJsComments(read('test/all.js'));
 const suitesBlock = /const suites = \[([\s\S]*?)\]/.exec(allSrc);
 assert(suitesBlock, 'test/all.js 里找不到 suites 数组');
 const registered = Array.from(suitesBlock[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
@@ -420,14 +422,20 @@ const declaredPaths = UNIMPLEMENTED.map((u) => u.path);
 const leaves = leafPaths(DEFAULTS, '');
 const dead = [];
 for (const leaf of leaves) {
-  const key = leaf.split('.').pop();
-  // 在**剥离了注释与字符串**的代码里搜键名标识符。两种真实读取形式都要算：
-  //   cfg.thresholds.looseMinBytes        （属性访问）
-  //   const { looseMinBytes } = cfg.thresholds   （解构——上一版只认属性访问，漏掉了这种）
-  // 剥离已经挡掉了"只在文档/描述里提到"，所以这里可以按标识符匹配，
-  // 不必再假设实现一定写成 `x.key`。
-  const re = new RegExp('\\b' + key + '\\b');
-  if (!re.test(implText)) dead.push(leaf);
+  const parts = leaf.split('.');
+  const key = parts[parts.length - 1];
+  const parent = parts.length > 1 ? parts[parts.length - 2] : null;
+  // 在**剥离了注释与字符串**的代码里搜读取点。三种真实读取形式都算：
+  //   cfg.thresholds.looseMinBytes        （属性访问：优先按完整父链匹配）
+  //   const { looseMinBytes } = cfg.x    （解构）
+  //   某个别名对象上的 .looseMinBytes    （属性访问的短形式）
+  // 旧实现用裸词 \bkey\b：任何同名标识符（例如别的模块里的 `reports` 变量）
+  // 都会让未接线的配置项被误判为"已接线"。现在至少要求它是属性名或解构键。
+  const chainRe = parent ? new RegExp('\\b' + parent + '\\s*\\.\\s*' + key + '\\b') : null;
+  const propRe = new RegExp('\\.' + key + '\\b');
+  const destructureRe = new RegExp('\\{[^}]*\\b' + key + '\\b[^}]*\\}\\s*=');
+  const wired = (chainRe && chainRe.test(implText)) || propRe.test(implText) || destructureRe.test(implText);
+  if (!wired) dead.push(leaf);
 }
 
 const undeclared = dead.filter((d) => declaredPaths.indexOf(d) < 0);

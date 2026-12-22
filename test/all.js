@@ -63,13 +63,15 @@ const TOTAL = suites.length + 2;
 // 审计日志被污染（审计是"工具到底动过什么"的证据）、测试文件被真的丢进用户回收站。
 // 修完之后必须防止**将来新增的套件**又忘记隔离，所以这条检查放在 runner 里：漏一个就整体失败。
 // 接受两种写法：require('./_isolate.js')（推荐），或套件自己设置 USERPROFILE/HOME（历史实现）。
-const OWN_ISOLATION = /process\.env\.USERPROFILE\s*=|TMP_HOME|_isolate/;
+// 先剥掉注释再匹配：旧实现直接在原文上跑正则，于是"注释里写一句 _isolate"就能通过自检。
+const OWN_ISOLATION = /require\(['"]\.\/_isolate\.js['"]\)|process\.env\.USERPROFILE\s*=|TMP_HOME/;
 {
   const files = fs.readdirSync(__dirname).filter(function (f) {
     return f.endsWith('.js') && f !== 'all.js' && f.charAt(0) !== '_';
   });
+  const stripJsComments = require('./_source.js').stripJsComments;
   const unprotected = files.filter(function (f) {
-    return !OWN_ISOLATION.test(fs.readFileSync(path.join(__dirname, f), 'utf8'));
+    return !OWN_ISOLATION.test(stripJsComments(fs.readFileSync(path.join(__dirname, f), 'utf8')));
   });
   if (unprotected.length) {
     failed++;

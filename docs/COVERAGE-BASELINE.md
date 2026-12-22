@@ -10,7 +10,7 @@
 |---|---|---|
 | 全局行覆盖率 | 76% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
 | 每文件底线 | 25% | `MIN_FILE_PCT`（`--min-file` 可覆盖，用于注入验证） |
-| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `lib/task-runner.js` 70 / `lib/mftcache.js` 90 / `lib/mftscan.js` 85 / `lib/usn.js` 80 / `scripts/approval.js` 55 | `KEY_FILES` |
+| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `lib/task-runner.js` 70 / `lib/mftcache.js` 90 / `lib/mftscan.js` 85 / `lib/usn.js` 80 / `lib/mcp/token.js` 90 / `lib/dedup.js` 80 / `lib/recyclebin.js` 55 / `lib/restore.js` 80 / `lib/audit.js` 90 / `bin/disk-clean.js` 50 / `scripts/approval.js` 55 | `KEY_FILES` |
 
 ## 统计器修正（2026-12-21）
 
@@ -37,6 +37,7 @@
 | 2026-12-22 版本 R | mutating 任务隔离、MCP 进度/取消、回收站/还原点/健康/MFT 聚合测试后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 76.70% >= threshold 74% (lines)`（7616/9929 行；40 个受测文件；`lib/restore.js` 85.0%、`lib/health.js` 85.0%、`lib/task-runner.js` 86.9%） | 本机 40 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 功能版本 | 跨卷重复报告、问题文件、分类小修、CLI 英文输出后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 77.45% >= threshold 75% (lines)`（8122/10487 行；41 套件 / 43 项检查；`lib/i18n.js` 98.56%、`lib/oddities.js` 93.55%、`bin/disk-clean.js` 57.44%） | 本机全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 L | MFT 增量缓存（`lib/usn.js`、`lib/mftcache.js`、`mftscan` 重构、合成 NTFS 镜像套件）后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.41% >= threshold 76% (lines)`；每文件 ≥25%，关键模块达标（`lib/mftcache.js` 99.57%、`lib/mftscan.js` 93.22%、`lib/usn.js` 88.78%） | 本机 42 套件 / 44 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-22 版本 V3 | 关键模块纳入 `token`/`dedup`/`recyclebin`/`restore`/`audit`/`bin/disk-clean` 后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.95% >= threshold 76% (lines); every measured file >= 25% (key modules >= their own threshold)` | 本机全量通过；`coverage/coverage-summary.json` 为原始汇总 |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。

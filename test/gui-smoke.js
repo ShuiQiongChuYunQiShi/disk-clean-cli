@@ -24,7 +24,9 @@ const { spawn } = require('child_process');
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
 const repo = path.join(__dirname, '..');
-const PORT = 19800 + Math.floor(Math.random() * 150);
+// 端口交给系统分配（port 0）：固定端口段在并发跑套件时会撞端口造成假红。
+// serve 把实际端口打在 stdout 的 DSK_SERVE_URL 行，下面据此解析。
+let PORT = 0;
 const TOKEN = 'guitoken123';
 
 function get(pathname) {
@@ -65,10 +67,21 @@ const REQUIRED_APIS = [
   const webDir = path.join(repo, 'gui', 'web');
   const proc = spawn(process.execPath, [
     path.join(repo, 'bin', 'disk-clean.js'),
-    'serve', '--port', String(PORT), '--token', TOKEN, '--web', webDir,
+    'serve', '--port', '0', '--token', TOKEN, '--web', webDir,
   ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
   try {
+    // 先拿到系统分配的端口（serve 启动后打印 DSK_SERVE_URL=...）
+    await new Promise(function (resolve, reject) {
+      let buf = '';
+      const deadline = setTimeout(function () { reject(new Error('serve did not report its port')); }, 20000);
+      proc.stdout.on('data', function (d) {
+        buf += d.toString('utf8');
+        const m = /DSK_SERVE_URL=http:\/\/127\.0\.0\.1:(\d+)/.exec(buf);
+        if (m) { PORT = Number(m[1]); clearTimeout(deadline); resolve(); }
+      });
+      proc.on('exit', function (code) { clearTimeout(deadline); reject(new Error('serve exited before reporting port: ' + code)); });
+    });
     // 等服务就绪
     await new Promise(function (resolve, reject) {
       const deadline = Date.now() + 20000;

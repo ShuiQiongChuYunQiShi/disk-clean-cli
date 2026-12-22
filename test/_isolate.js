@@ -46,10 +46,11 @@ if (!process.env.DSK_TEST_HOME) {
   process.env.LOCALAPPDATA = local;
   process.env.APPDATA = roaming;
 
-  // 退出时清理。用同步删除 + 忽略错误：子进程可能仍持有文件句柄，
-  // 残留一个临时目录远好于让测试因为清理失败而报错。
+  // 退出时清理。子进程可能仍持有文件句柄，残留一个临时目录远好于让测试因为清理失败而报错；
+  // 但也不能完全静默：清理失败至少留一行 stderr，否则 /tmp 会越积越多而没人知道。
   process.on('exit', function () {
-    try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ }
+    try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); }
+    catch (e) { try { process.stderr.write('[isolate] 临时 HOME 清理失败（可手动删除）：' + home + '\n'); } catch (e2) { /* ignore */ } }
   });
 }
 
