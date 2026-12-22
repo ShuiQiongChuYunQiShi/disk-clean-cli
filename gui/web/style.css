@@ -100,10 +100,15 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 .btn.good { background: #2e7d32; border-color: #2e7d32; color: #fff; }
 .btn.warn { background: var(--warn); border-color: var(--warn); color: #1a1400; }
-.btn:focus-visible, .nav-item:focus-visible, .drive-card:focus-visible, .rep-tab:focus-visible, .input:focus-visible, #langBtn:focus-visible {
+.btn:focus-visible, .nav-item:focus-visible, .drive-card:focus-visible, .rep-tab:focus-visible, .input:focus-visible, #langBtn:focus-visible,
+a:focus-visible, input[type="checkbox"]:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--accent2); outline-offset: 2px;
 }
 .btn.small { padding: 4px 10px; font-size: 12px; }
+.btn, .nav-item, .rep-tab, .input, #langBtn, select { min-height: 28px; }
+.btn.small { min-height: 24px; }
+input[type="checkbox"] { width: 18px; height: 18px; }
+.plan-check { width: 18px; height: 18px; }
 .input {
   background: var(--bg2); border: 1px solid var(--line); color: var(--text);
   border-radius: 8px; padding: 8px 12px; font-size: 13.5px; outline: none;
@@ -154,7 +159,6 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-word; }
 .card-body { margin-top: 8px; }
 .plan-table { margin-top: 10px; }
-.plan-check { width: 16px; height: 16px; }
 .recycle-restore-box { margin-top: 8px; }
 .bar-cell { min-width: 120px; }
 .bar { background: var(--bg2); border-radius: 4px; height: 8px; overflow: hidden; }
@@ -177,6 +181,10 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--lin
 
 /* ---------- misc ---------- */
 .hidden { display: none !important; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .notice { color: var(--muted); font-size: 13px; padding: 10px 0; }
 .toast {
   position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);

@@ -27,11 +27,15 @@
       head.innerHTML = '<span class="sugg-badge">' + esc(t(def.badge)) + '</span>' +
         (s && s.estBytes ? '<span class="est-bytes">≈' + fmtBytes(s.estBytes) + '</span>' : '');
       var btn = el('button', 'btn small primary', t('rep.cleanBtn'));
+      btn.dataset.cleanType = def.type;
+      btn.dataset.action = 'clean';
       btn.disabled = !s;
       btn.onclick = function () {
+        if (btn.disabled) return;
         btn.disabled = true; btn.textContent = t('rep.cleaning');
         cleanByType(def.type, def.title);
-        setTimeout(function () { btn.disabled = false; btn.textContent = t('rep.cleanBtn'); }, 1500);
+        // 预览模态框已打开（背景 inert），按钮立即复位即可；不再用固定 1500ms 定时器制造竞态。
+        btn.disabled = false; btn.textContent = t('rep.cleanBtn');
       };
       head.appendChild(btn);
       card.appendChild(head);
@@ -60,6 +64,8 @@
     rbHead.innerHTML = '<span class="sugg-badge">' + esc(t('sugg.recycle-bin')) + '</span>' +
       (rb && rb.estBytes ? '<span style="color:var(--danger,#ef5350);font-weight:600">' + fmtBytes(rb.estBytes) + '</span>' : '');
     var rbBtn = el('button', 'btn small danger', t('sugg.clean'));
+    rbBtn.dataset.cleanType = 'recycle-bin';
+    rbBtn.dataset.action = 'clean';
     rbBtn.disabled = !rb;
     rbBtn.onclick = function () { cleanByType('recycle-bin', t('sugg.recycle-bin')); };
     rbHead.appendChild(rbBtn);
@@ -72,6 +78,7 @@
     bulkCard.appendChild(el('div', 'card-title', t('rep.bulkTitle')));
     bulkCard.appendChild(el('div', 'muted', t('rep.bulkDesc')));
     var bulkBtn = el('button', 'btn primary', t('rep.bulkBtn'));
+    bulkBtn.dataset.action = 'bulk-clean';
     bulkBtn.onclick = function(){ bulkLowRiskClean(); };
     bulkCard.appendChild(bulkBtn);
     box.appendChild(bulkCard);
@@ -80,6 +87,7 @@
     var rbRestoreCard = el('div', 'card');
     rbRestoreCard.appendChild(el('div', 'card-title', t('rep.recycleRestoreTitle')));
     var rbListBtn = el('button', 'btn small', t('rep.viewRestorable'));
+    rbListBtn.dataset.action = 'recycle-list';
     var rbRestoreBox = el('div', 'recycle-restore-box');
     rbRestoreCard.appendChild(rbListBtn);
     rbRestoreCard.appendChild(rbRestoreBox);
@@ -108,6 +116,7 @@
         });
         rbRestoreBox.appendChild(list);
         var doBtn = el('button','btn small primary', t('rep.restoreSelect'));
+        doBtn.dataset.action = 'recycle-restore';
         doBtn.onclick = function(){
           var keys = checks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
           if (!keys.length) { toast(t('rep.restorePick'), 'err'); return; }
@@ -211,6 +220,7 @@
     var deepWrap = el('div', 'card');
     deepWrap.appendChild(el('div', 'card-title', t('rep.deepTitle')));
     var deepBtn = el('button', 'btn primary', t('rep.deepBtn'));
+    deepBtn.dataset.action = 'deep-dedup';
     var deepInfo = el('div', 'muted', esc(t('rep.deepScope', { roots: ((rep.summary && rep.summary.roots) || []).join('、') })));
     deepWrap.appendChild(deepInfo);
     deepWrap.appendChild(deepBtn);
@@ -234,6 +244,7 @@
         j.groups.slice(0,30).forEach(function(g){
           var tr = el('tr');
           var hardBtn2 = el('button', 'btn small good', t('rep.hardlink'));
+          hardBtn2.dataset.action = 'hardlink-one';
           hardBtn2.onclick = function(){
             confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>', t('common.run'), function(){
               hardBtn2.disabled = true;
@@ -337,6 +348,15 @@
             toast(t('msg.staleStats'), '');
           }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
         }, isRecycle);
+        if (isRecycle) {
+          // 不可逆确认：未勾选前禁用确认按钮（点击无效果），勾选后才允许提交。
+          var rbCk = document.getElementById('rbConfirm');
+          var okBtn = $('modalOk');
+          if (rbCk && okBtn) {
+            okBtn.disabled = !rbCk.checked;
+            rbCk.addEventListener('change', function () { okBtn.disabled = !rbCk.checked; });
+          }
+        }
       }).catch(function (e) { toast(e.message, 'err'); });
     }, false);
   }

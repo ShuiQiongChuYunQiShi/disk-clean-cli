@@ -389,14 +389,18 @@ scripts/build-installer.ps1
 
 ### 3.5.5 GUI 验证清单（验收点）
 
-- [ ] 原生窗口标题正确、无黑框（WebView2 先于窗口显示）
+- [x] **真实浏览器 E2E（自动，2026-12-22）**：`test/gui-e2e.js` 通过零依赖 CDP helper（`test/_cdp.js`）
+  驱动本机 Edge/Chrome headless，覆盖启动加载报告/语言切换与刷新/盘符键盘+扫描确认/清理确认与
+  回收站不可逆门禁（未勾选禁用）/整理 0 勾选/去重与相似图片内联错误/报告历史与焦点恢复/高 DPI
+  视口+AX dialog 语义；需要可用 Chromium 系浏览器（`DSK_E2E_BROWSER` 可指定），缺失即失败不静默跳过。
+- [ ] 以下为安装器/真实环境人工项（自动 E2E 不覆盖）：原生窗口标题正确、无黑框（WebView2 先于窗口显示）
 - [ ] 无 token 请求 401；带 token drives/scan/organize/… 全部 200
 - [ ] **数据正确性三重断言**：`report.summary.roots == 所选`；`totalBytes ≤ 卷容量`
       （statfsSync 对照）；`categorySum == totalBytes`（0 差）——用真机全量扫描验证
 - [ ] 扫描 → 进度轮询 → report 完整返回；clean 空路径自动提取
 - [ ] 扫描取消：任意状态可 cancel（done 任务返回 note、未知 404）；**取消测试用临时
       report 路径**（`body.report=$TEMP\x.json`），避免覆盖好报告
-- [ ] **Edge headless 渲染**：需要 query token 时给引擎进程加 `DSK_ALLOW_QUERY_TOKEN=1`
+- [ ] **Edge headless 手工冒烟（可选，自动 E2E 只用它做补充）**：需要 query token 时给引擎进程加 `DSK_ALLOW_QUERY_TOKEN=1`
       （默认拒绝），然后
       `msedge.exe --headless=new --disable-gpu --user-data-dir=<临时> --dump-dom --virtual-time-budget=8000 "http://127.0.0.1:<port>/?token=<t>"`
       → 检查 nav-item / drive-card / 真实容量数字 / 默认选中 D / 无 `Uncaught|ReferenceError|TypeError`

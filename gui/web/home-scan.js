@@ -122,8 +122,10 @@
       '<p class="muted">' + esc(t('home.scanConfirmTotal', { total: fmtBytes(sumTotal), avail: fmtBytes(sumAvail) })) + t('confirm.scanHint') + '</p>' + extra,
       t('home.scanBtn'), function () { startScan(S.selectedDrives.slice(), exclude, mftOn); }, false);
   });
+  // 初始/取消扫描时清空阶段公告
   $('cancelScanBtn').addEventListener('click', function () {
     if (!S.currentJobId) return;
+    announceScan('cancelling', t('scan.cancelReq'));
     api('/api/scan/cancel', { job: S.currentJobId }).then(function () {
       toast(t('scan.cancelReq'), '');
     }).catch(function (e) { toast(e.message, 'err'); });
@@ -140,10 +142,12 @@
     $('cancelScanBtn').classList.remove('hidden');
     $('homeReport').classList.add('hidden');
     setProgress(0, '…');
+    announceScan('start', t('scan.scanning'));
     api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
       S.currentJobId = j.jobId;
       return pollScan(j.jobId);
     }).catch(function (e) {
+      announceScan('failed', t('home.scanFailed', { msg: e.message }));
       toast(t('home.scanFailed', { msg: e.message }), 'err');
       S.scanning = false;
       $('scanBtn').disabled = false;
@@ -159,6 +163,14 @@
     $('scanFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
     $('scanProgressText').textContent = text || '';
   }
+  var lastAnnouncedPhase = '';
+  function announceScan(phase, text) {
+    // 只在阶段变化时更新读屏 live region，避免进度文本每 900ms 刷屏。
+    if (lastAnnouncedPhase === phase) return;
+    lastAnnouncedPhase = phase;
+    var node = $('scanPhaseStatus');
+    if (node) node.textContent = text || '';
+  }
 
   function pollScan(jobId) {
     return api('/api/scan/status?job=' + encodeURIComponent(jobId)).then(function (j) {
@@ -166,8 +178,10 @@
         var p = j.progress || {};
         if (p.phase === 'mft') {
           // MFT 概览阶段：这些字节/文件数是 MFT 汇总，不是 walk 进度，不能拿它算速率。
+          announceScan('mft', t('scan.mftPhase'));
           setProgress(3, t('home.mftProgressLine', { phase: t('scan.mftPhase'), files: p.files || 0, bytes: fmtBytes(p.bytes || 0) }));
         } else {
+          announceScan('walk', t('scan.scanning'));
           var total = p.totalBytes || 0;
           var pct = total > 0 ? Math.min(90, ((p.bytes || 0) / total) * 90) : (p.files ? 20 : 2);
           setProgress(pct, t('home.progressLine', { files: p.files || 0, dirs: p.dirs || 0, bytes: fmtBytes(p.bytes || 0) }) + (p.currentPath ? ' | ' + p.currentPath : ''));
@@ -183,7 +197,9 @@
       $('cancelScanBtn').classList.add('hidden');
       S.currentJobId = null;
       setProgress(100, t('scan.finish'));
-      if (j.report && j.report.summary && j.report.summary.status === 'cancelled') toast(t('msg.scanCancelled'), '');
+      var cancelledScan = !!(j.report && j.report.summary && j.report.summary.status === 'cancelled');
+      announceScan(cancelledScan ? 'cancelled' : 'finish', cancelledScan ? t('msg.scanCancelled') : t('scan.finish'));
+      if (cancelledScan) toast(t('msg.scanCancelled'), '');
       renderReport(j.report, j.provenance);
     });
   }
@@ -293,8 +309,10 @@
         b.addEventListener('click', function () {
           var name = b.getAttribute('data-name');
           api('/api/reports?file=' + encodeURIComponent(name)).then(function (r) {
-            $('modalWrap').classList.add('hidden');
+            DC.closeModal();
             renderReport(r.report, r.provenance);
+            var nb = $('reportHistoryBtn');
+            if (nb) { try { nb.focus(); } catch (e) { /* ignore */ } }
             toast(t('home.historyLoaded', { name: name }), 'ok');
           }).catch(function (e) { toast(e.message, 'err'); });
         });

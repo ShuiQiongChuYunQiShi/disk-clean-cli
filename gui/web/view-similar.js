@@ -63,11 +63,13 @@
 
     var row = el('div', 'row gap wrap');
     var rootsIn = el('input', 'input grow');
+    rootsIn.dataset.role = 'similar-roots';
     rootsIn.placeholder = t('similar.rootsPh');
     rootsIn.setAttribute('aria-label', t('similar.rootsLabel'));
     rootsIn.value = lastParams ? (lastParams.rootsText || '') : (S.lastScanRoots || []).join(';');
     var thLabel = el('label', 'muted', esc(t('similar.threshold')));
     var thIn = el('input', 'input');
+    thIn.dataset.role = 'similar-threshold';
     thIn.type = 'number';
     thIn.min = '0';
     thIn.max = '7';
@@ -76,6 +78,7 @@
     thIn.value = String(lastParams ? lastParams.threshold : 5);
     thIn.setAttribute('aria-label', t('similar.threshold'));
     var btn = el('button', 'btn primary', esc(t('similar.run')));
+    btn.dataset.action = 'similar-run';
     row.appendChild(rootsIn);
     row.appendChild(thLabel);
     row.appendChild(thIn);
@@ -95,7 +98,9 @@
       thIn.value = String(th);
       btn.disabled = true;
       out.innerHTML = '';
-      out.appendChild(el('div', 'notice', esc(t('similar.running'))));
+      var running = el('div', 'notice', esc(t('similar.running')));
+      running.setAttribute('role', 'status');
+      out.appendChild(running);
       api('/api/similar', { roots: roots, threshold: th }).then(function (j) {
         lastResult = j;
         lastParams = { rootsText: roots.join(';'), threshold: th };

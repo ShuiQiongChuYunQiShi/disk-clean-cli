@@ -95,8 +95,11 @@
     wrap.appendChild(tbl);
     var btnRow = el('div', 'row right gap');
     var previewBtn = el('button', 'btn', t('common.preview'));
+    previewBtn.dataset.orgAction = 'preview';
     var applyBtn = el('button', 'btn danger', t('common.run'));
+    applyBtn.dataset.orgAction = 'apply';
     var rbBtn = el('button', 'btn', t('common.rollback'));
+    rbBtn.dataset.orgAction = 'rollback';
     btnRow.appendChild(previewBtn); btnRow.appendChild(applyBtn); btnRow.appendChild(rbBtn);
     wrap.appendChild(btnRow);
     function setBusy(b) { previewBtn.disabled = b; applyBtn.disabled = b; rbBtn.disabled = b; }

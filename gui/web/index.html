@@ -20,18 +20,18 @@
         <div class="logo-sub" id="verLabel">v0.9.0</div>
       </div>
     </div>
-    <nav id="nav">
-      <button class="nav-item active" data-view="home">&#9632; <span data-i18n="nav.home">主页</span></button>
+    <nav id="nav" aria-label="主导航" data-i18n-aria-label="nav.label">
+      <button class="nav-item active" data-view="home" aria-current="page"><span aria-hidden="true">&#9632;</span> <span data-i18n="nav.home">主页</span></button>
       <div class="nav-group" data-i18n="nav.advanced">高级</div>
-      <button class="nav-item" data-view="organize">&#8645; <span data-i18n="nav.organize">整理</span></button>
-      <button class="nav-item" data-view="health">&#9829; <span data-i18n="nav.health">健康</span></button>
-      <button class="nav-item" data-view="dedup">&#8733; <span data-i18n="nav.dedup">去重</span></button>
-      <button class="nav-item" data-view="similar">&#8853; <span data-i18n="nav.similar">相似图片</span></button>
-      <button class="nav-item" data-view="quota">&#9783; <span data-i18n="nav.quota">配额</span></button>
-      <button class="nav-item" data-view="mft">&#9881; <span data-i18n="nav.mft">MFT 快扫</span></button>
-      <button class="nav-item" data-view="schedule">&#9201; <span data-i18n="nav.schedule">计划任务</span></button>
-      <button class="nav-item" data-view="config">&#9881; <span data-i18n="nav.config">配置</span></button>
-      <button class="nav-item" data-view="audit">&#9776; <span data-i18n="nav.audit">审计</span></button>
+      <button class="nav-item" data-view="organize"><span aria-hidden="true">&#8645;</span> <span data-i18n="nav.organize">整理</span></button>
+      <button class="nav-item" data-view="health"><span aria-hidden="true">&#9829;</span> <span data-i18n="nav.health">健康</span></button>
+      <button class="nav-item" data-view="dedup"><span aria-hidden="true">&#8733;</span> <span data-i18n="nav.dedup">去重</span></button>
+      <button class="nav-item" data-view="similar"><span aria-hidden="true">&#8853;</span> <span data-i18n="nav.similar">相似图片</span></button>
+      <button class="nav-item" data-view="quota"><span aria-hidden="true">&#9783;</span> <span data-i18n="nav.quota">配额</span></button>
+      <button class="nav-item" data-view="mft"><span aria-hidden="true">&#9881;</span> <span data-i18n="nav.mft">MFT 快扫</span></button>
+      <button class="nav-item" data-view="schedule"><span aria-hidden="true">&#9201;</span> <span data-i18n="nav.schedule">计划任务</span></button>
+      <button class="nav-item" data-view="config"><span aria-hidden="true">&#9881;</span> <span data-i18n="nav.config">配置</span></button>
+      <button class="nav-item" data-view="audit"><span aria-hidden="true">&#9776;</span> <span data-i18n="nav.audit">审计</span></button>
     </nav>
     <div class="sidebar-foot">
       <button id="langBtn" title="切换语言" data-i18n-title="lang.switch" data-i18n-aria-label="lang.switch">EN</button>
@@ -64,7 +64,8 @@
         <div id="scanProgress" class="progress-wrap hidden">
           <div class="progress-track"><div class="progress-fill" id="scanFill" style="width:0%"></div></div>
           <div class="row gap progress-row">
-            <div class="progress-text grow" id="scanProgressText" role="status" aria-live="polite"></div>
+            <div class="progress-text grow" id="scanProgressText" aria-live="off"></div>
+            <div id="scanPhaseStatus" class="sr-only" role="status" aria-live="polite"></div>
             <button id="cancelScanBtn" class="btn small hidden" data-i18n="scan.cancel">取消扫描</button>
           </div>
         </div>
@@ -72,13 +73,13 @@
 
       <div id="homeReport" class="hidden">
         <div id="scanRange" class="scan-range"></div>
-        <div id="reportTabs" class="rep-tabs" role="tablist">
+        <div id="reportTabs" class="rep-tabs" role="tablist" aria-label="报告视图" data-i18n-aria-label="rep.tabsLabel">
           <button id="rtabBtn-overview" class="rep-tab on" data-rtab="overview" role="tab" aria-selected="true" aria-controls="rtab-overview" data-i18n="rep.tabOverview">概览</button>
           <button id="rtabBtn-clean" class="rep-tab" data-rtab="clean" role="tab" aria-selected="false" aria-controls="rtab-clean" tabindex="-1" data-i18n="rep.tabClean">清理中心</button>
           <button id="rtabBtn-dupes" class="rep-tab" data-rtab="dupes" role="tab" aria-selected="false" aria-controls="rtab-dupes" tabindex="-1" data-i18n="rep.tabDupes">重复文件</button>
           <button id="rtabBtn-organize" class="rep-tab" data-rtab="organize" role="tab" aria-selected="false" aria-controls="rtab-organize" tabindex="-1" data-i18n="rep.tabOrganize">整理建议</button>
         </div>
-        <div id="rtab-overview" class="rep-pane" role="tabpanel" aria-labelledby="rtabBtn-overview">
+        <div id="rtab-overview" class="rep-pane" role="tabpanel" aria-labelledby="rtabBtn-overview" tabindex="0">
           <div class="row gap wrap">
             <div class="stat-card"><div class="stat-num" id="statTotal">-</div><div class="stat-label" data-i18n="home.statTotal">总大小</div></div>
             <div class="stat-card"><div class="stat-num" id="statFiles">-</div><div class="stat-label" data-i18n="home.statFiles">文件</div></div>
@@ -91,9 +92,9 @@
             <div id="categoryChart" class="chart"></div>
           </div>
         </div>
-        <div id="rtab-clean" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-clean"></div>
-        <div id="rtab-dupes" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-dupes"></div>
-        <div id="rtab-organize" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-organize"></div>
+        <div id="rtab-clean" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-clean" tabindex="0"></div>
+        <div id="rtab-dupes" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-dupes" tabindex="0"></div>
+        <div id="rtab-organize" class="rep-pane hidden" role="tabpanel" aria-labelledby="rtabBtn-organize" tabindex="0"></div>
       </div>
     </section>
 
@@ -110,6 +111,8 @@
 
   </main>
 </div>
+
+<div id="liveStatus" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
 <div id="modalWrap" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div id="modal">

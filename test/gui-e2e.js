@@ -1,0 +1,318 @@
+// test/gui-e2e.js — 真实浏览器 GUI 端到端（零依赖 CDP + 本机 Edge/Chrome headless）
+//
+// 覆盖：静态/API 走后端真实 serve（隔离 HOME），仅对真实盘符/扫描/清理/历史等 OS 或
+// 破坏性接口用 CDP Fetch stub，保证不触碰真实磁盘与回收站。
+// 流程：启动加载报告 → 语言切换/刷新 → 盘符键盘+扫描确认 → 清理确认与回收站不可逆
+//       门禁 → 整理 0 勾选不执行 → 去重结果/错误内联 → 相似图片空/错误态 → 报告历史与
+//       焦点恢复 → 高 DPI 视口/AX 语义 → 全程无 console/page 错误。
+'use strict';
+require('./_isolate.js');
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cdpLib = require('./_cdp.js');
+const serve = require('../lib/serve.js');
+const audit = require('../lib/audit.js');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (e) { /* ignore */ } }
+
+async function main() {
+  const webDir = path.join(__dirname, '..', 'gui', 'web');
+  const token = 'e2etoken' + Date.now().toString(36);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-gui-e2e-root-'));
+  let page = null;
+  const server = serve.start({ port: 0, token: token, web: webDir, handleSignals: false });
+  await new Promise(function (resolve, reject) {
+    if (server.listening) return resolve();
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  try {
+    // ---- 隔离状态报告 fixture（所有根指向临时目录，不指向真实盘）----
+    const fixtureRoot = root;
+    const junkPath = path.join(fixtureRoot, 'cache');
+    const stalePath = path.join(fixtureRoot, 'old.bin');
+    const dupKeep = path.join(fixtureRoot, 'keep.txt');
+    const dupDel = path.join(fixtureRoot, 'dup.txt');
+    const loosePath = path.join(fixtureRoot, 'loose');
+    fs.mkdirSync(junkPath, { recursive: true });
+    fs.writeFileSync(stalePath, 'x');
+    fs.writeFileSync(dupKeep, 'x');
+    fs.writeFileSync(dupDel, 'x');
+    fs.mkdirSync(loosePath, { recursive: true });
+    const report = {
+      generatedAt: new Date().toISOString(),
+      elapsedMs: 1234,
+      summary: { roots: [fixtureRoot], totalFiles: 42, totalDirs: 7, totalBytes: 123456789, emptyDirs: 2 },
+      category: [{ label: '文档', bytes: 50000000 }, { label: '其他', bytes: 73456789 }],
+      timeBuckets: { modified: { '2024': 123456, '2025': 234567 } },
+      suggestions: [
+        { type: 'junk-temp', estBytes: 1000, items: [{ bytes: 1000 }], paths: [junkPath] },
+        { type: 'stale-large', estBytes: 500, items: [{ path: stalePath, bytes: 500 }] },
+        { type: 'empty-dirs', estBytes: 0 },
+        { type: 'recycle-bin', estBytes: 4096 },
+        { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: dupKeep, removable: [dupDel], scope: 'user' }] }
+      ],
+      emptyDirSample: [path.join(fixtureRoot, 'empty')],
+      organizeCandidates: [{ path: loosePath, bytes: 2048, cat: '其他' }],
+      junk: [{ label: '回收站', bytes: 4096 }]
+    };
+    audit.writeJson(audit.reportFile(), report);
+
+    page = await cdpLib.launchPage({ token: token, baseUrl: baseUrl, interceptApi: true });
+    const state = {
+      scanBodies: [],
+      cleanBodies: [],
+      organizeBodies: [],
+      dedupBodies: [],
+      similarBodies: [],
+      scanStatusCalls: 0,
+      dedupError: false,
+      similarError: false,
+      historyReport: {
+        generatedAt: new Date(Date.now() - 86400000).toISOString(),
+        elapsedMs: 50,
+        summary: { roots: ['C:\\历史归档'], totalFiles: 7, totalDirs: 3, totalBytes: 7000, emptyDirs: 0 },
+        category: [{ label: '归档', bytes: 7000 }],
+        suggestions: []
+      }
+    };
+    page.stubHandler = async function (req) {
+      const u = new URL(req.url);
+      const p = u.pathname;
+      const m = req.method;
+      if (p === '/api/drives' && m === 'GET') {
+        return { status: 200, body: { ok: true, drives: [
+          { drive: 'D:', used: 60 * 1024 ** 3, total: 100 * 1024 ** 3, avail: 40 * 1024 ** 3, usedPercent: 60 },
+          { drive: 'C:', used: 80 * 1024 ** 3, total: 200 * 1024 ** 3, avail: 120 * 1024 ** 3, usedPercent: 40 }
+        ] } };
+      }
+      if (p === '/api/scan' && m === 'POST') {
+        state.scanBodies.push(JSON.parse(req.postData || '{}'));
+        return { status: 200, body: { ok: true, jobId: 'job-e2e-1', roots: ['D:'] } };
+      }
+      if (p === '/api/scan/status' && m === 'GET') {
+        state.scanStatusCalls++;
+        if (state.scanStatusCalls === 1) {
+          return { status: 200, body: { ok: true, done: false, progress: { phase: 'walk', files: 10, dirs: 2, bytes: 1000, totalBytes: 2000, currentPath: 'D:\\data' }, startedAt: new Date().toISOString() } };
+        }
+        return { status: 200, body: { ok: true, done: true, cancelled: false, error: null, report: report, provenance: { generatedLocal: '2026-12-22 10:00', ageText: 'now', stale: false, generatedAt: report.generatedAt }, progress: { phase: 'walk', files: 42 }, startedAt: new Date().toISOString() } };
+      }
+      if (p === '/api/clean' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        state.cleanBodies.push(b);
+        if (b.dryRun !== false) {
+          if (b.type === 'recycle-bin') {
+            return { status: 200, body: { ok: true, dryRun: true, note: '将永久清空回收站全部 3 项（约 4 KB）', estBytes: 4096, itemCount: 3, irreversible: true, result: { note: '预览' } } };
+          }
+          return { status: 200, body: { ok: true, dryRun: true, note: '预览清理 ' + b.type, estBytes: 1000, result: { note: '预览清理 ' + b.type, estBytes: 1000 } } };
+        }
+        return { status: 200, body: { ok: true, dryRun: false, note: '清理完成', partial: false, executed: 1, total: 1, result: { partial: false } } };
+      }
+      if (p === '/api/organize' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        state.organizeBodies.push(b);
+        if (b.cmd === 'plan') {
+          return { status: 200, body: { ok: true, items: [{ src: loosePath, dst: 'C:\\整理区\\其他\\loose', bytes: 2048, cat: '其他', kind: 'dir' }], note: '整理计划 1 项' } };
+        }
+        return { status: 200, body: { ok: true, dryRun: b.dryRun !== false, note: '预览整理', failed: [], partial: false } };
+      }
+      if (p === '/api/dedup' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        state.dedupBodies.push(b);
+        if (b.rollback) return { status: 200, body: { ok: true, restored: 1, failed: 0, failedList: [] } };
+        if (b.hardlink) return { status: 200, body: { ok: true, dryRun: b.dryRun !== false, hardlinked: 1, failed: 0, refused: 0, totalSaveBytes: 1024 } };
+        if (state.dedupError) return { status: 400, body: { ok: false, error: '去重扫描模拟失败' } };
+        return { status: 200, body: { ok: true, groups: [{ size: 1024, files: [{ path: dupKeep, size: 1024 }, { path: dupDel, size: 1024 }] }], scannedFiles: 2, totalDupBytes: 1024, totalSaveBytes: 1024, elapsedMs: 5 } };
+      }
+      if (p === '/api/similar' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        state.similarBodies.push(b);
+        if (state.similarError) return { status: 400, body: { ok: false, error: '相似图片模拟失败' } };
+        return { status: 200, body: { ok: true, roots: [fixtureRoot], scanned: 0, groupCount: 0, redundantFiles: 0, groups: [], groupsTruncated: false, skipped: { notImage: 1 }, truncated: false, threshold: 5, elapsedMs: 3, note: '只读检查，不删除任何文件。' } };
+      }
+      if (p === '/api/reports' && m === 'GET') {
+        const file = u.searchParams.get('file');
+        if (file) {
+          return { status: 200, body: { ok: true, name: file, report: state.historyReport, provenance: { generatedLocal: '2026-12-20 12:00', ageText: '1d', stale: false, generatedAt: state.historyReport.generatedAt } } };
+        }
+        return { status: 200, body: { ok: true, items: [{ name: '20261220-120000-hist.json.gz', generatedLocal: '2026-12-20 12:00', bytes: 1234 }], dir: 'reports' } };
+      }
+      return null; // 其它 API（/api/report 等）继续走真实 serve
+    };
+
+    // ---- 1. 启动加载真实报告（/api/report 走真实隔离状态）----
+    await page.navigate(baseUrl + '/', '!document.getElementById("homeReport").classList.contains("hidden") && document.getElementById("statFiles").textContent === "42"');
+    assert(await page.text('#statFiles') === '42', '启动应加载真实 /api/report 并显示 statFiles=42');
+    assert(await page.count('#categoryChart .chart-row') === 2, '类别分布应渲染 2 行');
+    assert(await page.exists('#reportHistoryBtn'), '主页应有历史报告按钮');
+    assert(await page.exists('#liveStatus'), '应存在持久 live region');
+    assert(page.errors.length === 0 && page.consoleErrors.length === 0, '启动加载不应有 console/page 错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
+
+    // ---- 2. 语言切换 + 重绘 + 刷新后保持 ----
+    await page.click('#langBtn');
+    await page.waitFor('document.documentElement.lang === "en" && document.querySelector("h1").textContent === "Disk Cleanup & Analysis"', 5000, 'switch to en');
+    await page.waitFor('document.getElementById("scanRange").textContent.indexOf("Scan roots") >= 0', 5000, 'report re-rendered in en');
+    assert(await page.text('#rtabBtn-clean') === 'Clean Center', '语言切换后报告 Tab 应为英文');
+    assert(await page.attr('#langBtn', 'aria-label') === 'Switch language', '语言按钮 aria-label 应切换');
+    assert(await page.evaluate('localStorage.getItem("dc_lang")') === 'en', '语言选择应写入 localStorage');
+    await page.reload('!document.getElementById("homeReport").classList.contains("hidden") && document.getElementById("statFiles").textContent === "42"');
+    assert(await page.evaluate('document.documentElement.lang') === 'en', '刷新后应保持英文');
+    assert((await page.text('h1')).indexOf('Disk Cleanup') >= 0, '刷新后标题仍为英文');
+    await page.click('#langBtn');
+    await page.waitFor('document.documentElement.lang === "zh" && document.querySelector("h1").textContent === "磁盘清理与分析"', 5000, 'switch back to zh');
+    await page.waitFor('document.getElementById("scanRange").textContent.indexOf("扫描范围") >= 0', 5000, 'report re-rendered in zh');
+    assert(page.errors.length === 0 && page.consoleErrors.length === 0, '语言切换不应产生错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
+
+    // ---- 3. 盘符键盘操作 + 扫描确认弹窗 ----
+    await page.waitFor('document.querySelectorAll(".drive-card").length === 2', 5000, 'drives loaded');
+    assert(await page.attr('.drive-card[data-drive="D:"]', 'aria-checked') === 'true', '默认应选中 D:');
+    await page.evaluate('document.querySelector(".drive-card[data-drive=\\"C:\\"]").focus()');
+    await page.pressKey(' ');
+    await page.waitFor('document.querySelector(".drive-card[data-drive=\\"C:\\"]").getAttribute("aria-checked") === "true"', 5000, 'keyboard selects C:');
+    await page.fill('#excludeInput', 'C:\\Skip');
+    await page.click('#scanBtn');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'scan modal open');
+    assert((await page.text('#modalTitle')).indexOf('确认扫描范围') >= 0, '扫描确认弹窗标题应为中文');
+    const modalBody = await page.text('#modalBody');
+    assert(modalBody.indexOf('D:') >= 0 && modalBody.indexOf('C:') >= 0 && modalBody.indexOf('C:\\Skip') >= 0, '确认弹窗应列出盘符与排除路径：' + modalBody.slice(0, 120));
+    assert(await page.evaluate('document.getElementById("app").hasAttribute("inert")') === true, '模态框打开时 #app 应 inert');
+    assert(await page.evaluate('document.activeElement && document.activeElement.id') === 'modalOk', '普通确认弹窗初始焦点应在确认按钮');
+    await page.click('#modalOk');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'scan modal closed after confirm');
+    await page.waitFor('document.getElementById("statFiles").textContent === "42" && !document.getElementById("homeReport").classList.contains("hidden")', 8000, 'scan report rendered');
+    assert(state.scanBodies.length === 1, '应发出 1 次 /api/scan，实际 ' + state.scanBodies.length);
+    const sb = state.scanBodies[0];
+    assert(JSON.stringify(sb.roots) === JSON.stringify(['D:', 'C:']), '扫描 roots 应为 D:/C:：' + JSON.stringify(sb.roots));
+    assert(JSON.stringify(sb.exclude) === JSON.stringify(['C:\\Skip']) && sb.mft === true && sb.lang === 'zh', '/api/scan 应携带 exclude/mft/lang：' + JSON.stringify(sb));
+    assert(await page.evaluate('document.getElementById("app").hasAttribute("inert")') === false, '模态框关闭后 #app 应解除 inert');
+
+    // ---- 4. 清理确认 + 回收站不可逆确认门禁 ----
+    await page.click('#rtabBtn-clean');
+    await page.waitFor('!document.getElementById("rtab-clean").classList.contains("hidden")', 5000, 'clean tab visible');
+    await page.click('[data-action="clean"][data-clean-type="recycle-bin"]');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("预览") >= 0', 5000, 'recycle preview modal');
+    await page.click('#modalOk'); // 预览
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'recycle execute confirm modal');
+    assert(await page.evaluate('document.activeElement && document.activeElement.id') === 'modalCancel',
+      '不可逆确认弹窗初始焦点应在取消按钮');
+    assert(await page.text('#modalOk') === '永久删除', '回收站确认按钮文案应为永久删除');
+    assert(await page.evaluate('document.getElementById("modalOk").disabled') === true, '未勾选 rbConfirm 前确认按钮应禁用');
+    await page.evaluate('document.getElementById("modalOk").click()');
+    await sleep(120);
+    assert(!state.cleanBodies.some(function (b) { return b.dryRun === false; }), '未勾选确认时不得发出 dryRun:false 清理请求');
+    await page.click('#rbConfirm');
+    await page.waitFor('document.getElementById("modalOk").disabled === false', 3000, 'rbConfirm enables modalOk');
+    await page.click('#modalOk');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'recycle modal closed');
+    await page.waitFor('!!window.DC && window.DC.state && document.getElementById("modalWrap").classList.contains("hidden")', 1000, 'page stable');
+    const execRecycle = state.cleanBodies.filter(function (b) { return b.type === 'recycle-bin' && b.dryRun === false; });
+    assert(execRecycle.length === 1, '勾选后应恰好发出 1 次回收站执行请求，实际 ' + execRecycle.length + ' / ' + JSON.stringify(state.cleanBodies));
+    assert(execRecycle[0].paths.length === 0 && !Object.prototype.hasOwnProperty.call(execRecycle[0], 'restorePoint'), '回收站执行 payload 不应含 restorePoint：' + JSON.stringify(execRecycle[0]));
+
+    // 普通 junk-temp：确认弹窗应携带 restorePoint（默认勾选）
+    await page.click('[data-action="clean"][data-clean-type="junk-temp"]');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'junk preview modal');
+    await page.click('#modalOk');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'junk execute confirm modal');
+    assert(await page.exists('#rpCheck'), '普通清理确认弹窗应有 restorePoint 勾选');
+    assert(await page.evaluate('document.getElementById("rpCheck").checked') === true, 'restorePoint 默认应勾选');
+    await page.click('#modalOk');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'junk modal closed');
+    const execJunk = state.cleanBodies.filter(function (b) { return b.type === 'junk-temp' && b.dryRun === false; });
+    assert(execJunk.length === 1 && execJunk[0].restorePoint === true, 'junk-temp 执行应携带 restorePoint:true：' + JSON.stringify(execJunk));
+
+    // ---- 5. 整理页：取消全选后 Preview 不得调用 apply ----
+    await page.evaluate('document.querySelector(\'.nav-item[data-view="organize"]\').click()');
+    await page.waitFor('!!document.querySelector("[data-org-action=\\"plan\\"]")', 5000, 'organize view');
+    await page.click('[data-org-action="plan"]');
+    await page.waitFor('!!document.querySelector(".plan-table .plan-check")', 5000, 'plan table');
+    await page.click('.plan-table .plan-check'); // 取消唯一一项
+    assert(await page.evaluate('document.querySelector(".plan-table .plan-check").checked') === false, '计划项应已取消勾选');
+    await page.click('[data-org-action="preview"]');
+    await page.waitFor('document.getElementById("liveStatus").textContent.indexOf("至少勾选") >= 0 || Array.prototype.some.call(document.querySelectorAll(".toast"), function(t){return t.textContent.indexOf("至少勾选")>=0;})', 3000, 'selection required toast');
+    await sleep(120);
+    assert(!state.organizeBodies.some(function (b) { return b.cmd === 'apply'; }), '0 勾选时不得调用 organize apply：' + JSON.stringify(state.organizeBodies));
+    assert(await page.evaluate('document.getElementById("modalWrap").classList.contains("hidden")') === true, '0 勾选时不应打开确认弹窗');
+
+    // ---- 6. 去重：错误内联 + 结果渲染 ----
+    await page.evaluate('document.querySelector(\'.nav-item[data-view="dedup"]\').click()');
+    await page.waitFor('!!document.querySelector("[data-action=\\"dedup-scan\\"]")', 5000, 'dedup view');
+    state.dedupError = true;
+    await page.click('[data-action="dedup-scan"]');
+    await page.waitFor('!!document.querySelector("#tab-dedup [role=alert]")', 5000, 'dedup inline error');
+    assert((await page.text('#tab-dedup [role=alert]')).indexOf('去重扫描模拟失败') >= 0, '去重错误应内联显示 role=alert');
+    state.dedupError = false;
+    await page.click('[data-action="dedup-scan"]');
+    await page.waitFor('document.querySelectorAll("#tab-dedup table tr").length >= 2', 5000, 'dedup result rows');
+    assert((await page.text('#tab-dedup')).indexOf('keep.txt') >= 0, '去重结果应显示重复组');
+    await page.click('[data-action="dedup-hardlink"]');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink confirm modal');
+    assert((await page.text('#modalTitle')).indexOf('硬链接合并') >= 0, '硬链接确认弹窗标题');
+    await page.click('#modalCancel');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink modal closed');
+
+    // ---- 7. 相似图片：错误内联 + 空态 ----
+    await page.evaluate('document.querySelector(\'.nav-item[data-view="similar"]\').click()');
+    await page.waitFor('!!document.querySelector("[data-action=\\"similar-run\\"]")', 5000, 'similar view');
+    state.similarError = true;
+    await page.click('[data-action="similar-run"]');
+    await page.waitFor('!!document.querySelector("#tab-similar [role=alert]")', 5000, 'similar inline error');
+    assert((await page.text('#tab-similar [role=alert]')).indexOf('相似图片模拟失败') >= 0, '相似图片错误应内联 role=alert');
+    state.similarError = false;
+    await page.click('[data-action="similar-run"]');
+    await page.waitFor('document.getElementById("tab-similar").textContent.indexOf("未发现相似图片") >= 0', 5000, 'similar empty state');
+    assert(state.similarBodies.length >= 1 && Array.isArray(state.similarBodies[state.similarBodies.length - 1].roots), 'similar 请求应携带 roots 数组');
+
+    // ---- 8. 报告历史：打开/载入/关闭 + 焦点恢复 ----
+    await page.evaluate('document.querySelector(\'.nav-item[data-view="home"]\').click()');
+    await page.waitFor('!document.getElementById("homeReport").classList.contains("hidden") && !!document.getElementById("reportHistoryBtn")', 5000, 'home again');
+    await page.click('#reportHistoryBtn');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && !!document.querySelector(".hist-open")', 5000, 'history modal');
+    assert((await page.text('#modalTitle')).indexOf('报告历史') >= 0, '历史弹窗标题');
+    await page.click('.hist-open');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("statFiles").textContent === "7"', 5000, 'history report loaded');
+    assert(await page.evaluate('document.activeElement && document.activeElement.id') === 'reportHistoryBtn', '载入历史报告后焦点应回到历史按钮');
+    assert(await page.evaluate('document.getElementById("app").hasAttribute("inert")') === false, '历史模态框关闭后应解除 inert');
+
+    // ---- 9. 高 DPI 视口 + 模态框适配 + AX 语义 ----
+    await page.setViewport(960, 640, 2, false);
+    await sleep(150);
+    assert(await page.evaluate('window.devicePixelRatio') === 2, 'CDP 应模拟 devicePixelRatio=2（高 DPI）');
+    const overflow = await page.evaluate('document.documentElement.scrollWidth - window.innerWidth');
+    assert(overflow <= 2, '960×640 高 DPI 下主页不应横向溢出，溢出 ' + overflow + 'px');
+    await page.click('#reportHistoryBtn');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'history modal at high dpi');
+    const rect = await page.evaluate('(function(){var r=document.getElementById("modal").getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:innerWidth,h:innerHeight,db:r.bottom-innerHeight};})()');
+    assert(rect.l >= -1 && rect.t >= -1 && rect.r <= rect.w + 1 && rect.b <= rect.h + 1, '高 DPI 窄视口下模态框不应超出视口：' + JSON.stringify(rect));
+    const ax = await page.axTree();
+    const dlg = ax.find(function (n) { return n.role && n.role.value === 'dialog'; });
+    assert(dlg && dlg.name && String(dlg.name.value || '').indexOf('报告历史') >= 0, 'AX 树应暴露 dialog 角色与可读名称');
+    await page.pressKey('Escape');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'escape closes history modal');
+    await page.setViewport(1280, 800, 1, false);
+
+    // 全程无未捕获错误；console error 只允许两条由本测试故意触发的 400 stub（去重/相似错误态）
+    assert(page.errors.length === 0, '页面存在未捕获异常：' + JSON.stringify(page.errors));
+    const unexpectedConsole = page.consoleErrors.filter(function (x) {
+      return !/Failed to load resource: the server responded with a status of 400 \(Bad Request\)/.test(String(x));
+    });
+    assert(unexpectedConsole.length === 0, '浏览器 console 存在非预期 error：' + JSON.stringify(unexpectedConsole));
+
+    console.log('PASS gui-e2e.js（真实 Edge/Chrome headless：启动/语言/扫描确认/回收站不可逆门禁/整理空选/去重/相似/历史/高DPI/AX，无 console 错误）');
+  } finally {
+    if (page) { try { await page.close(); } catch (e) { /* ignore */ } }
+    try { if (server.closeAllConnections) server.closeAllConnections(); } catch (e) { /* ignore */ }
+    await new Promise(function (resolve) { server.close(function () { resolve(); }); });
+    rmrf(root);
+  }
+}
+
+main().catch(function (e) {
+  console.error(e && e.stack ? e.stack : String(e));
+  process.exitCode = 1;
+});

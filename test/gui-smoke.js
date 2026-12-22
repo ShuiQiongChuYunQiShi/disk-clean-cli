@@ -208,6 +208,25 @@ const REQUIRED_APIS = [
         assert(/\.disabled = true/.test(read(f)), f + ' 的异步操作必须有 pending 禁用保护');
       }
       assert(/setAttribute\('role', 'alert'\)/.test(read('home-report.js')), 'home-report 内联错误/读取失败也应有 role=alert');
+      // V2：模态框 inert/危险操作焦点/不可逆确认禁用/live region/DPI/高 DPI 静态锁
+      assert(/setAttribute\('inert'/.test(read('core.js')),
+        '模态框打开时必须将背景设为 inert');
+      assert(/danger !== false[\s\S]{0,200}modalCancel/.test(read('core.js')),
+        '危险/不可逆模态框初始焦点必须在 Cancel');
+      assert(/okBtn\.disabled = !rbCk\.checked/.test(read('home-report.js')),
+        '回收站未勾选确认前必须禁用确认按钮');
+      assert(/DC\.closeModal = closeModal/.test(read('core.js')) && /DC\.closeModal\(\)/.test(read('home-scan.js')),
+        '模态框关闭必须走统一 closeModal（清理 inert/焦点恢复）');
+      assert(/id="liveStatus"/.test(index.body) && /id="scanPhaseStatus"/.test(index.body),
+        '页面应有持久 live region 与独立扫描阶段状态');
+      assert(/scanProgressText[\s\S]{0,160}aria-live="off"|aria-live="off"[\s\S]{0,160}scanProgressText/.test(index.body),
+        '扫描进度文本不应每 900ms 刷屏读屏（aria-live=off）');
+      assert(/data-i18n-aria-label="nav\.label"/.test(index.body) && /data-i18n-aria-label="rep\.tabsLabel"/.test(index.body),
+        '导航与报告 Tab 应有可访问名称');
+      assert(/dpiAwareness/.test(fs.readFileSync(path.join(repo, 'gui', 'shell', 'app.manifest'), 'utf8')),
+        'app.manifest 应声明 PerMonitorV2 高 DPI 感知');
+      assert(/:focus-visible/.test(fs.readFileSync(path.join(webDir, 'style.css'), 'utf8')) && /\.sr-only/.test(fs.readFileSync(path.join(webDir, 'style.css'), 'utf8')),
+        '样式应包含通用 focus-visible 与 sr-only');
     }
 
     console.log('PASS gui-smoke.js（' + assets.length + ' 个资源可加载，' +

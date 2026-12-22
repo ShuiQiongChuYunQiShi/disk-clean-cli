@@ -19,8 +19,11 @@
     box.appendChild(nav);
     var row = el('div', 'row gap');
     var scanBtn = el('button', 'btn', t('dedup.scanBtn'));
+    scanBtn.dataset.action = 'dedup-scan';
     var hardBtn = el('button', 'btn warn', t('dedup.hardBtn'));
+    hardBtn.dataset.action = 'dedup-hardlink';
     var rbBtn = el('button', 'btn', t('common.rollback'));
+    rbBtn.dataset.action = 'dedup-rollback';
     row.appendChild(scanBtn); row.appendChild(hardBtn); row.appendChild(rbBtn);
     box.appendChild(row);
     var actionBox = el('div', '');
@@ -40,7 +43,9 @@
       scanBtn.disabled = true;
       actionBox.innerHTML = '';
       resultBox.innerHTML = '';
-      resultBox.appendChild(el('div', 'notice', t('dedup.scanning')));
+      var scanning = el('div', 'notice', t('dedup.scanning'));
+      scanning.setAttribute('role', 'status');
+      resultBox.appendChild(scanning);
       // 复用最近一次主页扫描的范围；未扫过则交给服务端明确报错提示
       var roots = S.lastScanRoots.length ? S.lastScanRoots.slice() : undefined;
       api('/api/dedup', { roots: roots, hardlink: false }).then(function (j) {

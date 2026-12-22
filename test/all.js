@@ -24,6 +24,7 @@ const suites = [
   'serve-routes-golden.js',
   'gui-smoke.js',
   'gui-i18n.js',
+  'gui-e2e.js',
   'mcp-protocol.js',
   'dsh-config.js',
   'rules-integrity.js',

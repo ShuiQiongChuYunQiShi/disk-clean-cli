@@ -65,11 +65,19 @@
     });
   }
 
+  function announce(msg) {
+    var l = $('liveStatus');
+    if (!l) return;
+    l.textContent = '';
+    setTimeout(function () { l.textContent = String(msg || ''); }, 20);
+  }
+
   function toast(msg, type) {
     var t = el('div', 'toast ' + (type || ''), esc(msg));
     t.setAttribute('role', type === 'err' ? 'alert' : 'status');
     t.setAttribute('aria-live', type === 'err' ? 'assertive' : 'polite');
     document.body.appendChild(t);
+    announce(msg);
     setTimeout(function () { t.remove(); }, 3200);
   }
 
@@ -80,46 +88,94 @@
     return i;
   }
 
-  /* ---------- modal confirm（含焦点管理 / Esc 关闭 / 焦点恢复） ---------- */
+  /* ---------- modal confirm（含 inert 背景 / 焦点管理 / Esc 关闭 / 焦点恢复） ---------- */
   var modalCb = null;
   var modalLastFocus = null;
-  function closeModal() {
+  var modalOpen = false;
+
+  function setModalBackground(inertOn) {
+    var app = $('app');
+    if (app) {
+      if (inertOn) { app.setAttribute('inert', ''); app.setAttribute('aria-hidden', 'true'); }
+      else { app.removeAttribute('inert'); app.removeAttribute('aria-hidden'); }
+    }
+    try { document.body.style.overflow = inertOn ? 'hidden' : ''; } catch (e) { /* ignore */ }
+  }
+  function modalFocusables(wrap) {
+    return Array.prototype.slice.call(wrap.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
+      .filter(function (n) { return !n.disabled && n.getAttribute('aria-hidden') !== 'true' && n.offsetParent !== null; });
+  }
+  function hideModal() {
     var wrap = $('modalWrap');
     wrap.classList.add('hidden');
     modalCb = null;
-    if (modalLastFocus && modalLastFocus.focus) { try { modalLastFocus.focus(); } catch (e) { /* ignore */ } }
-    modalLastFocus = null;
+    modalOpen = false;
+    setModalBackground(false);
   }
-  function confirmModal(title, bodyHtml, okLabel, cb, danger) {
-    modalLastFocus = document.activeElement;
+  function restoreFocus(target) {
+    if (target && target.isConnected !== false && typeof target.focus === 'function') {
+      try { target.focus(); } catch (e) { /* ignore */ }
+    }
+  }
+  function closeModal() {
+    var target = modalLastFocus;
+    modalLastFocus = null;
+    hideModal();
+    restoreFocus(target);
+  }
+  function confirmModal(title, bodyHtml, okLabel, cb, danger, opts) {
+    if (!modalOpen) modalLastFocus = document.activeElement;
+    var ok = $('modalOk');
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = bodyHtml;
-    $('modalOk').textContent = okLabel || t('common.confirm');
-    $('modalOk').className = 'btn ' + (danger === false ? 'primary' : 'danger');
+    ok.textContent = okLabel || t('common.confirm');
+    ok.className = 'btn ' + (danger === false ? 'primary' : 'danger');
+    ok.disabled = false;
     $('modalWrap').classList.remove('hidden');
+    modalOpen = true;
+    setModalBackground(true);
     modalCb = cb;
-    try { $('modalOk').focus(); } catch (e) { /* ignore */ }
+    // 破坏性/不可逆操作默认焦点放「取消」，避免回车直接执行；普通模态框聚焦确认。
+    var focusTarget = (danger !== false) ? $('modalCancel') : ok;
+    if (opts && opts.initialFocus) {
+      var custom = null;
+      try { custom = $('modalBody').querySelector(opts.initialFocus); } catch (e) { custom = null; }
+      if (custom && !custom.disabled) focusTarget = custom;
+    }
+    try { focusTarget.focus(); } catch (e) { /* ignore */ }
   }
   $('modalCancel').addEventListener('click', closeModal);
   $('modalOk').addEventListener('click', function () {
-    // 先关弹窗再回调；回调会读取弹窗内 input（如确认勾选）
+    if ($('modalOk').disabled) return;
+    // 先关弹窗再回调；回调可能同步打开下一个模态框（如预览→执行确认）。
     var cb = modalCb;
-    $('modalWrap').classList.add('hidden');
-    modalCb = null;
+    var prevFocus = modalLastFocus;
+    hideModal();
     if (cb) cb();
-    if (modalLastFocus && modalLastFocus.focus) { try { modalLastFocus.focus(); } catch (e) { /* ignore */ } }
-    modalLastFocus = null;
+    if (!modalOpen) {
+      modalLastFocus = null;
+      restoreFocus(prevFocus);
+    }
   });
   document.addEventListener('keydown', function (e) {
     var wrap = $('modalWrap');
-    if (!wrap || wrap.classList.contains('hidden')) return;
+    if (!wrap || !modalOpen) return;
     if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
     if (e.key === 'Tab') {
-      var focusables = wrap.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
-      if (!focusables.length) return;
+      var focusables = modalFocusables(wrap);
+      if (!focusables.length) { e.preventDefault(); return; }
       var first = focusables[0], last = focusables[focusables.length - 1];
+      if (!wrap.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  document.addEventListener('focusin', function (e) {
+    if (!modalOpen) return;
+    var wrap = $('modalWrap');
+    if (wrap && !wrap.contains(e.target)) {
+      var f = modalFocusables(wrap);
+      if (f.length) { try { f[0].focus(); } catch (e2) { /* ignore */ } }
     }
   });
 
@@ -129,6 +185,7 @@
       'nav.home': '主页', 'nav.advanced': '高级',
       'nav.organize': '整理', 'nav.health': '健康', 'nav.dedup': '去重', 'nav.similar': '相似图片', 'nav.quota': '配额',
       'nav.mft': 'MFT 快扫', 'nav.schedule': '计划任务', 'nav.config': '配置', 'nav.audit': '审计',
+      'nav.label': '主导航',
       'foot.admin': '需要管理员权限',
       'lang.switch': '切换语言', 'lang.zhName': '中文',
       'home.title': '磁盘清理与分析',
@@ -169,6 +226,7 @@
       'scan.scanning': '扫描中…', 'scan.finish': '扫描完成',
       'msg.noDrives': '请至少选择一个磁盘', 'msg.noReport': '尚无报告，请先扫描',
       'rep.tabOverview': '概览', 'rep.tabClean': '清理中心', 'rep.tabDupes': '重复文件', 'rep.tabOrganize': '整理建议',
+      'rep.tabsLabel': '报告视图',
       'rep.cleanHint': '点击「一键清理」会先预览再执行（移入回收站，可恢复），全部写入审计日志。统计为扫描时快照。',
       'rep.cleanBtn': '一键清理', 'rep.cleaning': '清理中…',
       'rep.dupNone': '本次扫描未发现重复文件。可到「高级 → 去重」做全盘深度查重。',
@@ -319,6 +377,7 @@
       'nav.home': 'Home', 'nav.advanced': 'Advanced',
       'nav.organize': 'Organize', 'nav.health': 'Health', 'nav.dedup': 'Dedup', 'nav.similar': 'Similar Images', 'nav.quota': 'Quota',
       'nav.mft': 'MFT Scan', 'nav.schedule': 'Schedule', 'nav.config': 'Config', 'nav.audit': 'Audit',
+      'nav.label': 'Main navigation',
       'foot.admin': 'Requires admin',
       'lang.switch': 'Switch language', 'lang.zhName': '中文',
       'home.title': 'Disk Cleanup & Analysis',
@@ -361,6 +420,7 @@
       'scan.scanning': 'Scanning…', 'scan.finish': 'Scan finished',
       'msg.noDrives': 'Select at least one drive', 'msg.noReport': 'No report yet — scan first',
       'rep.tabOverview': 'Overview', 'rep.tabClean': 'Clean Center', 'rep.tabDupes': 'Duplicates', 'rep.tabOrganize': 'Organize',
+      'rep.tabsLabel': 'Report views',
       'rep.cleanHint': 'One-click clean previews first, then moves to Recycle Bin (recoverable). All actions are audited. Stats are a pre-cleanup snapshot.',
       'rep.cleanBtn': 'Clean', 'rep.cleaning': 'Cleaning…',
       'rep.dupNone': 'No duplicates found in this scan. Use Advanced → Dedup for a full deep scan.',
@@ -577,8 +637,10 @@
   DC.fmtDur = fmtDur;
   DC.api = api;
   DC.toast = toast;
+  DC.announce = announce;
   DC.mkInput = mkInput;
   DC.confirmModal = confirmModal;
+  DC.closeModal = closeModal;
   DC.t = t;
   DC.applyI18n = applyI18n;
   DC.switchView = switchView;
