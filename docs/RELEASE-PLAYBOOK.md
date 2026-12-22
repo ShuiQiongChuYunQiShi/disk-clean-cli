@@ -1,5 +1,7 @@
 # disk-clean 制作与发布 SOP —— 可复用 Playbook
 
+> 文档状态：现行 ｜ 最后校验 2026-12-22
+
 > 本文是**操作手册**（照着做就行），与 `PROCESS-REVIEW.md`（复盘：学了什么）互补。
 > 适用范围：制作 Windows 磁盘工具——三形态交付（独立 CLI + MCP server + GUI 桌面端），
 > 上传 GitHub 与 npm，打包 Release。新项目可直接复用本流程。

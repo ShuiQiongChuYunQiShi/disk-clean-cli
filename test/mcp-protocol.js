@@ -601,6 +601,82 @@ async function main() {
     }
   }
 
+  // A14. T-14：MCP 分页（audit / recycle / similar）与字段兼容
+  {
+    // audit：倒序分页，nextOffset 走完所有页且不重不漏
+    const tag = 'pagetest';
+    for (let i = 0; i < 5; i++) audit.appendAudit({ ts: new Date().toISOString(), type: tag, action: 'p', id: 'pg-' + i, paths: [] });
+    const a0 = toolOk(await h.rpc('tools/call', { name: 'disk_audit', arguments: { type: tag, limit: 2, offset: 0 } }));
+    assert(a0.total === 5 && a0.returned === 2 && a0.offset === 0 && a0.limit === 2 && a0.nextOffset === 2 &&
+      a0.entries.map(function (e) { return e.id; }).join(',') === 'pg-4,pg-3',
+      'A14 disk_audit 第 1 页异常：' + JSON.stringify({ total: a0.total, ids: (a0.entries || []).map(function (e) { return e.id; }), next: a0.nextOffset }));
+    const a1 = toolOk(await h.rpc('tools/call', { name: 'disk_audit', arguments: { type: tag, limit: 2, offset: a0.nextOffset } }));
+    const a2 = toolOk(await h.rpc('tools/call', { name: 'disk_audit', arguments: { type: tag, limit: 2, offset: a1.nextOffset } }));
+    const ids = a0.entries.concat(a1.entries, a2.entries).map(function (e) { return e.id; });
+    assert(ids.join(',') === 'pg-4,pg-3,pg-2,pg-1,pg-0' && a2.nextOffset === null,
+      'A14 disk_audit 翻页应不重不漏且末页 nextOffset=null：' + JSON.stringify(ids) + ' next=' + a2.nextOffset);
+
+    // recycle list：用 monkeypatch 提供 5 条匹配项，验证分页与 restorable/reason 字段
+    const recyclebin = require('../lib/recyclebin.js');
+    const origList = recyclebin.list;
+    try {
+      const fakeItems = [];
+      for (let i = 0; i < 5; i++) {
+        const p = 'C:\\TempZone\\rp' + i;
+        audit.appendAudit({ ts: new Date().toISOString(), type: 'clean', action: 'p', paths: [p] });
+        fakeItems.push({ key: 'k' + i, originalPath: p, size: 10 + i, deletedAt: null, restorable: i !== 4, ...(i === 4 ? { reason: '只读展示' } : {}) });
+      }
+      recyclebin.list = function () { return fakeItems; };
+      const r0 = toolOk(await h.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'list', limit: 2, offset: 0 } }));
+      assert(r0.ok && r0.toolMatched === 5 && r0.totalMatched === 5 && r0.returned === 2 && r0.nextOffset === 2 &&
+        r0.items.map(function (x) { return x.key; }).join(',') === 'k0,k1' && r0.items[0].restorable === true,
+        'A14 disk_recycle 第 1 页异常：' + JSON.stringify(r0).slice(0, 240));
+      const r1 = toolOk(await h.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'list', limit: 2, offset: 2 } }));
+      const r2 = toolOk(await h.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'list', limit: 2, offset: 4 } }));
+      assert(r2.returned === 1 && r2.items[0].key === 'k4' && r2.items[0].restorable === false && /只读/.test(r2.items[0].reason || '') && r2.nextOffset === null,
+        'A14 disk_recycle 末页应保留 restorable:false/reason 与 nextOffset=null：' + JSON.stringify(r2).slice(0, 200));
+    } finally {
+      recyclebin.list = origList;
+    }
+
+    // similar：构造 3 种图案各 2 份 → 至少 2 组；limit=1 翻页覆盖全部组
+    const sdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-page-'));
+    try {
+      const makePattern = function (kind) {
+        const w = 32, h = 32, png = new PNG({ width: w, height: h });
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          let on;
+          if (kind === 0) on = ((Math.floor(x / 4) + Math.floor(y / 4)) % 2) === 0;
+          else if (kind === 1) on = !((Math.floor(x / 4) + Math.floor(y / 4)) % 2 === 0);
+          else on = x < 16;
+          const v = on ? 240 : 15, i = (y * w + x) * 4;
+          png.data[i] = v; png.data[i + 1] = v; png.data[i + 2] = v; png.data[i + 3] = 255;
+        }
+        return PNG.sync.write(png);
+      };
+      for (let k = 0; k < 3; k++) {
+        const buf = makePattern(k);
+        fs.writeFileSync(path.join(sdir, 'k' + k + 'a.png'), buf);
+        fs.writeFileSync(path.join(sdir, 'k' + k + 'b.png'), buf);
+      }
+      const all = toolOk(await h.rpc('tools/call', { name: 'disk_similar_images', arguments: { roots: [sdir], minBytes: 0, limit: 100 } }));
+      assert(all.groupCount >= 2, 'A14 similar 夹具应形成至少 2 组，实际 ' + all.groupCount);
+      const seen = [];
+      let off = 0, pages = 0;
+      while (off !== null && pages < 10) {
+        const page = toolOk(await h.rpc('tools/call', { name: 'disk_similar_images', arguments: { roots: [sdir], minBytes: 0, limit: 1, offset: off } }));
+        assert(page.offset === off && page.groups.length <= 1, 'A14 similar 分页 offset/limit 异常：' + JSON.stringify({ off: page.offset, n: page.groups.length }));
+        seen.push.apply(seen, page.groups.map(function (g) { return g.files.map(function (f) { return f.path; }).sort().join('|'); }));
+        off = page.nextOffset;
+        pages++;
+      }
+      assert(pages === all.groupCount && new Set(seen).size === all.groupCount,
+        'A14 similar 翻页应覆盖全部组且不重复：pages=' + pages + ' groups=' + all.groupCount + ' unique=' + new Set(seen).size);
+    } finally {
+      rmrf(sdir);
+    }
+  }
+
   // ================= B. 真实入口子进程 =================
   const entry = path.join(__dirname, '..', 'bin', 'disk-clean-mcp.js');
   const child = spawn(process.execPath, [entry], {

@@ -194,6 +194,35 @@ if (exists(guideRel)) {
     }
   }
 }
+// ---------------------------------------------------------------- C5b. 发布状态单一机读源
+// docs/RELEASE-STATUS.json 是发布状态的主源；指南头部/README/AGENTS 等文本必须与它一致，
+// 不能出现"JSON 说已发布、指南还写待发布"或哈希/commit 各写一套。
+{
+  const releaseStatus = require('../lib/release-status.js');
+  let st = null;
+  try { st = releaseStatus.load(); }
+  catch (e) { assert(false, '无法读取 docs/RELEASE-STATUS.json：' + (e && e.message ? e.message : String(e))); }
+  const vr = releaseStatus.validate(st);
+  assert(vr.ok, 'RELEASE-STATUS.json 校验失败：' + vr.problems.join('；'));
+  if (exists(guideRel)) {
+    const guideHead = read(guideRel).split(/\r?\n/).slice(0, 25).join('\n');
+    const released = /已发布/.test(guideHead) && !/待发布/.test(guideHead);
+    const pending = /待发布/.test(guideHead);
+    const gh = st.channels.github;
+    if (released) {
+      assert(gh.status === 'released' && gh.version === VERSION_NOW,
+        '指南已发布但 RELEASE-STATUS.json 不是 released/当前版本：' + JSON.stringify({ status: gh.status, version: gh.version }));
+      assert(guideHead.indexOf(gh.tag) >= 0 && guideHead.indexOf(gh.commit) >= 0,
+        '指南头部缺少 RELEASE-STATUS.json 的 tag/commit（' + gh.tag + ' / ' + gh.commit + '）');
+      assert(guideHead.indexOf(gh.assets.installer.sha256) >= 0 && guideHead.indexOf(gh.assets.engine.sha256) >= 0,
+        '指南头部安装器/引擎 sha256 与 RELEASE-STATUS.json 不一致');
+    } else if (pending) {
+      assert(gh.status === 'pending' && gh.version === VERSION_NOW,
+        '指南仍标待发布，但 RELEASE-STATUS.json 未更新为 pending/当前版本：' + JSON.stringify({ status: gh.status, version: gh.version }));
+    }
+  }
+}
+
 for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
   const label = pair[0], text = pair[1];
   assert(text.indexOf('DIRECTION-REVIEW-2026-12-12.md') >= 0,
@@ -561,40 +590,65 @@ const releaseDocs = require('../scripts/release-docs.js');
     guideText: gtxt, shallow: false, countRange: () => 34, commitsAfterBaseline: () => [],
   });
   assert(!tampered.ok && tampered.warn, 'I2 指南计数与实际不符应告警');
-  const shallowRes = releaseDocs.guideFreshness({ guideText: gtxt, shallow: true });
-  assert(shallowRes.skipped, 'I2 浅克隆应显式 skip');
+  const shallowStrict = releaseDocs.guideFreshness({ guideText: gtxt, shallow: true, strict: true });
+  assert(!shallowStrict.ok && shallowStrict.error === 'SHALLOW' && !shallowStrict.skipped,
+    'I2 严格模式浅克隆必须 fail-closed（不能静默跳过），实际 ' + JSON.stringify(shallowStrict));
+  const shallowRes = releaseDocs.guideFreshness({ guideText: gtxt, shallow: true, strict: false });
+  assert(shallowRes.skipped, 'I2 显式 strict:false 才允许浅克隆 skip');
+  const gitFail = releaseDocs.guideFreshness({ guideText: gtxt, gitError: 'boom', strict: true });
+  assert(!gitFail.ok && gitFail.error === 'GIT_FAILED', 'I2 git 探测失败必须失败（GIT_FAILED）');
+  const countFail = releaseDocs.guideFreshness({ guideText: gtxt, countRange: () => null, commitsAfterBaseline: () => [], strict: true });
+  assert(!countFail.ok && countFail.error === 'GIT_COUNT_FAILED', 'I2 无法统计区间提交数必须失败（GIT_COUNT_FAILED）');
+  const logFail = releaseDocs.guideFreshness({ guideText: gtxt, countRange: () => 35, commitsAfterBaseline: () => null, strict: true });
+  assert(!logFail.ok && logFail.error === 'GIT_LOG_FAILED', 'I2 无法读取基线后提交必须失败（GIT_LOG_FAILED）');
+
+  // RELEASE-STATUS.json 纯函数校验：篡改版本/哈希必须被发现
+  const rsLib = require('../lib/release-status.js');
+  const stBase = rsLib.load();
+  assert(rsLib.validate(stBase).ok, 'RELEASE-STATUS.json 当前文件应合法');
+  const stBadVer = JSON.parse(JSON.stringify(stBase)); stBadVer.currentVersion = '9.9.9';
+  assert(!rsLib.validate(stBadVer).ok, 'RELEASE-STATUS currentVersion 不匹配 VERSION 必须被拒绝');
+  const stBadSha = JSON.parse(JSON.stringify(stBase)); stBadSha.channels.github.assets.installer.sha256 = 'zz';
+  assert(!rsLib.validate(stBadSha).ok, 'RELEASE-STATUS 资产 SHA 非 64 位 hex 必须被拒绝');
+  const stBadRelease = JSON.parse(JSON.stringify(stBase)); stBadRelease.channels.github.status = 'released'; delete stBadRelease.channels.github.commit;
+  assert(!rsLib.validate(stBadRelease).ok, 'RELEASE-STATUS released 缺 commit 必须被拒绝');
+  assert(rsLib.guidePending('0.9.0') === false, '已发布版本 guidePending 应为 false');
 }
 
-// I3. 真实仓库的 CHANGELOG 覆盖门禁（需要 git 全历史；浅克隆/无 git 时打印明确 SKIP）
+// I3. 真实仓库的 CHANGELOG 覆盖门禁（需要 git 全历史；默认 fail-closed，
+// 只有显式 DSK_ALLOW_SHALLOW_GIT=1 才允许本地降级为 SKIP）
 {
   const git = function (args) { return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', timeout: 30000 }); };
+  const allowShallow = process.env.DSK_ALLOW_SHALLOW_GIT === '1';
   const sh = git(['rev-parse', '--is-shallow-repository']);
   if (sh.status !== 0 || sh.stdout.trim() === 'true') {
-    console.log('SKIP CHANGELOG 覆盖门禁（' + (sh.status !== 0 ? 'git 不可用' : '浅克隆') + '；CI 依赖 fetch-depth: 0）');
+    const why = sh.status !== 0 ? 'git 不可用' : '浅克隆';
+    assert(allowShallow, 'CHANGELOG 覆盖门禁无法运行（' + why + '）——默认 fail-closed；CI 需要 checkout fetch-depth: 0；仅本地调试可显式设置 DSK_ALLOW_SHALLOW_GIT=1');
+    console.log('SKIP CHANGELOG 覆盖门禁（显式 DSK_ALLOW_SHALLOW_GIT=1：' + why + '）');
   } else {
     const tagP = git(['tag', '-l', 'v' + VERSION_NOW]);
     const tagged = tagP.status === 0 && tagP.stdout.trim() === 'v' + VERSION_NOW;
     let base = 'v' + VERSION_NOW;
     if (!tagged) {
       const intro = git(['log', '--format=%h', '--reverse', '-S', '## [' + VERSION_NOW + ']', '--', 'CHANGELOG.md']);
+      if (intro.status !== 0) assert(false, 'CHANGELOG 覆盖门禁：git log 失败（' + (intro.stderr || '').slice(0, 120) + '）');
       const line = (intro.stdout || '').trim().split(/\r?\n/).filter(Boolean)[0];
       if (line) base = line;
     }
     const logP = git(['log', '--format=%h%x09%s%x1e%b%x1d', base + '..HEAD']);
+    assert(logP.status === 0, 'CHANGELOG 覆盖门禁：git log ' + base + '..HEAD 失败（' + (logP.stderr || '').slice(0, 120) + '）');
     const commits = [];
-    if (logP.status === 0) {
-      for (const chunk of (logP.stdout || '').split('\x1d')) {
-        const t = chunk.replace(/^\r?\n/, '');
-        if (!t.trim()) continue;
-        const parts = t.split('\x1e');
-        const first = parts[0] || '';
-        const tab = first.indexOf('\t');
-        commits.push({
-          hash: tab >= 0 ? first.slice(0, tab) : first.trim(),
-          subject: tab >= 0 ? first.slice(tab + 1).trim() : '',
-          body: parts[1] || '',
-        });
-      }
+    for (const chunk of (logP.stdout || '').split('\x1d')) {
+      const t = chunk.replace(/^\r?\n/, '');
+      if (!t.trim()) continue;
+      const parts = t.split('\x1e');
+      const first = parts[0] || '';
+      const tab = first.indexOf('\t');
+      commits.push({
+        hash: tab >= 0 ? first.slice(0, tab) : first.trim(),
+        subject: tab >= 0 ? first.slice(tab + 1).trim() : '',
+        body: parts[1] || '',
+      });
     }
     const res = releaseDocs.findMissingChangelogCommits({
       changelogText: read('CHANGELOG.md'), commits: commits, version: VERSION_NOW, tagged: tagged,
@@ -609,15 +663,77 @@ const releaseDocs = require('../scripts/release-docs.js');
 
 // ---------------------------------------------------------------- J. docs 索引登记完整性
 // 新增文档不登记进 docs/README.md，读者与下一个会话就找不到它（门禁覆盖不到"没被引用"）。
+// 版本快照（RELEASE_NOTES/release-guide）也必须列出，避免"知道有版本但找不到说明"。
 {
   const docsDir = path.join(ROOT, 'docs');
   const idx = read('docs/README.md');
-  const files = fs.readdirSync(docsDir).filter(function (f) {
-    return f.endsWith('.md') && f !== 'README.md' && !/^(RELEASE_NOTES|release-guide)-v/.test(f);
-  });
+  const files = fs.readdirSync(docsDir).filter(function (f) { return f.endsWith('.md') && f !== 'README.md'; });
   for (const f of files) {
-    assert(idx.indexOf(f) >= 0, 'docs/' + f + ' 未登记进 docs/README.md（文档地图必须覆盖全部现行/历史文档）');
+    assert(idx.indexOf(f) >= 0, 'docs/' + f + ' 未登记进 docs/README.md（文档地图必须覆盖全部现行/历史/版本快照文档）');
   }
+}
+
+// ---------------------------------------------------------------- K. 文档状态块规范
+// 每份 docs/*.md 顶部必须有统一的「文档状态：现行|版本快照|历史归档|示例」块，
+// 读者与门禁才能区分"现行依据"与"当时事实"。
+{
+  const docsDir = path.join(ROOT, 'docs');
+  const files = fs.readdirSync(docsDir).filter(function (f) { return f.endsWith('.md'); });
+  for (const f of files) {
+    const head = read('docs/' + f).split(/\r?\n/).slice(0, 15).join('\n');
+    assert(/文档状态[：:]\s*(现行|版本快照|历史归档|示例)/.test(head),
+      'docs/' + f + ' 顶部缺少规范状态块（例：> 文档状态：现行 ｜ 最后校验 2026-12-22）');
+  }
+}
+
+// ---------------------------------------------------------------- L. Markdown 相对链接/图片死链
+// 只检查仓库内 Markdown 的本地相对链接（跳过代码块/行内代码/外链/纯锚点）。
+{
+  const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'logs', '.zcode', 'stage']);
+  const mdFiles = [];
+  (function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === '.git' || ent.name === 'node_modules') continue;
+      const full = path.join(dir, ent.name);
+      const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+      if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(ent.name)) continue;
+        if (rel === 'gui/dist' || rel === 'gui/stage') continue;
+        walk(full);
+      } else if (ent.name.endsWith('.md')) {
+        mdFiles.push(rel);
+      }
+    }
+  })(ROOT);
+  const dead = [];
+  for (const rel of mdFiles) {
+    const abs = path.join(ROOT, rel);
+    const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
+      if (/^\s*(?:```|~~~)/.test(rawLine)) { inFence = !inFence; continue; }
+      if (inFence) continue;
+      const line = rawLine.replace(/`[^`]*`/g, '');
+      const re = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+      let m;
+      while ((m = re.exec(line))) {
+        let target = m[1].trim().replace(/^<|>$/g, '');
+        if (!target || target.charAt(0) === '#' || /^(?:https?:|mailto:|tel:|data:)/i.test(target)) continue;
+        target = target.split('#')[0];
+        if (!target) continue;
+        try { target = decodeURIComponent(target); } catch (e) { /* keep raw */ }
+        const dest = target.charAt(0) === '/' ? path.join(ROOT, target.slice(1)) : path.resolve(path.dirname(abs), target);
+        if (!fs.existsSync(dest)) dead.push(rel + ':' + (i + 1) + ' → ' + m[1]);
+      }
+    }
+  }
+  assert(dead.length === 0, 'Markdown 相对链接/图片指向不存在的路径：\n  ' + dead.slice(0, 20).join('\n  '));
+}
+
+// ---------------------------------------------------------------- M. 仓库卫生（logs/ 忽略）
+{
+  assert(/^logs\/$/m.test(read('.gitignore')), '.gitignore 应显式忽略 logs/（不能只依赖 .git/info/exclude）');
 }
 
 // ---------------------------------------------------------------- 结果
@@ -625,4 +741,4 @@ console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注
   toolNames.length + ' 个 MCP 工具、' + segs.length + ' 个受保护段、' +
   documentedCmds.length + ' 个文档命令、' + scriptRefs.size + ' 个脚本引用与实现一致；' +
   leaves.length + ' 个配置项中 ' + dead.length + ' 个已登记为未实现（无静默死配置）；' +
-  '活跃文档 0 处死链');
+  '状态块/相对链接门禁通过');

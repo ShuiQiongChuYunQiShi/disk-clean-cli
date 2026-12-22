@@ -34,6 +34,15 @@ assert(gateRun >= 0, '找不到 RunNative $nodeExe $gateArgs 的调用行');
 assert(gateAssign < gateRun,
   '$gateArgs 必须在被使用前赋值（赋值行 ' + (gateAssign + 1) + '，调用行 ' + (gateRun + 1) + '）');
 
+// ---- 1b. static shape: release docs gate must be called after prerequisites, before heavy steps ----
+const docsGate = lines.findIndex((l) => l.indexOf("release-docs.js', '--check-guide'") >= 0);
+assert(docsGate >= 0, 'publish-release.ps1 必须调用 release-docs.js --check-guide <ver>（发布文档 fail-closed 门禁）');
+const prereqLine = lines.findIndex((l) => l.indexOf('release prerequisites present') >= 0);
+assert(prereqLine >= 0 && prereqLine < docsGate,
+  '发布文档门禁必须在 notes/guide 存在性检查之后执行（prereq=' + (prereqLine + 1) + ' docsGate=' + (docsGate + 1) + '）');
+assert(/if \(\$docsGate\.code -ne 0\)/.test(src) && /Fail \("Release blocked: release docs gate failed/.test(src),
+  '发布文档门禁失败必须 Fail 退出，不得继续发布');
+
 // ---- 2. behaviour: the gate really receives check/--version/--wharf-approval ----
 const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';
 const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');

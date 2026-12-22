@@ -11,6 +11,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const statefile = require('../lib/statefile.js');
+const releaseStatus = require('../lib/release-status.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILES = {
@@ -50,10 +52,13 @@ function readManifests(dir) {
 }
 
 function guideIsPending(version) {
+  // 发布状态主源：docs/RELEASE-STATUS.json（读取失败/版本不符时才回退旧指南头部）
+  const fromStatus = releaseStatus.guidePending(version);
+  if (fromStatus !== null) return fromStatus;
   try {
     const p = path.join(ROOT, 'docs', 'release-guide-v' + version + '.md');
     const head = fs.readFileSync(p, 'utf8').split(/\r?\n/).slice(0, 25).join('\n');
-    return /待发布/.test(head);
+    return /待发布/.test(head) && !/已发布/.test(head);
   } catch (e) { return false; }
 }
 
@@ -63,13 +68,10 @@ function validDate(s) {
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-function check(opts) {
+function evaluateTexts(texts, opts) {
   const o = opts || {};
-  const dir = o.dir || defaultDir();
-  const current = require('../lib/version.js').VERSION;
-  const { texts, problems } = readManifests(dir);
-  if (problems.length) return { ok: false, problems, version: null, current };
-
+  const current = o.current || require('../lib/version.js').VERSION;
+  const problems = [];
   const ids = Object.keys(texts).map(function (k) { return parseField(texts[k], 'PackageIdentifier'); });
   const versions = Object.keys(texts).map(function (k) { return parseField(texts[k], 'PackageVersion'); });
   const id = ids[0];
@@ -86,6 +88,9 @@ function check(opts) {
   }
   if (!sha || !/^[0-9a-fA-F]{64}$/.test(sha)) problems.push('InstallerSha256 必须是 64 位十六进制');
   if (!validDate(date)) problems.push('ReleaseDate 必须是 YYYY-MM-DD：' + date);
+  if (!parseField(texts.locale, 'PackageName')) problems.push('locale 清单缺少 PackageName');
+  if (!parseField(texts.version, 'ManifestType')) problems.push('version 清单缺少 ManifestType');
+  if (!parseField(texts.locale, 'PackageLocale')) problems.push('locale 清单缺少 PackageLocale');
 
   let pendingSkip = false;
   if (ver && ver !== current) {
@@ -95,6 +100,15 @@ function check(opts) {
   }
   return { ok: problems.length === 0, problems: problems, id: id, version: ver, current: current,
     url: url, sha256: sha, date: date, pendingSkip: pendingSkip };
+}
+
+function check(opts) {
+  const o = opts || {};
+  const dir = o.dir || defaultDir();
+  const current = require('../lib/version.js').VERSION;
+  const { texts, problems } = readManifests(dir);
+  if (problems.length) return { ok: false, problems, version: null, current };
+  return evaluateTexts(texts, { current: current, allowPending: o.allowPending });
 }
 
 function syncManifests(opts) {
@@ -123,12 +137,37 @@ function syncManifests(opts) {
   iText = setField(iText, 'InstallerUrl', url);
   iText = setField(iText, 'InstallerSha256', sha256.toUpperCase());
   let lText = setField(texts.locale, 'PackageVersion', version);
+  const newTexts = { version: vText, installer: iText, locale: lText };
+  // 先在内存里按 check() 同一套规则校验三份新文本，任何不一致都不落盘。
+  const pre = evaluateTexts(newTexts, { current: version, allowPending: true });
+  if (!pre.ok) return { ok: false, problems: pre.problems };
+  const writeFn = typeof o.atomicWrite === 'function' ? o.atomicWrite : statefile.atomicWriteFileSync;
+  const written = [];
   try {
-    fs.writeFileSync(path.join(dir, FILES.version), vText, 'utf8');
-    fs.writeFileSync(path.join(dir, FILES.installer), iText, 'utf8');
-    fs.writeFileSync(path.join(dir, FILES.locale), lText, 'utf8');
+    for (const role of Object.keys(FILES)) {
+      const target = path.join(dir, FILES[role]);
+      const w = writeFn(target, newTexts[role]);
+      if (!w || !w.ok) throw new Error((w && w.error) || ('写入失败：' + FILES[role]));
+      written.push(role);
+    }
+    // 写后重读 + 再跑一次一致性检查（防半写/混合版本/写错内容）
+    const after = readManifests(dir);
+    if (after.problems.length) throw new Error(after.problems.join('; '));
+    const post = evaluateTexts(after.texts, { current: version, allowPending: true });
+    if (!post.ok) throw new Error('写后自检失败：' + post.problems.join('; '));
+    for (const role of Object.keys(FILES)) {
+      if (after.texts[role] !== newTexts[role]) throw new Error('写后内容不一致：' + FILES[role]);
+    }
   } catch (e) {
-    return { ok: false, problems: ['写入清单失败：' + (e && e.message ? e.message : String(e))] };
+    // 回滚已写文件（使用真实原子写，不经过注入的 atomicWrite，确保测试注入失败后能恢复）
+    const rbProblems = [];
+    for (const role of written) {
+      const w = statefile.atomicWriteFileSync(path.join(dir, FILES[role]), texts[role]);
+      if (!w.ok) rbProblems.push(FILES[role] + ': ' + w.error);
+    }
+    const problems = ['写入清单失败：' + (e && e.message ? e.message : String(e))];
+    if (rbProblems.length) problems.push('回滚失败：' + rbProblems.join('; '));
+    return { ok: false, problems: problems };
   }
   return { ok: true, problems: [], version: version, url: url, sha256: sha256.toUpperCase(), date: date, files: Object.values(FILES) };
 }
@@ -181,4 +220,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { check, syncManifests, expectedUrl, parseField, validDate, readManifests, FILES, main };
+module.exports = { check, evaluateTexts, syncManifests, expectedUrl, parseField, validDate, readManifests, FILES, main };

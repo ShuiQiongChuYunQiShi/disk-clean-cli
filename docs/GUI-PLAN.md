@@ -1,5 +1,7 @@
 # disk-clean GUI v1.0 — 实施计划（WebView2 原生窗口）
 
+> 文档状态：历史归档（不代表现状） ｜ 最后校验 2026-12-22
+
 > 状态：✅ GUI 已随 **v0.5.0（2026-09-11）** 发布（安装器 `disk-clean-setup-0.5.0.exe`，~25.9MB；引擎 `disk-clean-win-x64.exe`，~82MB）。
 > 历史：v0.3.0 首版 → v0.3.1 用户回归修复 → v0.3.2 报告 Tab → v0.4.0 MFT/去重/配额/健康/计划任务 → v0.4.1 OneDrive 安全 + 健康趋势 + 回收站恢复 + npm 分发线 → v0.5.0 AI 接入改为 MCP（`plugin/` 形态删除）。
 > 演进全过程见 `docs/OPTIMIZATION-PLAN.md`（历史归档）；当前待办见 `ROADMAP.md`。

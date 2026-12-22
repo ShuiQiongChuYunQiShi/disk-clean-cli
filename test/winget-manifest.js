@@ -19,15 +19,18 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'sync-winget.js');
 const SYNC = require('../scripts/sync-winget.js');
+const releaseStatus = require('../lib/release-status.js');
 const VERSION = require('../lib/version.js').VERSION;
 const LIVE_DIR = path.join(ROOT, 'installer', 'winget');
 
-// 发布指南头部是否仍标记“待发布”（决定清单是否允许暂时落后于 VERSION）。
+// 发布状态主源：docs/RELEASE-STATUS.json；读取失败/版本不符时才回退旧指南头部。
 function guidePending() {
+  const fromStatus = releaseStatus.guidePending(VERSION);
+  if (fromStatus !== null) return fromStatus;
   try {
     const p = path.join(ROOT, 'docs', 'release-guide-v' + VERSION + '.md');
     const head = fs.readFileSync(p, 'utf8').split(/\r?\n/).slice(0, 25).join('\n');
-    return /待发布/.test(head);
+    return /待发布/.test(head) && !/已发布/.test(head);
   } catch (e) { return false; }
 }
 
@@ -49,6 +52,21 @@ function copyDir(src, dst) {
       '发布前严格检查应提示清单版本落后（清单=' + r.version + ' 当前=' + VERSION + '）');
   } else {
     assert(strict.ok, '已发布/版本一致时严格检查应通过：' + strict.problems.join('; '));
+  }
+}
+
+// 1a. RELEASE-STATUS.json 是发布状态主源：校验合法且 WinGet 渠道版本与清单一致
+{
+  const st = releaseStatus.load();
+  const vr = releaseStatus.validate(st);
+  assert(vr.ok, 'RELEASE-STATUS.json 校验失败：' + vr.problems.join('; '));
+  const live = SYNC.check({ dir: LIVE_DIR, allowPending: true });
+  assert(live.version === st.channels.winget.version,
+    'WinGet 清单版本 ' + live.version + ' 与 RELEASE-STATUS.winget.version ' + st.channels.winget.version + ' 不一致');
+  if (st.channels.github.status === 'released') {
+    const a = st.channels.github.assets.installer;
+    assert(live.sha256.toLowerCase() === String(a.sha256).toLowerCase() && live.url.indexOf(a.name) >= 0,
+      'RELEASE-STATUS.github 资产哈希/名称与 WinGet 清单不一致');
   }
 }
 
@@ -119,6 +137,57 @@ try {
   // sync 输入校验
   const badSync = SYNC.syncManifests({ dir: tmp, version: 'bad', sha256: 'zz', date: '2026/12/21' });
   assert(!badSync.ok && badSync.problems.length === 3, '非法同步参数必须在写盘前被拒绝');
+
+  // 4. 原子写失败回滚：第三个文件写失败时，前两个被改动的文件必须恢复原内容
+  {
+    const statefile = require('../lib/statefile.js');
+    const t2 = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-winget-rb-'));
+    try {
+      copyDir(LIVE_DIR, t2);
+      const instPath = path.join(t2, SYNC.FILES.installer);
+      const before = fs.readFileSync(instPath, 'utf8');
+      let calls = 0;
+      const newSha = 'deadbeef'.repeat(8);
+      const rFail = SYNC.syncManifests({
+        dir: t2, version: VERSION, sha256: newSha, date: '2026-12-22',
+        atomicWrite: function (target, data) {
+          calls++;
+          if (calls === 3) return { ok: false, error: 'injected write failure' };
+          return statefile.atomicWriteFileSync(target, data);
+        },
+      });
+      assert(!rFail.ok && /写入清单失败/.test(rFail.problems.join('; ')) && calls === 3,
+        '第 3 个文件写失败应返回失败：' + JSON.stringify(rFail));
+      assert(fs.readFileSync(instPath, 'utf8') === before, '写入失败后已写的 installer 清单必须回滚为原内容');
+      assert(SYNC.check({ dir: t2, allowPending: false }).ok, '回滚后三份清单应恢复内部一致');
+    } finally { try { fs.rmSync(t2, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+  }
+
+  // 5. 写后自检：注入了错误内容（版本被改成 9.9.9）必须被发现并回滚
+  {
+    const statefile = require('../lib/statefile.js');
+    const t3 = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-winget-post-'));
+    try {
+      copyDir(LIVE_DIR, t3);
+      const versionPath = path.join(t3, SYNC.FILES.version);
+      const before = fs.readFileSync(versionPath, 'utf8');
+      let first = true;
+      const rBad = SYNC.syncManifests({
+        dir: t3, version: VERSION, sha256: 'cafebabe'.repeat(8), date: '2026-12-22',
+        atomicWrite: function (target, data) {
+          if (first) {
+            first = false;
+            return statefile.atomicWriteFileSync(target, String(data).replace(/^PackageVersion:.*$/m, 'PackageVersion: 9.9.9'));
+          }
+          return statefile.atomicWriteFileSync(target, data);
+        },
+      });
+      assert(!rBad.ok && /写后自检失败|写后内容不一致/.test(rBad.problems.join('; ')),
+        '写后自检应发现错误内容：' + JSON.stringify(rBad));
+      assert(fs.readFileSync(versionPath, 'utf8') === before, '写后自检失败后必须回滚 version 清单');
+      assert(SYNC.check({ dir: t3, allowPending: false }).ok, '写后自检回滚后三份清单应恢复一致');
+    } finally { try { fs.rmSync(t3, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+  }
 } finally {
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }

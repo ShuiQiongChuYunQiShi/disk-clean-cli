@@ -1,3 +1,5 @@
+
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-22
 > ## ✅ 已发布（2026-09-12）
 >
 > - GitHub Release：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.7.2

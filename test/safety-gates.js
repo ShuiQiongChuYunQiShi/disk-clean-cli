@@ -352,7 +352,24 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     }
     n++;
 
-    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写 / H1 健康分级码)');
+    // ============ H2：fmtBytes 单源（lib/format.js）与行为契约 ============
+    {
+      const fmt = require('../lib/format.js');
+      assert(fmt.fmtBytes(0) === '0 B' && fmt.fmtBytes(-5) === '0 B' && fmt.fmtBytes(512) === '512 B',
+        'H2 fmtBytes 0/负数/字节格式化异常：' + [fmt.fmtBytes(0), fmt.fmtBytes(-5), fmt.fmtBytes(512)].join('|'));
+      assert(fmt.fmtBytes(1024) === '1.0 KB' && fmt.fmtBytes(1536) === '1.5 KB' && fmt.fmtBytes(100 * 1024) === '100 KB',
+        'H2 fmtBytes KB 舍入异常：' + [fmt.fmtBytes(1024), fmt.fmtBytes(1536), fmt.fmtBytes(100 * 1024)].join('|'));
+      assert(fmt.fmtBytes(1024 * 1024) === '1.0 MB' && fmt.fmtBytes(1024 ** 4) === '1.0 TB',
+        'H2 fmtBytes MB/TB 异常：' + [fmt.fmtBytes(1024 * 1024), fmt.fmtBytes(1024 ** 4)].join('|'));
+      for (const rel of ['lib/organize.js', 'lib/reporthtml.js', 'lib/drives.js', 'lib/mcp/tools.js', 'lib/clean.js', 'bin/disk-clean.js', 'scripts/bench-scan.js']) {
+        const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+        assert(/require\(['"][^'"]*format\.js['"]\)/.test(src), 'H2 ' + rel + ' 应引用 lib/format.js');
+        assert(!/function fmtBytes/.test(src), 'H2 ' + rel + ' 不应再保留本地 fmtBytes 副本');
+      }
+    }
+    n++;
+
+    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写 / H1 健康分级码 / H2 fmtBytes 单源)');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ }
   }

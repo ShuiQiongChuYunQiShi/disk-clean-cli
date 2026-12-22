@@ -1,5 +1,7 @@
 # disk-clean v0.2.0 — Release Notes
 
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-22
+
 **Windows disk cleanup & analysis CLI.** Zero runtime dependencies, single-file EXE, dry-run by default, rollback-able moves, and full audit logging.
 
 ## Highlights since v0.1.0

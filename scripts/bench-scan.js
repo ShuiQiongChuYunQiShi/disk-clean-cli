@@ -24,13 +24,7 @@ const asJson = process.argv.indexOf('--json') >= 0;
 const withCancel = process.argv.indexOf('--cancel') >= 0;
 const engine = require('../lib/engine.js');
 const mft = require('../lib/mftscan.js');
-
-function fmtBytes(n) {
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let v = Number(n) || 0, k = 0;
-  while (v >= 1024 && k < u.length - 1) { v /= 1024; k++; }
-  return v.toFixed(1) + ' ' + u[k];
-}
+const { fmtBytes } = require('../lib/format.js');
 function maxRssMb() {
   try {
     const ru = process.resourceUsage();

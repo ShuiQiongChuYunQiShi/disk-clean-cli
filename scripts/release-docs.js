@@ -93,36 +93,63 @@ function parseGuide(text) {
 }
 
 // guideFreshness 的依赖由调用方注入（真实 git 操作或测试桩）：
-//   opts.guideText, opts.currentHead, opts.shallow
+//   opts.guideText, opts.currentHead, opts.shallow, opts.gitError, opts.strict
 //   opts.countRange(from, to) -> number|null
-//   opts.commitsAfterBaseline(baseline) -> [{ hash, subject, guideOnly }]
-// 返回 { ok, warn, skipped, message, hint }。
+//   opts.commitsAfterBaseline(baseline) -> [{ hash, subject, guideOnly }]|null
+// 默认 strict：浅克隆 / git 失败 / 计数拿不到 / 指南缺失或不可解析一律 ok:false（fail-closed）。
+// 只有显式 strict:false（本地调试/DSK_ALLOW_SHALLOW_GIT=1）才把浅克隆降级为 skipped。
 function guideFreshness(opts) {
   const o = opts || {};
+  const strict = o.strict !== false;
+  if (o.gitError) {
+    return { ok: false, warn: !strict, error: 'GIT_FAILED',
+      message: 'git 探测失败，无法检查 release-guide 新鲜度：' + o.gitError,
+      hint: '确认仓库有完整 git 历史并重跑；本地确需跳过时显式设置 DSK_ALLOW_SHALLOW_GIT=1' };
+  }
   if (o.shallow) {
-    return { ok: true, warn: false, skipped: true,
-      message: 'git 浅克隆，跳过 release-guide 新鲜度检查（CI 需 fetch-depth: 0）' };
+    if (!strict) {
+      return { ok: true, warn: false, skipped: true,
+        message: 'git 浅克隆，跳过 release-guide 新鲜度检查（CI 需 fetch-depth: 0）' };
+    }
+    return { ok: false, warn: false, error: 'SHALLOW',
+      message: 'git 浅克隆，无法检查 release-guide 新鲜度（fail-closed）',
+      hint: 'CI/发布环境需 fetch-depth: 0；本地确需跳过时显式设置 DSK_ALLOW_SHALLOW_GIT=1' };
   }
   const g = parseGuide(o.guideText);
   if (!g) {
-    return { ok: false, warn: true,
+    return { ok: false, warn: !strict, error: 'PARSE',
       message: '无法解析 release-guide（缺少“区间 / 共 N 个提交”行）',
       hint: '重新运行 node scripts/dev.js release-guide --force' };
   }
   const countRange = typeof o.countRange === 'function' ? o.countRange : function () { return null; };
+  const countFailed = function (what) {
+    return { ok: false, warn: false, error: 'GIT_COUNT_FAILED',
+      message: '无法统计 ' + what + ' 的提交数（git 命令失败或输出不可解析）',
+      hint: '确认仓库有完整 git 历史（浅克隆需 fetch-depth: 0）' };
+  };
   if (g.baseline) {
     const actual = countRange(g.from, g.baseline);
-    if (actual !== null && actual !== g.count) {
-      return { ok: false, warn: true,
+    if (actual === null) {
+      if (strict) return countFailed(g.from + '..' + g.baseline);
+    } else if (actual !== g.count) {
+      return { ok: false, warn: true, error: 'COUNT_MISMATCH',
         message: 'release-guide 计数不符：写着 ' + g.count + ' 个提交，但 ' + g.from + '..' + g.baseline +
           ' 实际 ' + actual + ' 个',
         hint: '重新运行 node scripts/dev.js release-guide --force 并补回状态头' };
     }
-    const after = (typeof o.commitsAfterBaseline === 'function' ? o.commitsAfterBaseline(g.baseline) : []) || [];
+    const rawAfter = typeof o.commitsAfterBaseline === 'function' ? o.commitsAfterBaseline(g.baseline) : [];
+    if (rawAfter === null || rawAfter === undefined) {
+      if (strict) {
+        return { ok: false, warn: false, error: 'GIT_LOG_FAILED',
+          message: '无法读取基线 ' + g.baseline + ' 之后的提交（git log 失败）',
+          hint: '确认仓库有完整 git 历史（浅克隆需 fetch-depth: 0）' };
+      }
+    }
+    const after = rawAfter || [];
     const pending = after.filter(function (c) { return !c.guideOnly; });
     if (pending.length) {
       const sample = pending.slice(0, 3).map(function (c) { return c.hash + ' ' + c.subject; }).join('；');
-      return { ok: false, warn: true,
+      return { ok: false, warn: true, error: 'STALE',
         message: 'release-guide 已过期：基线 ' + g.baseline + ' 之后还有 ' + pending.length +
           ' 个非指南提交（' + sample + (pending.length > 3 ? ' …' : '') + '）',
         hint: '重新运行 node scripts/dev.js release-guide --force 并补回状态头' };
@@ -133,14 +160,118 @@ function guideFreshness(opts) {
   // 旧指南没有“生成基线”：只能做提交数粗略比对（精确判断需要重新生成）。
   if (o.currentHead) {
     const actual = countRange(g.from, o.currentHead);
-    if (actual !== null && actual !== g.count) {
-      return { ok: false, warn: true,
+    if (actual === null) {
+      if (strict) return countFailed(g.from + '..HEAD');
+    } else if (actual !== g.count) {
+      return { ok: false, warn: true, error: 'COUNT_MISMATCH',
         message: 'release-guide 无生成基线且计数已变（写着 ' + g.count + '，' + g.from + '..HEAD 实际 ' + actual + '）',
         hint: '重新运行 node scripts/dev.js release-guide --force（新指南会记录生成基线）' };
     }
+  } else if (strict) {
+    return { ok: false, warn: false, error: 'GIT_HEAD_FAILED', message: '无法读取当前 HEAD（git rev-parse 失败）',
+      hint: '确认 git 可用且仓库完整' };
   }
   return { ok: true, warn: false,
     message: 'release-guide 已覆盖 ' + g.from + '..HEAD（' + g.count + ' 个提交）' };
 }
 
-module.exports = { parseChangelog, sectionText, findMissingChangelogCommits, parseGuide, guideFreshness };
+// 发布门禁 CLI：node scripts/release-docs.js --check-guide <version>
+function main(argv) {
+  const args = argv || [];
+  const gi = args.indexOf('--check-guide');
+  if (gi < 0 || !args[gi + 1]) {
+    console.error('Usage: node scripts/release-docs.js --check-guide <x.y.z>');
+    return 2;
+  }
+  const fs = require('fs');
+  const path = require('path');
+  const { spawnSync } = require('child_process');
+  const root = path.join(__dirname, '..');
+  const version = String(args[gi + 1]).replace(/^v/, '');
+  const problems = [];
+  let guideText = '';
+  let rel = '';
+  try {
+    rel = path.join('docs', 'release-guide-v' + version + '.md');
+    guideText = fs.readFileSync(path.join(root, rel), 'utf8');
+  } catch (e) {
+    console.log('FAIL release-docs: 缺少发布指南 ' + rel);
+    return 1;
+  }
+  const headText = guideText.split(/\r?\n/).slice(0, 25).join('\n');
+  const released = /已发布/.test(headText) && !/待发布/.test(headText);
+  const pending = /待发布/.test(headText);
+  try {
+    const rs = require('../lib/release-status.js');
+    const st = rs.load();
+    const vr = rs.validate(st, { currentVersion: version });
+    if (!vr.ok) problems.push('RELEASE-STATUS.json 校验失败：' + vr.problems.join('; '));
+    else if (st.currentVersion === version) {
+      const gh = st.channels.github;
+      if (released && gh.status !== 'released') problems.push('指南标记已发布，但 RELEASE-STATUS.github.status=' + gh.status);
+      if (pending && gh.status !== 'pending') problems.push('指南标记待发布，但 RELEASE-STATUS.github.status=' + gh.status);
+      if (released && gh.status === 'released' && headText.indexOf(gh.commit) < 0) problems.push('指南头部缺少发布 commit ' + gh.commit);
+    }
+  } catch (e) {
+    problems.push('无法读取/校验 docs/RELEASE-STATUS.json：' + (e && e.message ? e.message : String(e)));
+  }
+  if (problems.length) {
+    console.log('FAIL release-docs: ' + problems.join('; '));
+    return 1;
+  }
+  if (released) {
+    console.log('PASS release-docs: v' + version + ' 指南已标记发布（历史快照），发布状态与指南一致');
+    return 0;
+  }
+  const git = function (a) { return spawnSync('git', a, { cwd: root, encoding: 'utf8', timeout: 30000 }); };
+  const shallowR = git(['rev-parse', '--is-shallow-repository']);
+  let gitError = null;
+  const shallow = shallowR.status === 0 && shallowR.stdout.trim() === 'true';
+  if (shallowR.status !== 0) gitError = (shallowR.stderr || 'git rev-parse failed').trim().slice(0, 200);
+  let currentHead = null;
+  if (!gitError) {
+    const hr = git(['rev-parse', '--short', 'HEAD']);
+    if (hr.status !== 0) gitError = (hr.stderr || 'git rev-parse HEAD failed').trim().slice(0, 200);
+    else currentHead = hr.stdout.trim();
+  }
+  const guidePath = rel.replace(/\\/g, '/');
+  const countRange = function (from, to) {
+    const r = git(['rev-list', '--count', from + '..' + to]);
+    if (r.status !== 0) return null;
+    const n = parseInt(r.stdout.trim(), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const commitsAfterBaseline = function (base) {
+    const r = git(['log', '--format=@@%h%x09%s', '--name-only', base + '..HEAD']);
+    if (r.status !== 0) return null;
+    const out = [];
+    for (const chunk of (r.stdout || '').split('@@').slice(1)) {
+      const lines = chunk.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) continue;
+      const first = lines[0];
+      const tab = first.indexOf('\t');
+      const hash = tab >= 0 ? first.slice(0, tab) : first;
+      const subject = tab >= 0 ? first.slice(tab + 1) : '';
+      const files = lines.slice(1).map(function (f) { return f.replace(/\\/g, '/'); });
+      const guideOnly = files.length > 0 && files.every(function (f) { return f === guidePath; });
+      out.push({ hash: hash, subject: subject, files: files, guideOnly: guideOnly });
+    }
+    return out;
+  };
+  const allowShallow = process.env.DSK_ALLOW_SHALLOW_GIT === '1';
+  const res = guideFreshness({
+    guideText: guideText, currentHead: currentHead, shallow: shallow, gitError: gitError,
+    countRange: countRange, commitsAfterBaseline: commitsAfterBaseline,
+    strict: !allowShallow,
+  });
+  if (res.ok) {
+    console.log('PASS release-docs: ' + res.message);
+    return 0;
+  }
+  console.log('FAIL release-docs: ' + res.message + (res.hint ? '（' + res.hint + '）' : ''));
+  return 1;
+}
+
+if (require.main === module) process.exit(main(process.argv.slice(2)));
+
+module.exports = { parseChangelog, sectionText, findMissingChangelogCommits, parseGuide, guideFreshness, main };

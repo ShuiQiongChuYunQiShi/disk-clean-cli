@@ -63,7 +63,9 @@ const hasFlag = (name) => process.argv.indexOf('--' + name) >= 0;
 
 // ---------------------------------------------------------------- 发布指南新鲜度（候选门禁）
 // 用 release-docs.js 的纯逻辑 + 本进程的 git 探测；浅克隆/不可用时明确返回说明，不静默假绿。
-function guideFreshnessReport() {
+function guideFreshnessReport(flags) {
+  const f = flags || {};
+  const strict = f.strict !== false;
   const version = require('../lib/version.js').VERSION;
   let rel = null, text = null;
   try {
@@ -71,16 +73,17 @@ function guideFreshnessReport() {
     rel = manifest.docs(version).releaseGuide;
     text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   } catch (e) {
-    return { level: 'warn', detail: '缺少或无法读取 release-guide-v' + version + '.md',
+    return { level: strict ? 'bad' : 'warn', ok: false, detail: '缺少或无法读取 release-guide-v' + version + '.md',
       fix: '运行 node scripts/dev.js release-guide --version ' + version };
   }
   const headText = text.split(/\r?\n/).slice(0, 25).join('\n');
   if (/已发布/.test(headText) && !/待发布/.test(headText)) {
-    return { level: 'ok', detail: 'release-guide 已发布（历史快照），跳过新鲜度检查', fix: null };
+    return { level: 'ok', ok: true, detail: 'release-guide 已发布（历史快照），跳过新鲜度检查', fix: null };
   }
   const shallowR = run('git', ['rev-parse', '--is-shallow-repository']);
   const shallow = shallowR.code === 0 && shallowR.out.trim() === 'true';
-  const headR = run('git', ['rev-parse', '--short', 'HEAD']);
+  const gitError = shallowR.code === 0 ? null : ('git rev-parse 失败：' + (shallowR.out || '').trim().slice(0, 120));
+  const headR = gitError ? { code: -1, out: '' } : run('git', ['rev-parse', '--short', 'HEAD']);
   const currentHead = headR.code === 0 ? headR.out.trim() : null;
   const countRange = function (from, to) {
     const r = run('git', ['rev-list', '--count', from + '..' + to]);
@@ -91,7 +94,7 @@ function guideFreshnessReport() {
   const guidePath = String(rel).replace(/\\/g, '/');
   const commitsAfterBaseline = function (base) {
     const r = run('git', ['log', '--format=@@%h%x09%s', '--name-only', base + '..HEAD']);
-    if (r.code !== 0) return [];
+    if (r.code !== 0) return null;
     const out = [];
     for (const chunk of r.out.split('@@').slice(1)) {
       const lines = chunk.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
@@ -107,12 +110,14 @@ function guideFreshnessReport() {
     return out;
   };
   const res = releaseDocs.guideFreshness({
-    guideText: text, currentHead: currentHead, shallow: shallow,
+    guideText: text, currentHead: currentHead, shallow: shallow, gitError: gitError,
     countRange: countRange, commitsAfterBaseline: commitsAfterBaseline,
+    strict: strict && process.env.DSK_ALLOW_SHALLOW_GIT !== '1',
   });
-  if (res.skipped) return { level: 'ok', detail: res.message, fix: null };
-  if (res.warn) return { level: 'warn', detail: res.message, fix: res.hint || null };
-  return { level: 'ok', detail: res.message, fix: null };
+  if (res.skipped) return { level: 'ok', ok: true, detail: res.message, fix: null };
+  if (res.ok) return { level: 'ok', ok: true, detail: res.message, fix: null };
+  if (res.warn) return { level: 'warn', ok: false, detail: res.message, fix: res.hint || null };
+  return { level: strict ? 'bad' : 'warn', ok: false, detail: res.message, fix: res.hint || null };
 }
 
 // ---------------------------------------------------------------- doctor
@@ -252,20 +257,56 @@ function doctor() {
   rec(vc.code === 0 ? 'ok' : 'bad', '版本一致性', vc.code === 0 ? vc.out.trim() : '不一致',
     vc.code === 0 ? null : '运行 node scripts/bump-version.js <from> <to> 收敛派生源');
 
-  // --- 版本事件 ---
-  // 软警告而不是失败：CI 的浅克隆没有 tag，失败会造成假红。
-  // v0.8.0 的教训：版本号 bump 并写了发布说明，却从未发布，下一个版本直接覆盖了它。
-  const currentVersion = require('../lib/version.js').VERSION;
-  const tagProbe = run('git', ['tag', '-l', 'v' + currentVersion]);
-  const tagged = tagProbe.code === 0 && tagProbe.out.trim() === 'v' + currentVersion;
-  rec(tagged ? 'warn' : 'ok', '版本发布状态',
-    tagged ? 'v' + currentVersion + ' 已有本地 tag（这个版本可能已经发布）'
-           : 'v' + currentVersion + ' 还没有本地 tag',
-    tagged ? '继续开发前先核对：该版本是否已发布？若是，先 bump 再改（v0.8.0 曾从未发布就被覆盖）' : null);
-
-  // --- 发布指南新鲜度（候选门禁，软警告）---
+  // --- 发布状态（单一机读源 docs/RELEASE-STATUS.json）---
   {
-    const gf = guideFreshnessReport();
+    const rs = require('../lib/release-status.js');
+    try {
+      const st = rs.load();
+      const vr = rs.validate(st);
+      if (vr.ok) rec('ok', '发布状态（JSON）', rs.summary(st), null);
+      else rec('bad', '发布状态（JSON）', vr.problems.join('；'), '修正 docs/RELEASE-STATUS.json');
+    } catch (e) {
+      rec('bad', '发布状态（JSON）', '无法读取 docs/RELEASE-STATUS.json：' + (e && e.message ? e.message : e),
+        '补齐 docs/RELEASE-STATUS.json（schema 见 lib/release-status.js）');
+    }
+  }
+
+  // --- GUI E2E 浏览器可用性（仅提示；gui-e2e 套件缺浏览器会明确失败）---
+  {
+    const cands = [process.env.DSK_E2E_BROWSER,
+      path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe')].filter(Boolean);
+    const found = cands.find(function (p) { try { return fs.existsSync(p); } catch (e) { return false; } });
+    rec(found ? 'ok' : 'warn', 'GUI E2E 浏览器', found || '未找到 Edge/Chrome',
+      found ? null : '安装 Edge/Chrome 或设置 DSK_E2E_BROWSER（test/gui-e2e.js 需要 Chromium 系 headless）');
+  }
+
+  // --- 本地残留（只读列出，绝不自动删除）---
+  {
+    const version = require('../lib/version.js').VERSION;
+    const stale = [];
+    try {
+      for (const d of ['dist', path.join('gui', 'dist')]) {
+        const abs = path.join(ROOT, d);
+        if (!fs.existsSync(abs)) continue;
+        for (const f of fs.readdirSync(abs)) {
+          if (/\.exe$/i.test(f) && f.indexOf(version) < 0) stale.push(d.replace(/\\/g, '/') + '/' + f);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      for (const f of fs.readdirSync(ROOT)) if (/^\.dsk-/.test(f)) stale.push(f);
+    } catch (e) { /* ignore */ }
+    rec(stale.length ? 'warn' : 'ok', '本地构建残留',
+      stale.length ? stale.length + ' 个旧安装器/残留目录（不参与发布）' : '无',
+      stale.length ? '人工确认后清理：' + stale.slice(0, 3).join('、') + (stale.length > 3 ? ' 等' : '') + '（本工具不会自动删除）' : null);
+  }
+
+  // --- 发布指南新鲜度（doctor 仅提示；verify 为硬门禁）---
+  {
+    const gf = guideFreshnessReport({ strict: false });
     rec(gf.level, '发布指南新鲜度', gf.detail, gf.fix);
   }
 
@@ -448,6 +489,18 @@ function verify() {
   step('版本一致性（9 个源）', () => {
     const r = run(process.execPath, [path.join('test', 'version-consistency.js')]);
     return { ok: r.code === 0, detail: r.out.trim().replace(/^PASS\s*/, '') };
+  });
+
+  // 4b) 发布文档门禁：RELEASE-STATUS.json 合法 + 待发布指南新鲜度（fail-closed）
+  step('发布文档门禁（状态 JSON + 指南新鲜度）', () => {
+    const rs = require('../lib/release-status.js');
+    let st;
+    try { st = rs.load(); } catch (e) { return { ok: false, detail: 'RELEASE-STATUS.json 不可读：' + (e && e.message ? e.message : e) }; }
+    const vr = rs.validate(st);
+    if (!vr.ok) return { ok: false, detail: vr.problems.join('；') };
+    const gf = guideFreshnessReport({ strict: true });
+    if (gf.level !== 'ok') return { ok: false, detail: gf.detail };
+    return { ok: true, detail: rs.summary(st) };
   });
 
   // 5) 声明式清单与产物一致（S3）

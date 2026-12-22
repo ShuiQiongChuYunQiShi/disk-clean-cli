@@ -24,6 +24,7 @@ const i18nLib = require('../lib/i18n.js');
 const guard = require('../lib/guard.js');
 const drivesLib = require('../lib/drives.js');
 const { parseOpts, hasFlag, hasYes, hasDryRun } = require('../lib/cli-args.js');
+const { fmtBytes } = require('../lib/format.js');
 
 // ---------- 内部引擎直跑模式（SEA 单文件环境：scan 子进程用 --internal-scan 自我调用） ----------
 if (process.argv[2] === '--internal-scan') {
@@ -122,13 +123,6 @@ const C = {
 };
 function useColor() { return process.stdout.isTTY && !process.env.NO_COLOR }
 function col(code, s) { return useColor() ? code + s + C.reset : s }
-function fmtBytes(n) {
-  if (!n || n < 0) return '0 B';
-  const u = ['B','KB','MB','GB','TB'];
-  let v = n, k = 0;
-  while (v >= 1024 && k < u.length - 1) { v /= 1024; k++; }
-  return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[k];
-}
 
 // parseOpts 已抽到 lib/cli-args.js（显式布尔/值选项表，单测见 test/cli-and-config.js）。
 

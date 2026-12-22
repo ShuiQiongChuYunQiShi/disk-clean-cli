@@ -195,6 +195,17 @@ foreach ($doc in @("docs\RELEASE_NOTES-v$ver.md", "docs\release-guide-v$ver.md")
 }
 Write-Output "release prerequisites present (notes + guide)"
 
+# ---------- 0c) Release docs gate (fail-closed) ----------
+# RELEASE-STATUS.json must be valid and a pending release guide must be fresh
+# (strict git check: shallow clone / unparseable guide / git failures block).
+Write-Output "==> 0c/7 release docs gate (status JSON + guide freshness)..."
+$docsGate = RunNative $nodeExe @('scripts\release-docs.js', '--check-guide', $ver)
+if ($docsGate.out) { Write-Output $docsGate.out.Trim() }
+if ($docsGate.code -ne 0) {
+  Fail ("Release blocked: release docs gate failed for v$ver`n" +
+        "  Fix docs/RELEASE-STATUS.json and regenerate the guide: node scripts/dev.js release-guide --version $ver --force")
+}
+
 # Credentials: process env first, then ~/.disk-clean/credentials.json.
 # This block deliberately sits AFTER the approval gate: "should this be released"
 # comes before "is the toolchain able to release it". Reversed, a missing token

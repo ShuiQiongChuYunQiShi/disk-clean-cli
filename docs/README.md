@@ -1,6 +1,8 @@
 # docs 索引
 
-> 维护元数据：最后校验 2026-12-21 ｜ 维护人：仓库维护者
+> 文档状态：现行 ｜ 最后校验 2026-12-22
+
+> 维护元数据：最后校验 2026-12-22 ｜ 维护人：仓库维护者
 > 本文件只做地图：每份文档标注**状态**（现行 / 历史 / 版本快照 / 计划），避免把旧结论当现状。
 
 ## 现行（当前依据）
@@ -11,6 +13,7 @@
 | [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md) | 能力 × 入口矩阵（CLI/MCP/GUI） | `test/capability-matrix.js` 双向守门 |
 | [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md) | 覆盖率阈值、校准记录与证据缺口 | 阈值变更必须附原始输出 |
 | [WHARF-APPROVAL.md](WHARF-APPROVAL.md) | 码头审批强度与命令风险分级 | `test/wharf-doc-consistency.js` 守门 |
+| [RELEASE-STATUS.json](RELEASE-STATUS.json) | 发布状态单一机读源（GitHub/npm/WinGet 当前状态与资产哈希） | `lib/release-status.js` 校验；`docs-consistency` C5b 与指南交叉核对 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 
 ## 快照（当时事实，不代表现状）
@@ -42,5 +45,11 @@
 - 根目录 [CHANGELOG.md](../CHANGELOG.md)：按版本倒序的变更记录。
 - `RELEASE_NOTES-v<ver>.md`：每个版本面向用户的说明（v0.2.0 起）。
 - `release-guide-v<ver>.md`：每次发布的执行指南（v0.7.1 起），顶部状态由发布人回填。
+- 发布状态主源：[RELEASE-STATUS.json](RELEASE-STATUS.json)（GitHub/npm/WinGet 渠道状态与资产哈希；改发布状态先改它，再同步指南/README）。
+
+现有版本快照：
+
+- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)
+- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)
 
 > v0.8.0 未单独发布（内容并入 v0.8.1）；v0.9.0 已于 2026-12-21 发布 GitHub Release（tag `v0.9.0`），npm 渠道仍为 0.7.1。

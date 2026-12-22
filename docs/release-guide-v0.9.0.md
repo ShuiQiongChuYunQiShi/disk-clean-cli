@@ -1,5 +1,7 @@
 # 发版指南 v0.9.0
 
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-22
+
 > ## ✅ 已发布（2026-12-21 回填）
 >
 > - GitHub Release：**v0.9.0**（非 draft / 非 prerelease），tag `v0.9.0` → commit `5af7f1abfd88dbe2118f0d6590816bf75f582ebc`，6 个资产齐全（引擎 / 安装器 / 两个 `.sha256` / `SHA256SUMS.txt` / `checksums.txt`）：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.9.0

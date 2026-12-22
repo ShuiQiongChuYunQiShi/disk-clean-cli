@@ -1,6 +1,7 @@
 node_modules/
 *.exe
 *.log
+logs/
 .dsk-*
 test/tree/
 reports/
