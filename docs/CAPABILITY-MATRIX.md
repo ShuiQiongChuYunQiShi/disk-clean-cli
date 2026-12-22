@@ -59,6 +59,7 @@
 | 环境自检与首次引导 | `doctor` | — | — |
 | MCP 服务本身 | `mcp` | — | — |
 | 后台只读长任务（启动/查询/取消） | — | `disk_job` | — |
+| 引擎在途任务计数（GUI 关窗前等待） | — | — | `/api/tasks/active` |
 | GUI 引擎 HTTP 服务 | `serve` | — | 由 C# 壳启动 |
 
 ## 2. 为什么有些格子是空的（有理由的差异，不是欠债）
@@ -73,6 +74,7 @@
 | GUI 没有独立的快捷方式修复入口 | 整理移动程序目录时自动重写快捷方式（`organize.apply` 的 `fixShortcuts`，GUI 与 CLI 共用实现）；CLI 的 `fix-shortcuts` 是给 `pairs.json` 单独修复用的诊断命令。 |
 | `build-info`（构建自述）、`doctor`（环境自检与首次引导）、`mcp`（MCP 服务本身）、`serve`（GUI 引擎 HTTP 服务）只在 CLI | 它们是**入口本身**，不是能力：`mcp` 与 `serve` 是启动另外两个面的进程，`build-info` 与 `doctor` 是给用户核对下载物/首次引导的诊断命令。 |
 | 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan`）。 |
+| 引擎在途任务计数只在 GUI 有独立入口 | `/api/tasks/active` 是 GUI 关闭流程的一部分：关窗前判断是否还有不可硬杀的 mutating 任务（clean/organize/hardlink），等它们完成后才终止引擎进程树。CLI 随进程退出、MCP 在 stdin 关闭时已等待队列，两者都不需要这个端点。 |
 
 ## 3. 已登记的不一致
 

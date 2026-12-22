@@ -185,6 +185,9 @@ async function main() {
       const h = taskRunner.startTask('dedupHardlink', { groups: [{ size: 4096, files: [{ path: a, size: 4096 }, { path: b, size: 4096 }] }] });
       assert(h.cancellable === false && h.readOnly === false, 'mutating 任务应不可取消');
       assert(h.cancel() === false, 'cancel() 对 mutating 任务必须返回 false（不得中途硬杀）');
+      // serve shutdown 的语义：只收拾只读任务，mutating 必须跑完。
+      // 这里在任务运行中调用 killReadOnlySync()，它不得终止 mutating 任务。
+      taskRunner.killReadOnlySync();
       const hr = await h.promise;
       assert(hr && hr.ok === true && hr.hardlinked === 1 && Array.isArray(hr.victims) && hr.victims.length === 1,
         'mutating 硬链接任务应成功并返回 victims：' + JSON.stringify(hr));
@@ -212,7 +215,7 @@ async function main() {
     }
   } finally {
     for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
-    try { taskRunner.killActiveSync(); } catch (e) { /* ignore */ }
+    try { taskRunner.killReadOnlySync(); } catch (e) { /* ignore */ }
   }
   console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行）');
 }

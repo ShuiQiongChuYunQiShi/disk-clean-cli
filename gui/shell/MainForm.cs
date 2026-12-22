@@ -26,6 +26,36 @@ public class MainForm : Form
         Controls.Add(_web);
 
         Load += async (_, _) => await InitializeWebViewAsync();
+
+        // Closing the window must not silently kill a running clean/organize/hardlink task:
+        // the engine keeps it alive and Program waits for it after the window closes.
+        FormClosing += (_, e) =>
+        {
+            if (e.Cancel) return;
+            var n = QueryMutating();
+            if (n <= 0) return;
+            var answer = MessageBox.Show(
+                "后台正在执行清理/整理/硬链接任务（" + n + " 个）。\n关闭窗口后会等待任务完成（最长 60 秒），不会中途终止。\n确定关闭？",
+                "disk-clean", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (answer != DialogResult.Yes) e.Cancel = true;
+        };
+    }
+
+    // 询问引擎还有几个不可硬杀的 mutating 子任务；查不到时按 0 处理（不阻塞关闭）。
+    private int QueryMutating()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{_port}/api/tasks/active");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
+            using var resp = http.Send(req);
+            if (!resp.IsSuccessStatusCode) return 0;
+            var text = new StreamReader(resp.Content.ReadAsStream()).ReadToEnd();
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            return doc.RootElement.TryGetProperty("mutating", out var m) ? m.GetInt32() : 0;
+        }
+        catch { return 0; }
     }
 
     private async Task InitializeWebViewAsync()

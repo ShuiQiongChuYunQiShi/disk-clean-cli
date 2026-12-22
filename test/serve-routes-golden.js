@@ -59,6 +59,7 @@ let token = true;
 // 参数校验分支覆盖，不在本 golden 的射程内（且不可在真实目录上跑）。
 const ROUTES = [
   ['GET', '/api/health'],
+  ['GET', '/api/tasks/active'],
   ['GET', '/api/drives'],
   ['GET', '/api/reports'],
   ['GET', '/api/report'],
@@ -75,6 +76,8 @@ const ROUTES = [
 // keys 只列契约字段；'ok' 恒定存在所以每个都写。
 const EXPECTED = {
   '/api/health': { status: 200, keys: ['ok', 'service', 'version'] },
+  // 在途任务计数：GUI 关窗前据 mutating 判断是否等待不可硬杀的任务
+  '/api/tasks/active': { status: 200, keys: ['active', 'mutating', 'ok', 'readOnly'] },
   '/api/drives': { status: 200, keys: ['drives', 'ok'] },
   // 实测（2026-11-11）：reports 返回 dir + items，不是 reports
   '/api/reports': { status: 200, keys: ['dir', 'items', 'ok'] },

@@ -611,6 +611,10 @@ async function main() {
       const list = toolOk(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'list' } }));
       assert(Array.isArray(list.jobs) && list.jobs.some(function (j) { return j.jobId === job.jobId; }) &&
         Array.isArray(list.kinds) && list.kinds.indexOf('similar') >= 0, 'A13 disk_job list 应包含任务与 kinds');
+      // kinds 只列可后台执行的只读任务：mutating（clean/organize/hardlink…）不得出现
+      assert(list.kinds.indexOf('clean') < 0 && list.kinds.indexOf('dedupHardlink') < 0 &&
+        list.kinds.indexOf('organizeApply') < 0,
+        'A13 disk_job kinds 不得暴露 mutating 任务：' + JSON.stringify(list.kinds));
       const badKind = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'start', kind: 'clean' } }));
       assert(/未知或不允许|只读任务才允许后台执行/.test(badKind.error || ''), 'A13 disk_job 不得接受 mutating 任务：' + JSON.stringify(badKind));
       const badCmd = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'nuke' } }));

@@ -26,6 +26,11 @@ const repo = path.join(__dirname, '..');
   for (const k of ['clean', 'dedupHardlink', 'organizeApply', 'organizeRollback']) {
     assert(new RegExp("runTask\\('" + k + "'").test(serveSrc), 'serve 的 mutating 任务必须走子进程：' + k);
   }
+  // shutdown 只读任务可硬杀、mutating 必须等待：必须调用 killReadOnlySync 而非无条件
+  // killActiveSync，并且要在退出前观察 activeMutatingCount。行为测试难触发信号路径，
+  // 这里锁住接线，语义由 test/task-runner.js 的 killReadOnlySync 行为断言兜底。
+  assert(/killReadOnlySync\(\)/.test(serveSrc), 'serve shutdown 必须用 killReadOnlySync（不得硬杀 mutating）');
+  assert(/activeMutatingCount\(\)/.test(serveSrc), 'serve shutdown 必须等待 activeMutatingCount 归零');
 }
 
 function req(port, pathname, opts) {

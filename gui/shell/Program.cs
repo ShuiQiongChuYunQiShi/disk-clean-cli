@@ -62,6 +62,9 @@ static class Program
         using var form = new MainForm(Port, Token);
         Application.Run(form);
         Log("app exit");
+        // Mutating engine tasks (clean / organize / hardlink) must not be killed mid-write.
+        // The window is gone, so wait for them to finish (bounded) before terminating the tree.
+        WaitForMutatingTasks(60);
         KillEngine();
         Log("done");
     }
@@ -149,6 +152,37 @@ static class Program
             Thread.Sleep(300);
         }
         return false;
+    }
+
+    static int QueryMutatingCount()
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{Port}/api/tasks/active");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+            using var resp = Http.Send(req);
+            if (!resp.IsSuccessStatusCode) return 0;
+            var text = new StreamReader(resp.Content.ReadAsStream()).ReadToEnd();
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("mutating", out var m)) return m.GetInt32();
+            return 0;
+        }
+        catch { return 0; }
+    }
+
+    // A clean/organize/hardlink child process may still be writing. Wait for it to finish
+    // (bounded) instead of terminating the whole tree immediately.
+    static void WaitForMutatingTasks(int maxSeconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(maxSeconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            var n = QueryMutatingCount();
+            if (n == 0) return;
+            Log("waiting mutating tasks: " + n);
+            Thread.Sleep(300);
+        }
+        Log("WARN mutating tasks still active after " + maxSeconds + "s; terminating engine");
     }
 
     static void KillEngine()
