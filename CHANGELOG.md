@@ -69,6 +69,14 @@
 - **MCP 分页**（`946efc3`）：`disk_audit`、`disk_recycle list`、`disk_mftscan`、`disk_similar_images` 增加 `offset`/`limit`/`total`/`nextOffset`（保留原字段与默认首页；recycle 条目带 `restorable`/`reason`）。`test/mcp-protocol.js` A14 覆盖倒序翻页无重无漏、末页 `nextOffset=null`、相似组翻页覆盖全部组。
 - **本地构建残留提示**（`946efc3`）：`dev.js doctor` 只读列出旧版本安装器与 `.dsk-*` 残留并给人工清理建议，不自动删除。
 
+### 2026-12-22 功能版本 F（`99314b6`）
+
+#### Added
+- **跨卷重复报告（只读）**（`99314b6`）：`dedup.summarizeVolumes` 为每组标注 `volumes`/`crossVolume`/`saveBytes`；`scan` 新增 `crossVolumeGroups`/`crossVolumeBytes`/`sameVolumeSaveBytes`（`totalSaveBytes` 仍为理论可省）；`validateGroupForHardlink` 对跨卷组明确拒绝（不再依赖底层 EXDEV）。CLI、serve `/api/dedup`、MCP `disk_dedup scan` 与 GUI 去重/重复文件表均展示“跨卷仅报告”。新 `test/dedup-cross-volume.js`（合成 C:/D:、真实同卷、跨卷拒绝）。
+- **问题文件小工具集（只读）**（`99314b6`）：新 `lib/oddities.js`（空文件、不可读文件带错误码、失效符号链接/junction；`lstat` 不跟随、逐路径过 guard、跳过受保护/云同步、不读文件内容、上限与去重、`.gitkeep/.lock` 默认排除）；三面入口：CLI `oddities [roots...]`、MCP `disk_oddities`、serve `POST /api/oddities`、GUI「问题文件」Tab（只读，无删除按钮）；`test/oddities.js` + GUI E2E 流程。
+- **分类小修（T6 收尾）**（`99314b6`）：`uncategorizedTop` 条目增加 `count`/`share`（Top N 常量化），Markdown 未分类表增加文件数与占比列；补安全扩展名（tcl/pyi/pyx、mka/m4b/ogv、chm、ndf/ibd、qcow2/vmem/vmsn/vmsd、`'regtrans-ms'`），刻意不加 wim/字体/asar/歧义扩展名；`category-coverage` 重复键正则覆盖带连字符引号键并断言值非空且非「其他」；`engine-smoke` 固化“未知扩展名在 %TEMP% 下由目录语境归为应用数据”。
+- **CLI 英文输出**（`99314b6`）：`lib/i18n.js` 增加以中文原文为键的 `CLI_EN` 目录（266 条）与 `cliText()`；`bin/disk-clean.js` 全部自有文案（help、错误、各命令输出）改走 `L()`，`--lang en` 切换，默认中文逐字节不变（保留行首缩进）；新 `test/cli-i18n.js` 门禁（L 键与字典双向一致、无重复/死条目/空值、注释与 L() 外无中文字面量、help/drives 中英实测）。如实边界：`lib/*` 内部产生的部分提示与分类名仍为中文，README 已写明。
+
 ### 2026-12-21 复盘整改（`edf34e3`）
 
 ### Fixed
