@@ -171,7 +171,26 @@ async function runScan(roots, extra) {
       }
     }
 
-    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消/配置开关/决策隔离均正确）');
+    // ---- 7. T-04：topFiles 必须是完整路径 + bench 证据字段 ----
+    {
+      const mftLib = require('../lib/mftscan.js');
+      assert(typeof mftLib.topFilePath === 'function', 'mftscan 应导出 topFilePath');
+      assert(mftLib.topFilePath('D:', 'dir\\file.bin') === 'D:\\dir\\file.bin',
+        'topFilePath 应拼接 drive + \\ + 相对路径：' + mftLib.topFilePath('D:', 'dir\\file.bin'));
+      assert(mftLib.topFilePath('D:\\', 'dir\\file.bin') === 'D:\\dir\\file.bin', 'topFilePath 应容忍盘符尾部分隔符');
+      assert(mftLib.topFilePath('C:', 'C:\\already\\abs.bin') === 'C:\\already\\abs.bin', 'topFilePath 不应重复拼接绝对路径');
+      const mftSrc2 = fs.readFileSync(path.join(repo, 'lib', 'mftscan.js'), 'utf8');
+      const tfBlock = mftSrc2.slice(mftSrc2.indexOf('const topFiles = []'), mftSrc2.indexOf('const topDirs ='));
+      assert(/topFilePath\(drive, pFile\)/.test(tfBlock) && !/path:\s*r\.name/.test(tfBlock),
+        'topFiles 必须用 topFilePath 输出完整路径（旧实现只写 basename）');
+      const benchSrc = fs.readFileSync(path.join(repo, 'scripts', 'bench-scan.js'), 'utf8');
+      assert(/peakRssMb/.test(benchSrc) && /topFilesPathOk/.test(benchSrc) && /shouldCancel/.test(benchSrc) && /--cancel/.test(benchSrc),
+        'bench-scan 应包含峰值内存、topFiles 路径校验与取消验证（--cancel）');
+      assert(/topFilesPathOk/.test(benchSrc) && !/console\.log\(JSON\.stringify\(out, null, 2\)\)/.test(benchSrc) === false,
+        'bench-scan 应保留 --json 输出');
+    }
+
+    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消/配置开关/决策隔离/topFiles 全路径与基准字段）');
   } finally {
     try { fs.rmSync(tree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }

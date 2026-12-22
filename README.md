@@ -254,14 +254,14 @@ disk-clean mcp
 | `organize apply [file]` | Execute a plan. **Dry-run unless `--yes`.** Program dirs require `fixShortcuts`; shortcuts are rewritten and restored on rollback. |
 | `organize rollback` | Undo the last batch (moves + shortcuts). **Dry-run unless `--yes`.** |
 | `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`. **Dry-run unless `--yes`.** Items go to the recycle bin (recoverable); only recycle-bin emptying is permanent. |
-| `fix-shortcuts <pairs.json>` | Rewrite `.lnk` files pointing at moved paths (Desktop / Start Menu / Taskbar). |
+| `fix-shortcuts <pairs.json>` | Rewrite `.lnk` files pointing at moved paths (Desktop / Start Menu / Taskbar). **Preview unless `--yes`.** |
 | `audit` | Show the JSONL audit log. |
 | `config` | Rules config: exclude prefixes, thresholds, retention, and `scan.mftPrepass` (default true). |
-| `schedule` | Scheduled scans via Windows Task Scheduler. |
-| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths, sizes via alloc/real rule. |
+| `schedule` | Scheduled scans via Windows Task Scheduler (`remove` previews unless `--yes`). |
+| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
-| `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--json`). Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
-| `quota [drive]` | Per-user quota analysis via MFT (needs admin): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
+| `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--max-file-bytes` default 64MB, `--max-pixels` default 40MP, `--json`). Oversized images go to `skipped.tooLarge`/`tooManyPixels`; known unsupported formats (webp/gif/bmp/tif/heic) are counted in `skipped.unsupportedFormat`. Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
+| `quota [drive]` | Per-user quota analysis via MFT (needs admin; defaults to `C:` with an explicit notice): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
 | `mcp` | Start the **MCP server** (stdio, 16 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
@@ -331,7 +331,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (36 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (37 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```

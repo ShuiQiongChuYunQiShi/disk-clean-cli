@@ -433,9 +433,18 @@ async function currentScanRoots(reportFile) {
 // ---------- 命令: fix-shortcuts ----------
 async function cmdFixShortcuts(o) {
   const p = o._[0];
-  if (!p) return fail('用法: disk-clean fix-shortcuts <pairs.json>');
+  if (!p) return fail('用法: disk-clean fix-shortcuts <pairs.json> [--yes]');
   const pairs = audit.readJson(p);
   if (!Array.isArray(pairs) || pairs.length === 0) return fail('无效的修复清单');
+  // 安全默认：默认只预览（不写 map/审计、不改任何快捷方式），必须显式 --yes 才执行。
+  const dryRun = hasDryRun(o) || !hasYes(o);
+  if (dryRun) {
+    console.log(col(C.blue, '预览（dry-run）：将按 ' + pairs.length + ' 条映射修复快捷方式'));
+    for (const it of pairs.slice(0, 10)) console.log('  · ' + (it && (it.src || it.lnk || JSON.stringify(it))));
+    if (pairs.length > 10) console.log(col(C.gray, '  … 共 ' + pairs.length + ' 条'));
+    console.log(col(C.gray, '  确认执行请加 --yes'));
+    return 0;
+  }
   const r = await organize.fixShortcuts(pairs);
   if (!r.ok) return fail(r.error);
   console.log(col(C.green, '✔ 扫描 ' + r.scanned + ' 个快捷方式，修复 ' + (r.fixed || []).length + ' 个'));
@@ -708,8 +717,10 @@ async function cmdDrives() {
 
 // ---------- 命令: quota（每用户配额分析） ----------
 async function cmdQuota(o) {
-  const drive = o._[0] !== undefined ? drivesLib.parseDrive(o._[0]) : 'C:';
+  const explicit = o._[0] !== undefined;
+  const drive = explicit ? drivesLib.parseDrive(o._[0]) : 'C:';
   if (!drive) return fail('无效盘符: ' + o._[0], '形如 C: 或 D:');
+  if (!explicit) console.error(col(C.yellow, '未指定盘符，使用默认 C:（用法: disk-clean quota [盘符]）'));
   console.log(col(C.cyan, '▶ 配额分析: ') + col(C.bold, drive) + '  (基于 MFT 直读, 需管理员)');
   const r = quotaLib.analyze(drive);
   if (!r.ok) return fail(r.error + '（需要管理员权限且为 NTFS 卷）');
@@ -764,7 +775,9 @@ async function cmdHealth() {
 
 // ---------- 命令: mftscan（NTFS $MFT 直读快速扫描，实验功能） ----------
 async function cmdMftScan(o) {
-  const drive = drivesLib.parseDrive(o._[0] || 'D:');
+  const explicit = o._[0] !== undefined;
+  if (!explicit) console.error(col(C.yellow, '未指定盘符，使用默认 D:（用法: disk-clean mftscan <盘符>）'));
+  const drive = drivesLib.parseDrive(explicit ? o._[0] : 'D:');
   if (!drive) return fail('用法: disk-clean mftscan <盘符>（如 D:；仅 NTFS，需管理员权限）');
   console.log(col(C.cyan, '▶ MFT 直读扫描: ' + col(C.bold, drive)));
   const t0 = Date.now();
@@ -795,6 +808,8 @@ async function cmdSimilar(o) {
     threshold: o.values.threshold !== undefined ? Number(o.values.threshold) : undefined,
     minBytes: o.values['min-bytes'] !== undefined ? Number(o.values['min-bytes']) : undefined,
     maxFiles: o.values['max-files'] !== undefined ? Number(o.values['max-files']) : undefined,
+    maxFileBytes: o.values['max-file-bytes'] !== undefined ? Number(o.values['max-file-bytes']) : undefined,
+    maxPixels: o.values['max-pixels'] !== undefined ? Number(o.values['max-pixels']) : undefined,
   });
   if (!r.ok) return fail(r.error);
   if (o.flags.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
@@ -853,7 +868,16 @@ async function cmdSchedule(o) {
   }
   if (sub === 'remove') {
     const name = o._[1];
-    if (!name) return fail('用法: disk-clean schedule remove <name>');
+    if (!name) return fail('用法: disk-clean schedule remove <name> [--yes]');
+    if (!scheduleLib.validName(name)) return fail('任务名非法');
+    // 安全默认：删除系统计划任务默认只预览，必须显式 --yes 才真正删除。
+    const dryRun = hasDryRun(o) || !hasYes(o);
+    if (dryRun) {
+      console.log(col(C.blue, '预览（dry-run）：将删除计划任务 disk-clean-' + name + ' 及本地配置'));
+      console.log(col(C.gray, '  配置: ' + scheduleLib.taskFile(name)));
+      console.log(col(C.gray, '  确认执行请加 --yes'));
+      return 0;
+    }
     const r = scheduleLib.remove(name, IS_SEA);
     if (!r.ok) return fail(r.error);
     console.log(col(C.green, '✔ ' + r.note));
@@ -868,9 +892,10 @@ async function cmdConfig(o) {
   const file = o.values.config || o.values.file || configLib.configPath();
   if (sub === 'path') { console.log(file); return 0; }
   if (sub === 'show') {
-    const cfg = configLib.load(file);
+    const st = configLib.loadWithStatus(file);
+    if (st.warning) console.error(col(C.yellow, '⚠ ' + st.warning));
     console.log(col(C.cyan, '── 配置 (' + file + ') ──'));
-    console.log(JSON.stringify(cfg, null, 2));
+    console.log(JSON.stringify(st.config, null, 2));
     return 0;
   }
   if (sub === 'set') {
@@ -998,22 +1023,23 @@ function help() {
   console.log('      --include-program      追加程序/游戏目录候选(⚠快捷方式)');
   console.log('  organize apply [file]      执行整理 (默认预览, --yes 执行)');
   console.log('  organize rollback          回滚最后一批整理 (--yes 执行)');
-  console.log('  fix-shortcuts <pairs.json> 单独修复指向旧路径的快捷方式');
+  console.log('  fix-shortcuts <pairs.json> 单独修复指向旧路径的快捷方式 (默认预览, --yes 执行)');
   console.log('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|recycle-bin');
   console.log('                              (默认预览, --yes 执行; 前四类移入回收站可恢复，recycle-bin 清空回收站=永久删除)');
   console.log('  recycle list               列出可恢复项（仅本工具清理过的）');
   console.log('  recycle restore <key...>   恢复到原路径（默认预览, --yes 执行; 同名自动改名）');
   console.log('  audit                      查看操作审计日志');
   console.log('  config                     查看/设置规则配置 (show|set|reset|path)');
-  console.log('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理)');
-  console.log('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速)');
-  console.log('  similar [roots...]         相似图片检测 (感知哈希; 只读, 不删除; --threshold 0-7 --min-bytes N --max-files N --json)');
+  console.log('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理; remove 默认预览, --yes 执行)');
+  console.log('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速; 未指定默认 D:)');
+  console.log('  similar [roots...]         相似图片检测 (感知哈希; 只读, JPEG/PNG; 默认单文件 64MB/40MP 上限;');
+  console.log('                              --threshold 0-7 --min-bytes N --max-files N --max-file-bytes N --max-pixels N --json)');
   console.log('  drives                     列出本地盘符与真实容量 (总/已用/可用/使用率)');
   console.log('  health                     磁盘健康检查 (SMART/SSD Wear/温度)');
   console.log('  dedup [roots...]           全盘重复文件检测 (排除系统/程序目录; --min 最小字节)');
   console.log('      --hardlink             可选: 重复文件转硬链接省空间 (需 --yes, 可回滚)');
   console.log('  dedup rollback             回滚硬链接合并 (默认预览, --yes 执行)');
-  console.log('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员)');
+  console.log('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员; 未指定默认 C:)');
   console.log('  serve --port <p> --token <t> --web <dir>   GUI 引擎 HTTP 服务');
   console.log('                              (仅绑定 127.0.0.1, Bearer 鉴权, 常驻)');
   console.log('  mcp                         MCP Server（stdio，供 AI 客户端调用磁盘工具）');

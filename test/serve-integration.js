@@ -10,6 +10,7 @@ const { PNG } = require('pngjs');
 const serve = require('../lib/serve.js');
 const auditLib = require('../lib/audit.js');
 const reportLib = require('../lib/report.js');
+const configLib = require('../lib/config.js');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 const repo = path.join(__dirname, '..');
@@ -138,6 +139,10 @@ function rawHttp(port, requestText) {
         assert(/只读/.test(j.note || ''), 'similar response should carry a read-only note');
         r = await post('/api/similar', { roots: [simDir], threshold: 'abc' }, true);
         assert(r.status === 400 && /threshold/.test(r.body), 'similar 非法 threshold 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        r = await post('/api/similar', { roots: [simDir], maxFileBytes: -1 }, true);
+        assert(r.status === 400 && /maxFileBytes/.test(r.body), 'similar 非法 maxFileBytes 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        r = await post('/api/similar', { roots: [simDir], maxPixels: 0 }, true);
+        assert(r.status === 400 && /maxPixels/.test(r.body), 'similar 非法 maxPixels 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 120));
       } finally {
         try { fs.rmSync(simDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
@@ -412,6 +417,19 @@ function rawHttp(port, requestText) {
       } finally {
         try { fs.rmSync(heavyDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
+    }
+
+    // 7k2. T-08：损坏 config.json → GET /api/config 返回默认配置 + warning（不静默）；reset 可恢复
+    {
+      const cf = configLib.configPath();
+      fs.mkdirSync(path.dirname(cf), { recursive: true });
+      fs.writeFileSync(cf, '{ "thresholds": { broken', 'utf8');
+      r = await req(port, '/api/config', { headers: { Authorization: 'Bearer ' + token } });
+      let j = JSON.parse(r.body || '{}');
+      assert(r.status === 200 && j.ok && j.warning && /无法解析/.test(j.warning) && j.config && j.config.thresholds,
+        '损坏配置 GET /api/config 应返回默认值 + warning，实际 ' + r.status + ' ' + r.body.slice(0, 160));
+      r = await postJson('/api/config', { action: 'reset' });
+      assert(r.status === 200, 'config reset 应修复损坏配置，实际 ' + r.status);
     }
 
     // 7. Forged Host -> 403

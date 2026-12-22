@@ -470,12 +470,60 @@ function runCli(args, home) {
     }
     n++;
 
+    // ============ T17：fix-shortcuts / schedule remove 默认 dry-run；显式盘符提示；注入 runner ============
+    {
+      // fix-shortcuts 默认只预览：不改 map/审计
+      const pairsFile = path.join(tree, 'pairs.json');
+      fs.writeFileSync(pairsFile, JSON.stringify([{ src: 'C:\\OldApp', dst: 'C:\\NewApp' }]), 'utf8');
+      const mapFile = path.join(home, '.disk-clean', 'organize-map.json');
+      const auditFile = path.join(home, '.disk-clean', 'audit.jsonl');
+      const mapBefore = fs.existsSync(mapFile) ? fs.readFileSync(mapFile, 'utf8') : null;
+      const auditBefore = fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : null;
+      const fsOut = runCli(['fix-shortcuts', pairsFile], home);
+      assert(/预览|dry-run/.test(fsOut) && /--yes/.test(fsOut), 'T17 fix-shortcuts 默认应预览并提示 --yes，输出：' + fsOut.slice(0, 160));
+      assert((fs.existsSync(mapFile) ? fs.readFileSync(mapFile, 'utf8') : null) === mapBefore, 'T17 fix-shortcuts 预览不得改 organize-map');
+      assert((fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : null) === auditBefore, 'T17 fix-shortcuts 预览不得写审计');
+
+      // schedule remove 默认只预览：不删本地配置、不调用 schtasks
+      const schedDir = path.join(home, '.disk-clean', 'schedule');
+      fs.mkdirSync(schedDir, { recursive: true });
+      const taskF = path.join(schedDir, 'previewtask.json');
+      fs.writeFileSync(taskF, JSON.stringify({ name: 'previewtask', when: 'daily', time: '03:00', roots: ['D:\\'] }), 'utf8');
+      const srOut = runCli(['schedule', 'remove', 'previewtask'], home);
+      assert(/预览|dry-run/.test(srOut) && /--yes/.test(srOut), 'T17 schedule remove 默认应预览并提示 --yes，输出：' + srOut.slice(0, 160));
+      assert(fs.existsSync(taskF), 'T17 schedule remove 预览不得删除任务配置');
+
+      // schedule.remove 可注入 runner：成功删除/失败保留配置
+      const scheduleLib = require('../lib/schedule.js');
+      const task2 = path.join(schedDir, 'injtask.json');
+      fs.writeFileSync(task2, JSON.stringify({ name: 'injtask', when: 'daily', time: '03:00', roots: ['D:\\'] }), 'utf8');
+      const calls = [];
+      const rr = scheduleLib.remove('injtask', false, function (args) { calls.push(args); return { ok: true, out: '', err: '' }; });
+      assert(rr.ok && calls.length === 1 && calls[0][0] === '/delete' && !fs.existsSync(task2),
+        'T17 schedule.remove 注入 runner 成功路径异常：' + JSON.stringify({ rr: rr, calls: calls }));
+      const task3 = path.join(schedDir, 'injtkeep.json');
+      fs.writeFileSync(task3, JSON.stringify({ name: 'injtkeep', when: 'daily', time: '03:00', roots: ['D:\\'] }), 'utf8');
+      const rrFail = scheduleLib.remove('injtkeep', false, function (args) {
+        if (args[0] === '/delete') return { ok: false, out: '', err: 'denied' };
+        return { ok: true, out: '', err: '' }; // /query 仍存在
+      });
+      assert(rrFail.ok === false && /删除计划任务失败/.test(rrFail.error || '') && fs.existsSync(task3),
+        'T17 schedule.remove 删除失败且任务仍在时应保留配置并报错：' + JSON.stringify(rrFail));
+
+      // 默认盘符显式提示（mftscan D: / quota C:）不静默
+      const binSrc = fs.readFileSync(cli, 'utf8');
+      assert(/未指定盘符，使用默认 D:/.test(binSrc) && /未指定盘符，使用默认 C:/.test(binSrc),
+        'T17 mftscan/quota 未指定盘符时应明确提示默认值');
+    }
+    n++;
+
     console.log('cli-and-config OK (' + n + ' 组断言：v7-5 blacklist 已删 / v7-6 auditLines 生效 / ' +
       'v7-9 drives 单源+命令 / v7-4 clean stale-large / v7-3 rollback 要求 --yes / ' +
       'v7-2 fs.linkSync / v7-7 双份副本上报 / ' +
       'T4 junkRules+organizeRules 已删且不得卷土重来 / T5 建议显示 title 而非 [type] type / ' +
       'T8 错误消息与引导（E1–E5）/ T9+T10+T13 范围确认+进度降级+HTML 导出 / ' +
       'T14 参数解析与候选单源 / T15 recycle+报告归档按名打开 / T16 取消标记与空 roots 保护 / ' +
+      'T17 fix-shortcuts/schedule remove 默认预览+注入 runner / ' +
       '凭据入口（env 优先、文件回退、不回显）)');
   } finally {
     process.env.USERPROFILE = prevHome;

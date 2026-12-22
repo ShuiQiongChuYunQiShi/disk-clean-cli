@@ -19,6 +19,7 @@ const suites = [
   'safety-gates.js',
   'statefile.js',
   'task-runner.js',
+  'recyclebin.js',
   'cli-and-config.js',
   'serve-integration.js',
   'serve-routes-golden.js',

@@ -274,11 +274,46 @@ async function main() {
       }
       n++;
     }
+    // 11. 配置损坏警告：loadWithStatus 暴露 parseError/warning，CLI config show 输出警告且不崩
+    {
+      const badFile = path.join(tmp, 'config-show-corrupt.json');
+      fs.writeFileSync(badFile, '{ "thresholds": { bad', 'utf8');
+      const st = configLib.loadWithStatus(badFile);
+      assert(st.exists === true && st.parseError === true && /无法解析/.test(st.warning || ''),
+        'loadWithStatus 应报告 parseError 与 warning：' + JSON.stringify({ exists: st.exists, pe: st.parseError, w: st.warning }));
+      assert(st.config && st.config.thresholds.looseMinDays === configLib.DEFAULT_CONFIG.thresholds.looseMinDays,
+        '损坏配置的 config 仍应返回默认值（兼容 load）');
+      assert(JSON.stringify(configLib.load(badFile)) === JSON.stringify(st.config), 'load 应与 loadWithStatus().config 一致');
+      const cp = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'disk-clean.js'), 'config', 'show', '--config', badFile], {
+        cwd: ROOT, env: process.env, windowsHide: true, encoding: 'utf8', timeout: 15000,
+      });
+      assert(cp.status === 0, 'config show 遇到损坏配置应 exit 0（打印警告+默认值），实际 ' + cp.status);
+      assert(/无法解析/.test((cp.stderr || '') + (cp.stdout || '')), 'config show 应输出损坏警告，实际 stderr=' + cp.stderr);
+      assert(/"looseMinDays":\s*30/.test(cp.stdout || ''), 'config show 应仍输出默认配置 JSON');
+      n++;
+    }
+
+    // 12. 审计按 auditLines 动态阈值轮转（小配置不再等 512KB），保留最新行且原子写
+    {
+      configLib.reset();
+      const upd = configLib.updateKey(configLib.configPath(), 'retention.auditLines', 10);
+      assert(upd.ok, '设置 auditLines=10 失败：' + JSON.stringify(upd));
+      const af = auditLib.auditFile();
+      try { fs.unlinkSync(af); } catch (e) { /* ignore */ }
+      for (let i = 0; i < 60; i++) auditLib.appendAudit({ ts: new Date().toISOString(), type: 'test', action: 'a', id: 'rot-' + i, payload: 'x'.repeat(200) });
+      const lines = auditLib.readAudit();
+      assert(lines.length >= 1 && lines.length <= 10, 'auditLines=10 时轮转后应保留 1..10 行，实际 ' + lines.length);
+      assert(lines.some(function (x) { return x.id === 'rot-59'; }), '最新审计行必须保留');
+      assert(!lines.some(function (x) { return x.id === 'rot-0'; }), '最旧审计行应已被轮转');
+      assert(!fs.existsSync(af + '.lock'), '轮转后不应残留 audit 锁文件');
+      configLib.reset();
+      n++;
+    }
   } finally {
     rmQuiet(tmp);
   }
 
-  console.log('PASS statefile.js（' + n + ' 组断言：原子写/CAS/重入/超时/过期锁/跨进程自增/并发配置/损坏保护/并发 dedup+audit+health+归档）');
+  console.log('PASS statefile.js（' + n + ' 组断言：原子写/CAS/重入/超时/过期锁/跨进程自增/并发配置/损坏保护与警告/低阈值审计轮转/并发 dedup+audit+health+归档）');
   // 避免未使用告警
   void waitSync;
 }

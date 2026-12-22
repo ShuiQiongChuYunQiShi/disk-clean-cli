@@ -216,6 +216,9 @@ async function main() {
     ['similar', 'mftscan', 'quota', 'healthCheck', 'dedupScan'].every(function (k) {
       return byName.disk_job.inputSchema.properties.kind.enum.indexOf(k) >= 0;
     }), 'A3 disk_job.kind 必须只允许只读任务类型');
+  assert(byName.disk_similar_images.inputSchema.properties.maxFileBytes &&
+    byName.disk_similar_images.inputSchema.properties.maxPixels,
+    'A3 disk_similar_images 应暴露 maxFileBytes/maxPixels 上限参数');
 
   // A4. 错误码
   const unknown = await h.rpc('tools/call', { name: 'nope_tool', arguments: {} });
@@ -286,6 +289,18 @@ async function main() {
   }
   const cfg = toolOk(await h.rpc('tools/call', { name: 'disk_config', arguments: { cmd: 'get' } }));
   assert(cfg.ok && cfg.config && cfg.config.thresholds && cfg.config.thresholds.dupMinBytes === 1048576, 'A5 disk_config get 默认值');
+  {
+    // T-08：损坏配置时 get 返回默认值 + warning；reset 可恢复
+    const cfgLib = require('../lib/config.js');
+    const cfgFile = cfgLib.configPath();
+    fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
+    fs.writeFileSync(cfgFile, '{ "thresholds": { broken', 'utf8');
+    const cfgWarn = toolOk(await h.rpc('tools/call', { name: 'disk_config', arguments: { cmd: 'get' } }));
+    assert(cfgWarn.ok && cfgWarn.warning && /无法解析/.test(cfgWarn.warning) && cfgWarn.config && cfgWarn.config.thresholds,
+      'A5 损坏配置 disk_config get 应返回默认值 + warning：' + JSON.stringify(cfgWarn).slice(0, 200));
+    const cfgReset = toolOk(await h.rpc('tools/call', { name: 'disk_config', arguments: { cmd: 'reset' } }));
+    assert(cfgReset.ok && cfgReset.reset === true, 'A5 disk_config reset 应恢复损坏配置');
+  }
   const badDrive = toolError(await h.rpc('tools/call', { name: 'disk_quota', arguments: { drive: 'nonsense' } }));
   assert(/无效盘符/.test(badDrive.error), 'A5 无效盘符被拒绝');
   const auditRes = toolOk(await h.rpc('tools/call', { name: 'disk_audit', arguments: {} }));

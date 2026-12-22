@@ -255,14 +255,14 @@ disk-clean mcp
 | `organize apply [file]` | 执行计划。**默认 dry-run，除非加 `--yes`。** 程序目录必须带 `fixShortcuts`；快捷方式会被重写，回滚时还原。 |
 | `organize rollback` | 撤销上一批（移动 + 快捷方式）。**默认 dry-run，除非加 `--yes`。** |
 | `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`。**默认 dry-run，除非加 `--yes`。** 项目移入回收站（可恢复）；仅回收站清空为永久删除。 |
-| `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。 |
+| `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。**默认预览，除非加 `--yes`。** |
 | `audit` | 显示 JSONL 审计日志。 |
 | `config` | 规则配置：白名单/黑名单、阈值、保留策略，以及 `scan.mftPrepass`（默认 true）。 |
-| `schedule` | 通过 Windows 任务计划程序进行定时扫描。 |
-| `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 比目录遍历约快 8 倍；解析分片 $MFT runlist、重建完整路径，按 alloc/real 规则计算大小。 |
+| `schedule` | 通过 Windows 任务计划程序进行定时扫描（`remove` 默认预览，加 `--yes` 才删除）。 |
+| `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 比目录遍历约快 8 倍；解析分片 $MFT runlist、重建完整路径（`topFiles` 为完整路径），按 alloc/real 规则计算大小；未指定盘符时明确提示并使用默认 `D:`。 |
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
-| `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--json`）。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
-| `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。 |
+| `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--max-file-bytes`（默认 64MB）、`--max-pixels`（默认 40MP）、`--json`）。超大文件/像素计入 `skipped.tooLarge`/`tooManyPixels`；已知未支持格式（webp/gif/bmp/tif/heic）计入 `skipped.unsupportedFormat`。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
+| `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员；未指定盘符时明确提示并使用默认 `C:`）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。 |
 | `health` | SMART / SSD 健康：温度、磨损百分比、通电小时、读写错误并给出健康等级。 |
 | `mcp` | 启动 **MCP server**（stdio，16 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
 | `doctor` | 环境自检 + 首次引导：检查 Node 版本、状态目录可写、管理员权限、最近报告是否过期、回收站是否可访问，并给出**下一步该敲什么**。第一次使用先跑它。 |
@@ -331,7 +331,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（36 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
+npm test          # 全量测试（37 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
 npm run mcp       # 本地起一个 MCP server
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）
 ```

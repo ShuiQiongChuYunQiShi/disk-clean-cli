@@ -84,6 +84,10 @@ async function main() {
       assert(r && r.ok === true, 'similar 任务应成功：' + JSON.stringify(r));
       assert(r.groupCount === 1 && r.groups && r.groups[0].count === 2, 'similar 应把相同图片分为一组：' + JSON.stringify(r.groups));
       assert(typeof r.elapsedMs === 'number' && r.threshold === 5, 'similar 结果应含 elapsedMs/threshold');
+      // T-12 上限透传到 worker：16x16=256px > maxPixels=10 → 不计入 scanned
+      const capped = await taskRunner.runTask('similar', { roots: [dir], minBytes: 0, maxPixels: 10 });
+      assert(capped && capped.ok === true && capped.scanned === 0 && capped.skipped.tooManyPixels === 2,
+        'worker 应把 maxPixels 透传到 similar.scan：' + JSON.stringify(capped && capped.skipped));
       await sleep(50);
       assert(taskRunner.activeCount() === 0, 'similar 完成后活动句柄应为 0');
       assert(leftoverTaskFiles().length <= before, '任务完成后应清理 dsk-task-* 临时文件，残留：' + leftoverTaskFiles().join(','));

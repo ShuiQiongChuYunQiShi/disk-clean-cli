@@ -118,4 +118,57 @@ try {
   try { fs.rmSync(rootDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
 
-console.log('PASS similar-images.js（PNG/JPEG 解码、缩放相似、反相不相似、分组与端到端扫描、文件根准入）');
+// ---- T-12：单文件字节上限 / 解码前像素上限 / 已知不支持格式 ----
+const png64 = makePng(64, 8, false);
+const dimsP = similar.hashDimensions(png64);
+const dimsJ = similar.hashDimensions(jpegBuf);
+assert(dimsP && dimsP.format === 'png' && dimsP.width === 64 && dimsP.height === 64,
+  'hashDimensions 应解析 PNG 尺寸：' + JSON.stringify(dimsP));
+assert(dimsJ && dimsJ.format === 'jpeg' && dimsJ.width === 64 && dimsJ.height === 64,
+  'hashDimensions 应解析 JPEG 尺寸：' + JSON.stringify(dimsJ));
+assert(similar.hashDimensions(Buffer.from('not-an-image')) === null && similar.hashDimensions(png64.slice(0, 20)) === null,
+  'hashDimensions 对非图片/截断头应返回 null');
+{
+  const capDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-similar-caps-'));
+  try {
+    const okFile = path.join(capDir, 'ok.png');
+    fs.writeFileSync(okFile, png64);
+    const tooLarge = similar.scan([capDir], { minBytes: 0, maxFileBytes: 10 });
+    assert(tooLarge.ok && tooLarge.scanned === 0 && tooLarge.skipped.tooLarge === 1,
+      '超过 maxFileBytes 的文件应计入 skipped.tooLarge 且不解码：' + JSON.stringify(tooLarge.skipped));
+    const tooPixels = similar.scan([capDir], { minBytes: 0, maxPixels: 100 });
+    assert(tooPixels.ok && tooPixels.scanned === 0 && tooPixels.skipped.tooManyPixels === 1,
+      '超过 maxPixels 的文件应计入 skipped.tooManyPixels：' + JSON.stringify(tooPixels.skipped));
+    const withCapsInResult = similar.scan([capDir], { minBytes: 0 });
+    assert(withCapsInResult.maxFileBytes === similar.DEFAULTS.maxFileBytes && withCapsInResult.maxPixels === similar.DEFAULTS.maxPixels,
+      'scan 结果应回显实际生效的 maxFileBytes/maxPixels');
+  } finally {
+    try { fs.rmSync(capDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+}
+{
+  const fmtDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-similar-fmt-'));
+  try {
+    fs.writeFileSync(path.join(fmtDir, 'pic.webp'), 'RIFFxxxxWEBP');
+    fs.writeFileSync(path.join(fmtDir, 'pic.heic'), 'heic');
+    fs.writeFileSync(path.join(fmtDir, 'notes.txt'), 'x');
+    const r = similar.scan([fmtDir], { minBytes: 0 });
+    assert(r.ok && r.scanned === 0 && r.skipped.unsupportedFormat === 2 && r.skipped.notImage === 1,
+      '已知不支持图片格式应计入 unsupportedFormat（webp/heic=2），txt 仍计入 notImage：' + JSON.stringify(r.skipped));
+    const webpRoot = similar.scan([path.join(fmtDir, 'pic.webp')], { minBytes: 0 });
+    assert(webpRoot.skipped.unsupportedFormat === 1, '文件根为 webp 时应计入 unsupportedFormat');
+    // 畸形 PNG 头（宽度为 0）应判 undecodable 而非崩溃
+    const badPng = Buffer.alloc(24);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(badPng, 0);
+    badPng.writeUInt32BE(0, 16); badPng.writeUInt32BE(10, 20);
+    const badFile = path.join(fmtDir, 'bad.png');
+    fs.writeFileSync(badFile, badPng);
+    const r2 = similar.scan([badFile], { minBytes: 0 });
+    assert(r2.ok && r2.scanned === 0 && r2.skipped.undecodable === 1,
+      '畸形 PNG 头应计入 undecodable：' + JSON.stringify(r2.skipped));
+  } finally {
+    try { fs.rmSync(fmtDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+}
+
+console.log('PASS similar-images.js（PNG/JPEG 解码、缩放相似、反相不相似、分组与端到端扫描、文件根准入、字节/像素上限与不支持格式）');
