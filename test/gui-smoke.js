@@ -49,6 +49,7 @@ function get(pathname) {
 const REQUIRED_IDS = [
   'app', 'sidebar', 'nav', 'content', 'view-home',
   'view-similar', 'tab-similar',
+  'view-oddities', 'tab-oddities',
   'driveGrid', 'scanBtn', 'scanProgress', 'cancelScanBtn',
 ];
 
@@ -87,7 +88,7 @@ const REQUIRED_APIS = [
     // 拆分后的每个模块都列进来：新增文件若漏了 script 标签，页面会静默缺功能。
     const assets = ['/', '/style.css', '/ui-kit.js',
       '/core.js', '/home-scan.js', '/home-report.js',
-      '/view-organize.js', '/view-health.js', '/view-dedup.js', '/view-similar.js', '/view-quota.js',
+      '/view-organize.js', '/view-health.js', '/view-dedup.js', '/view-similar.js', '/view-oddities.js', '/view-quota.js',
       '/view-mft.js', '/view-schedule.js', '/view-config.js', '/view-audit.js', '/boot.js'];
     for (const a of assets) {
       const r = await get(a);

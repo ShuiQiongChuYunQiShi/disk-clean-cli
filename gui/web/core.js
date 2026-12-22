@@ -183,7 +183,7 @@
   var I18N = {
     zh: {
       'nav.home': '主页', 'nav.advanced': '高级',
-      'nav.organize': '整理', 'nav.health': '健康', 'nav.dedup': '去重', 'nav.similar': '相似图片', 'nav.quota': '配额',
+      'nav.organize': '整理', 'nav.health': '健康', 'nav.dedup': '去重', 'nav.similar': '相似图片', 'nav.oddities': '问题文件', 'nav.quota': '配额',
       'nav.mft': 'MFT 快扫', 'nav.schedule': '计划任务', 'nav.config': '配置', 'nav.audit': '审计',
       'nav.label': '主导航',
       'foot.admin': '需要管理员权限',
@@ -309,6 +309,7 @@
       'dedup.scanning': '全盘哈希扫描（排除系统/程序目录，可能耗时）…',
       'dedup.none': '（未发现重复文件）', 'dedup.skippedRoots': '已跳过受保护/不可用扫描根：{roots}',
       'dedup.saveable': '可释放', 'dedup.groupsTruncated': '共 {n} 组，仅显示前 50 组',
+      'dedup.crossVolume': '跨卷（仅报告，不能硬链接）',
       'dedup.colSize': '大小', 'dedup.colFiles': '文件数', 'dedup.colFilesTop3': '文件（前3）',
       'dedup.scanFailed': '扫描失败：{msg}', 'dedup.needScan': '先运行扫描',
       'dedup.recentReportRange': '最近一次报告扫描范围',
@@ -369,13 +370,26 @@
       'similar.skipped': '跳过：',
       'similar.rootsUsed': '扫描范围：',
       'similar.failed': '检测失败：{msg}',
+      'od.readOnly': '只读检测：不会删除或移动任何文件。',
+      'od.rootsLabel': '扫描范围（留空使用最近一次扫描范围；分号分隔多个目录）',
+      'od.rootsPh': '例如 D:\\Downloads;C:\\Users\\me\\Desktop',
+      'od.minAge': '空文件最小年龄（天）',
+      'od.minAgeShort': '最小年龄(天)',
+      'od.run': '检测问题文件', 'od.running': '检测中…（逐个检查文件可读性与链接）',
+      'od.failed': '检测失败：{msg}',
+      'od.emptyFiles': '空文件', 'od.unreadable': '不可读文件', 'od.brokenLinks': '失效链接',
+      'od.scannedLine': '已检查 {files} 个文件 / {dirs} 个目录 / {links} 个链接',
+      'od.rootsUsed': '扫描范围：{roots}',
+      'od.truncated': '结果达到上限被截断（可调大 max-items / max-files）',
+      'od.none': '（无）',
+      'od.note': '空文件常是有意义的占位（.gitkeep/.lock 已默认排除），不可读可能只是权限不足；删除前请人工确认。',
       'home.selectedN': '已选 {n} 个', 'home.noneSelected': '未选择任何磁盘',
       'common.loading': '加载中…', 'common.retry': '重试',
       'err.loadingFailed': '加载失败：', 'err.badResponse': '响应无效',
     },
     en: {
       'nav.home': 'Home', 'nav.advanced': 'Advanced',
-      'nav.organize': 'Organize', 'nav.health': 'Health', 'nav.dedup': 'Dedup', 'nav.similar': 'Similar Images', 'nav.quota': 'Quota',
+      'nav.organize': 'Organize', 'nav.health': 'Health', 'nav.dedup': 'Dedup', 'nav.similar': 'Similar Images', 'nav.oddities': 'Odd Files', 'nav.quota': 'Quota',
       'nav.mft': 'MFT Scan', 'nav.schedule': 'Schedule', 'nav.config': 'Config', 'nav.audit': 'Audit',
       'nav.label': 'Main navigation',
       'foot.admin': 'Requires admin',
@@ -503,6 +517,7 @@
       'dedup.scanning': 'Full-disk hash scan (excludes system/program dirs; may take a while)…',
       'dedup.none': '(No duplicates found)', 'dedup.skippedRoots': 'Skipped protected/unavailable roots: {roots}',
       'dedup.saveable': 'Freeable', 'dedup.groupsTruncated': '{n} groups; showing first 50 only',
+      'dedup.crossVolume': 'cross-volume (report only, no hardlink)',
       'dedup.colSize': 'Size', 'dedup.colFiles': 'Files', 'dedup.colFilesTop3': 'Files (first 3)',
       'dedup.scanFailed': 'Scan failed: {msg}', 'dedup.needScan': 'Run a scan first',
       'dedup.recentReportRange': 'last report scope',
@@ -563,6 +578,19 @@
       'similar.skipped': 'Skipped: ',
       'similar.rootsUsed': 'Scan roots: ',
       'similar.failed': 'Detection failed: {msg}',
+      'od.readOnly': 'Read-only check: no files are deleted or moved.',
+      'od.rootsLabel': 'Scan roots (blank = last scan roots; separate with ;)',
+      'od.rootsPh': 'e.g. D:\\Downloads;C:\\Users\\me\\Desktop',
+      'od.minAge': 'Minimum empty-file age (days)',
+      'od.minAgeShort': 'Min age (days)',
+      'od.run': 'Find odd files', 'od.running': 'Checking… (testing readability and links)',
+      'od.failed': 'Check failed: {msg}',
+      'od.emptyFiles': 'Empty files', 'od.unreadable': 'Unreadable files', 'od.brokenLinks': 'Broken links',
+      'od.scannedLine': 'Checked {files} files / {dirs} dirs / {links} links',
+      'od.rootsUsed': 'Scan roots: {roots}',
+      'od.truncated': 'Results capped; raise max-items / max-files to see more',
+      'od.none': '(none)',
+      'od.note': 'Empty files are often meaningful placeholders (.gitkeep/.lock excluded by default); unreadable may just be permissions. Review before deleting.',
       'home.selectedN': '{n} selected', 'home.noneSelected': 'No drive selected',
       'common.loading': 'Loading…', 'common.retry': 'Retry',
       'err.loadingFailed': 'Failed to load: ', 'err.badResponse': 'Bad response',
@@ -623,6 +651,7 @@
     else if (v === 'health') DC.views.health();
     else if (v === 'dedup') DC.views.dedup();
     else if (v === 'similar') DC.views.similar();
+    else if (v === 'oddities') DC.views.oddities();
     else if (v === 'quota') DC.views.quota();
     else if (v === 'mft') DC.views.mft();
     else if (v === 'schedule') DC.views.schedule();

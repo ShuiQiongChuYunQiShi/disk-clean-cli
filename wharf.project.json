@@ -131,6 +131,7 @@
     { "argv": ["bin/disk-clean.js", "mftscan"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "quota"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "similar"], "risk": "read", "summary": "相似图片检测（只读，不删除）" },
+    { "argv": ["bin/disk-clean.js", "oddities"], "risk": "read", "summary": "问题文件检测（只读）" },
     { "argv": ["bin/disk-clean.js", "organize", "plan"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "schedule", "list"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "config", "show"], "risk": "read" },

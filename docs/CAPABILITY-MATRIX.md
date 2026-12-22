@@ -46,6 +46,7 @@
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
 | MFT 直读快速扫描 | `mftscan`、`scan`（单盘符根默认概览，可 --no-mft） | `disk_mftscan`、`disk_scan`（mft 默认 true） | `/api/mftscan`、`/api/scan`（mft 默认 true） |
 | 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
+| 问题文件检测（空/不可读/失效链接，只读） | `oddities` | `disk_oddities` | `/api/oddities` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
 | 回收站恢复（仅本工具项） | `recycle`（list / restore） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
 | 规则配置读写 | `config` | `disk_config` | `/api/config` |

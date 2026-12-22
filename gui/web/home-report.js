@@ -256,7 +256,7 @@
               }).catch(function(e){ hardBtn2.disabled = false; toast('✗ ' + e.message,'err'); });
             });
           };
-          tr.innerHTML = '<td>' + fmtBytes(g.size) + '</td><td>' + (g.files||[]).length + '</td><td>' + (g.files||[]).slice(0,3).map(function (f) { return esc(f && f.path != null ? f.path : f); }).join('<br>') + '</td>';
+          tr.innerHTML = '<td>' + fmtBytes(g.size) + (g.crossVolume ? ' <span class="muted">' + esc(t('dedup.crossVolume')) + '</span>' : '') + '</td><td>' + (g.files||[]).length + '</td><td>' + (g.files||[]).slice(0,3).map(function (f) { return esc(f && f.path != null ? f.path : f); }).join('<br>') + '</td>';
           var td = el('td', ''); td.appendChild(hardBtn2); tr.appendChild(td);
           tbl2.appendChild(tr);
         });

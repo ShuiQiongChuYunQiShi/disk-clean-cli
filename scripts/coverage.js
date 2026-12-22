@@ -41,7 +41,7 @@ const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
-const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 74;
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 75;
 const minFileIdx = process.argv.indexOf('--min-file');
 const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 25;
 // 关键模块：它们的缺陷会直接造成数据损坏或门禁失效，所以底线高于普通文件。

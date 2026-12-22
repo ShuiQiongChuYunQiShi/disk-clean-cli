@@ -44,6 +44,7 @@ async function main() {
     fs.writeFileSync(dupKeep, 'x');
     fs.writeFileSync(dupDel, 'x');
     fs.mkdirSync(loosePath, { recursive: true });
+    fs.writeFileSync(path.join(fixtureRoot, 'empty-e2e.txt'), '');
     const report = {
       generatedAt: new Date().toISOString(),
       elapsedMs: 1234,
@@ -267,6 +268,15 @@ async function main() {
     await page.click('[data-action="similar-run"]');
     await page.waitFor('document.getElementById("tab-similar").textContent.indexOf("未发现相似图片") >= 0', 5000, 'similar empty state');
     assert(state.similarBodies.length >= 1 && Array.isArray(state.similarBodies[state.similarBodies.length - 1].roots), 'similar 请求应携带 roots 数组');
+
+    // ---- 7b. 问题文件：真实 /api/oddities 走隔离临时根 ----
+    await page.evaluate('document.querySelector(\'.nav-item[data-view="oddities"]\').click()');
+    await page.waitFor('!!document.querySelector("[data-action=\\"oddities-run\\"]")', 5000, 'oddities view');
+    await page.fill('#odditiesRoots', fixtureRoot);
+    await page.click('[data-action="oddities-run"]');
+    await page.waitFor('document.getElementById("odditiesOut").textContent.indexOf("empty-e2e.txt") >= 0', 8000, 'oddities result');
+    assert((await page.text('#odditiesOut')).indexOf('空文件') >= 0, '问题文件结果应含空文件分组');
+    assert(!(await page.exists('#odditiesOut button')), '问题文件页不得提供删除按钮（只读）');
 
     // ---- 8. 报告历史：打开/载入/关闭 + 焦点恢复 ----
     await page.evaluate('document.querySelector(\'.nav-item[data-view="home"]\').click()');

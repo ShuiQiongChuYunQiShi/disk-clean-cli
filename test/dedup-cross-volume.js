@@ -1,0 +1,76 @@
+// test/dedup-cross-volume.js — 跨卷重复报告（只读）与跨卷硬链接拒绝
+//
+// 为什么：硬链接只能在同一卷内。旧实现把跨卷组的空间也算进“可释放”，
+// 且只在底层 fs.linkSync 报 EXDEV 时才失败。这里守住：
+//   · summarizeVolumes 对合成 C:/D: 路径给出正确的组/汇总；
+//   · scan 结果带 volumes/crossVolume 与汇总字段；
+//   · validateGroupForHardlink 明确拒绝跨卷组（不依赖 EXDEV）。
+'use strict';
+require('./_isolate.js');
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const dedup = require('../lib/dedup.js');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+
+(async function () {
+  let n = 0;
+
+  // 1. 纯函数：合成路径（CI 只有 C:，不能依赖两个真实盘）
+  {
+    const groups = [
+      { size: 100, files: [{ path: 'C:\\a\\x.bin' }, { path: 'C:\\b\\y.bin' }, { path: 'C:\\c\\z.bin' }] },
+      { size: 200, files: [{ path: 'C:\\a\\p.bin' }, { path: 'D:\\b\\q.bin' }] },
+      { size: 300, files: [{ path: 'd:/lower/case.bin' }, { path: 'D:\\x\\other.bin' }] },
+    ];
+    const s = dedup.summarizeVolumes(groups);
+    assert(s.groups.length === 3, '应返回 3 组的注解');
+    assert(s.groups[0].crossVolume === false && s.groups[0].volumes.join(',') === 'C:\\',
+      '同卷组不应跨卷：' + JSON.stringify(s.groups[0]));
+    assert(s.groups[1].crossVolume === true && s.groups[1].volumes.sort().join(',') === 'C:\\,D:\\',
+      'C:/D: 混合组应标记跨卷：' + JSON.stringify(s.groups[1]));
+    assert(s.groups[2].crossVolume === false, '大小写/正斜杠不应误判为跨卷：' + JSON.stringify(s.groups[2].volumes));
+    assert(s.crossVolumeGroups === 1 && s.crossVolumeBytes === 200,
+      '跨卷组数与字节应正确：' + JSON.stringify({ g: s.crossVolumeGroups, b: s.crossVolumeBytes }));
+    assert(s.sameVolumeSaveBytes === (100 * 2) + (300 * 1),
+      '同卷可硬链接节省应排除跨卷组：' + s.sameVolumeSaveBytes);
+    n++;
+  }
+
+  // 2. 真实 scan：同卷组带 crossVolume:false 与汇总字段
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-xvol-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(2048, 0x11));
+      fs.writeFileSync(path.join(dir, 'b.bin'), Buffer.alloc(2048, 0x11));
+      const r = await dedup.scan([dir], { minBytes: 1 });
+      assert(r.ok && r.groups.length === 1, 'scan 应发现 1 组：' + JSON.stringify(r.groups));
+      const g = r.groups[0];
+      assert(g.crossVolume === false && Array.isArray(g.volumes) && g.volumes.length === 1,
+        '同卷真实组应带 volumes/crossVolume：' + JSON.stringify({ v: g.volumes, c: g.crossVolume }));
+      assert(r.crossVolumeGroups === 0 && r.crossVolumeBytes === 0 && r.sameVolumeSaveBytes === r.totalSaveBytes,
+        '同卷扫描的汇总应与 totalSaveBytes 一致：' + JSON.stringify({ cg: r.crossVolumeGroups, cb: r.crossVolumeBytes, sv: r.sameVolumeSaveBytes, t: r.totalSaveBytes }));
+    } finally {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+    n++;
+  }
+
+  // 3. 跨卷组必须被硬链接校验明确拒绝（不靠 EXDEV）
+  {
+    const v = dedup.validateGroupForHardlink({ size: 10, files: [{ path: 'C:\\__xvol_probe__\\a.bin' }, { path: 'D:\\__xvol_probe__\\b.bin' }] });
+    assert(v.ok === false && /跨越多个卷/.test(v.error || ''),
+      '跨卷组必须被 validateGroupForHardlink 拒绝并说明原因：' + JSON.stringify(v));
+    // 同卷但不存在：仍按“不可访问”拒绝（证明前面的卷检查不是唯一失败原因）
+    const v2 = dedup.validateGroupForHardlink({ size: 10, files: [{ path: 'C:\\__xvol_nope__\\a.bin' }, { path: 'C:\\__xvol_nope__\\b.bin' }] });
+    assert(v2.ok === false && /不可访问/.test(v2.error || ''), '同卷不存在文件应按不可访问拒绝：' + JSON.stringify(v2));
+    n++;
+  }
+
+  console.log('PASS dedup-cross-volume.js（' + n + ' 组断言：合成跨卷统计、真实同卷 scan 字段、跨卷硬链接拒绝）');
+})().catch(function (e) {
+  console.error(e && e.stack ? e.stack : String(e));
+  process.exitCode = 1;
+});

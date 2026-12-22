@@ -8,7 +8,7 @@
 
 | 门禁 | 阈值 | 位置 |
 |---|---|---|
-| 全局行覆盖率 | 74% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
+| 全局行覆盖率 | 75% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
 | 每文件底线 | 25% | `MIN_FILE_PCT`（`--min-file` 可覆盖，用于注入验证） |
 | 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `lib/task-runner.js` 70 / `scripts/approval.js` 55 | `KEY_FILES` |
 
@@ -36,14 +36,15 @@
 | 2026-12-22 | `test/serve-integration.js` / `test/serve-routes-golden.js` 改为**进程内启动** serve（`server.close()` 正常退出），`NOT_MEASURED_ALLOW` 移除 `lib/serve.js`，新增 `statefile`/`gui-i18n` 套件 | `PASS coverage: 73.84% >= threshold 71% (lines)`（6460/8749 行；40 个受测文件；`lib/serve.js` 82.75%，`lib/statefile.js` 78.96%） | 本机 36 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 R | mutating 任务隔离、MCP 进度/取消、回收站/还原点/健康/MFT 聚合测试后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 76.70% >= threshold 74% (lines)`（7616/9929 行；40 个受测文件；`lib/restore.js` 85.0%、`lib/health.js` 85.0%、`lib/task-runner.js` 86.9%） | 本机 40 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
-> 74% = `floor(76.70) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71% 不再使用。
+> 75% = `floor(77.45) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。
 > 每次运行数值有几个分支的抖动（并发/环境分支）；阈值按最近一次实测校准并留 2pp 缓冲。
+| 2026-12-22 功能版本 | 跨卷重复报告、问题文件、分类小修、CLI 英文输出后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 77.45% >= threshold 75% (lines)`（8122/10487 行；41 套件 / 43 项检查；`lib/i18n.js` 98.56%、`lib/oddities.js` 93.55%、`bin/disk-clean.js` 57.44%） | 本机全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
 ## 规则
 
 - 任何阈值变更必须同时在本表追加一行，并附**原始输出**（命令 + 关键行），不能只写结论。
-- 全局 74% 对单个未测分支不敏感（2.7pp 余量约 268 行）；每文件底线与关键模块阈值才是兜住“一个模块整体没测”的那层。
+- 全局 74% 对单个未测分支不敏感（2.45pp 余量约 257 行）；每文件底线与关键模块阈值才是兜住“一个模块整体没测”的那层。
 - 注入验证（阈值真的会红）：`npm run coverage:check -- --min-file 99` 必须失败并列出每文件。
 - 覆盖率只统计 `lib/`、`bin/`、`scripts/`；`node:internal/*` 与 `node_modules` 不计入分母。
 

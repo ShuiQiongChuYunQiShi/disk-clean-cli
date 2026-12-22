@@ -63,7 +63,7 @@
         tbl.innerHTML = '<tr><th>' + esc(t('dedup.colSize')) + '</th><th>' + esc(t('dedup.colFiles')) + '</th><th>' + esc(t('dedup.colFilesTop3')) + '</th></tr>';
         dedupGroups.slice(0, 50).forEach(function (g) {
           var tr = el('tr');
-          tr.innerHTML = '<td>' + fmtBytes(g.size) + '</td><td>' + (g.files || []).length + '</td><td>' +
+          tr.innerHTML = '<td>' + fmtBytes(g.size) + (g.crossVolume ? ' <span class="muted">' + esc(t('dedup.crossVolume')) + '</span>' : '') + '</td><td>' + (g.files || []).length + '</td><td>' +
             (g.files || []).slice(0, 3).map(function (f) { return esc(f && f.path != null ? f.path : f); }).join('<br>') +
             ((g.files || []).length > 3 ? '<br><span class="muted">' + esc(t('rep.moreFiles', { n: (g.files || []).length })) + '</span>' : '') + '</td>';
           tbl.appendChild(tr);

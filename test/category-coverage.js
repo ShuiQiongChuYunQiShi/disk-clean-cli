@@ -148,10 +148,14 @@ const TOP30 = [
     assert(exts.indexOf('unknownext99') >= 0,
       '未分类的扩展名必须出现在 uncategorizedTop 里，实际：' + JSON.stringify(rep.uncategorizedTop));
     assert(exts.indexOf('mp4') < 0, '已分类的扩展名不应出现在未分类清单里');
+    const unk = rep.uncategorizedTop.find((u) => u.ext === 'unknownext99');
+    assert(unk && unk.bytes === 200 * 1024 && unk.count === 1 && unk.share > 0,
+      '未分类条目必须带 bytes/count/share（count=1, share>0）：' + JSON.stringify(unk));
 
     const md = fs.readFileSync(reportPath.replace(/\.json$/i, '') + '.md', 'utf8');
     assert(md.indexOf('未分类占用 Top') >= 0, 'Markdown 报告（zh）必须含"未分类占用 Top"段落');
     assert(md.indexOf('unknownext99') >= 0, 'Markdown 的未分类段落应列出该扩展名');
+    assert(/\| `unknownext99` \|.*\| 1 \|.*% \|/.test(md), 'Markdown 未分类表应含文件数与占比列：' + (md.match(/\| `unknownext99`.*/) || [''])[0]);
 
     // 英文侧同样要存在——否则"加了段落"只对中文成立，英文报告仍会把缺口藏起来
     const enPath = path.join(tree, 'en.json');
@@ -174,16 +178,20 @@ const TOP30 = [
   assert(block, '找不到 EXT_CAT 定义');
   const seen = {};
   const dup = [];
-  for (const m of block[1].matchAll(/'?([a-z0-9_]+)'?\s*:\s*'/g)) {
-    if (seen[m[1]]) dup.push(m[1]);
-    seen[m[1]] = true;
+  // 键可能是裸标识符或引号包裹（含连字符，如 'regtrans-ms'）：两种都要计入重复检测。
+  for (const m of block[1].matchAll(/(?:'([^']+)'|([a-z0-9_]+))\s*:\s*'/g)) {
+    const key = m[1] || m[2];
+    if (seen[key]) dup.push(key);
+    seen[key] = true;
   }
   assert(dup.length === 0, 'EXT_CAT 里有重复键（后者会静默覆盖前者）：' + dup.join(', '));
 
   // 分类名不能是"其他"以外的兜底词混进表里（那会让覆盖率的计算失去意义）
   for (const key of Object.keys(EXT_CAT)) {
     assert(EXT_CAT[key] !== '其他', 'EXT_CAT 不应显式把扩展名映射到「其他」，直接不写即可');
+    assert(typeof EXT_CAT[key] === 'string' && EXT_CAT[key].trim().length > 0, 'EXT_CAT 的值必须是非空分类名：' + key);
   }
+  assert(seen['regtrans-ms'] === true, "带连字符的引号键（'regtrans-ms'）必须被重复检测覆盖到");
 }
 
 console.log('PASS category-coverage: 真实样本覆盖率、目录语境补判、"未分类 Top"端到端、规则表自洽 均通过');

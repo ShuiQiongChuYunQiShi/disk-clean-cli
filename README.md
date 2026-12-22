@@ -6,7 +6,7 @@
 
 > ⚠️ Safety first: every destructive command is **dry-run by default**. Nothing is moved or deleted unless you pass `--yes`. Moves are logged and rollback-able.
 
-> 🌐 **Language notice (please read before reporting a bug).** The CLI prints **Chinese** console output, and the built-in suggestion titles are Chinese. `--lang en|zh` only switches the *structural* labels of the report — the Markdown heading, the column/field names and the "Generated / Elapsed / Status" line. It does **not** translate the CLI's own messages, the suggestion titles, or the category names. Treat this README as the English documentation for a Chinese-language CLI rather than as a description of an English UI; the wording above used to imply the latter. A real translation pass is tracked separately and is not in this release.
+> 🌐 **Language notice.** The CLI's own messages, help and errors are bilingual: Chinese by default, English with `--lang en` (the GUI is bilingual too, and the report's structural labels follow the same flag). Two boundaries remain: category names and messages produced inside `lib/*` (engine/clean/organize/dedup notes) are still Chinese, and suggestion titles come from `lib/rules.js`. For English console output run `disk-clean --lang en <command>`; `test/cli-i18n.js` guards the CLI shell's dictionary so new messages cannot bypass it.
 
 ---
 
@@ -18,7 +18,7 @@
 - **Progressive reads.** `disk_report` array sections accept `offset` and return `total` / `nextOffset`.
 - **Similar images.** `disk-clean similar [roots...]`, the `disk_similar_images` MCP tool, and a **Similar Images** GUI tab (`POST /api/similar`), all read-only (dHash + a segment index; JPEG/PNG).
 - **MFT overview is on by default.** A single NTFS drive-root scan first tries an MFT overview prepass (needs admin; falls back automatically). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. The overview is coarse and is never used for cleanup decisions.
-- **16 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job` (background read-only tasks).
+- **17 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job` (background read-only tasks).
 - **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
 - `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
 
@@ -139,7 +139,7 @@ disk-clean scan D:\
 
 ### Option C — MCP server (AI-driven, works with any client)
 
-`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 16 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
+`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 17 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
 
 > **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
 > For the 15-tool two-phase-token contract use the v0.9.0 Release exe (`disk-clean-win-x64.exe mcp`)
@@ -261,14 +261,15 @@ disk-clean mcp
 | `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
 | `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--max-file-bytes` default 64MB, `--max-pixels` default 40MP, `--json`). Oversized images go to `skipped.tooLarge`/`tooManyPixels`; known unsupported formats (webp/gif/bmp/tif/heic) are counted in `skipped.unsupportedFormat`. Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
+| `oddities [roots...]` | Read-only odd-file detection: empty files, unreadable files (open/read errors with code) and broken symlinks/junctions. `--max-items`, `--max-files`, `--min-age-days`, `--json`. Skips protected/cloud dirs, never deletes. Also `disk_oddities` MCP tool and GUI Odd Files tab. |
 | `quota [drive]` | Per-user quota analysis via MFT (needs admin; defaults to `C:` with an explicit notice): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
-| `mcp` | Start the **MCP server** (stdio, 16 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
+| `mcp` | Start the **MCP server** (stdio, 17 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
 | `doctor` | Environment self-check and first-run guidance: Node version, writable state dir, admin rights, whether the latest report is stale, recycle-bin access - each with the command to run next. Run this first. |
 | `build-info` | Print this build's identity as JSON (`version` / `commit` / `dirty` / `builtAt`). Use it to prove a downloaded exe is the published build: the published `checksums.txt` carries the same commit. |
 | `--restore-point` | Add to `clean` / `organize apply` to create a system restore point first (fails gracefully if protection is off). |
-| `--lang en\|zh` | Report language for `scan` (auto-detected; defaults to system language). |
+| `--lang en\|zh` | UI language for CLI messages/help and report structural labels (default zh; `en` switches the CLI shell to English). |
 | `--no-mft` | Add to `scan` to skip the default MFT overview prepass (single drive root). Equivalent config: `scan.mftPrepass=false`. |
 
 ---
@@ -331,14 +332,14 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (38 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (41 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```
 
 - Engine: `lib/engine-core.js` (the only editable core) → `lib/engine.js` (thin wrapper) — Node native `fs` plus two pure-JS image decoders (`jpeg-js` / `pngjs`), PowerShell used only for COM shortcut fixing.
 - Safety gate: `lib/guard.js` (single source). Version: `lib/version.js` (single source).
-- MCP: `lib/mcp/server.js` (protocol core, no SDK dependency) + `lib/mcp/tools.js` (16 tools, all thin wrappers over `lib/*`; long read-only tasks can also run in the background via `disk_job`).
+- MCP: `lib/mcp/server.js` (protocol core, no SDK dependency) + `lib/mcp/tools.js` (17 tools, all thin wrappers over `lib/*`; long read-only tasks can also run in the background via `disk_job`, with native progress/cancellation).
 - The CLI and the MCP server are both thin shells — there is no second copy of the business logic.
 
 ## Reusable process
