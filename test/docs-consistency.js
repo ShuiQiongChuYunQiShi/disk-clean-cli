@@ -88,6 +88,19 @@ for (const c of suiteClaims) {
 const toolsLib = require('../lib/mcp/tools.js');
 const toolNames = toolsLib.tools().map((t) => t.name);
 assert(toolNames.length > 0, 'lib/mcp/tools.js 没有注册任何工具');
+// 版本段（## What's new in vX / ## vX 更新内容）描述的是历史，不能参与"当前值"检查：
+// v0.9.0 段的 15 是当时事实，不是现在的 17。版本段由下面的 C9 单独核对。
+function withoutReleaseSections(text) {
+  const out = [];
+  let inSec = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^## /.test(line)) inSec = /^## (?:What's new in v|v\d+\.\d+\.\d+ 更新内容)/.test(line);
+    if (!inSec) out.push(line);
+  }
+  return out.join('\n');
+}
+const README_CURRENT = withoutReleaseSections(README);
+const README_ZH_CURRENT = withoutReleaseSections(README_ZH);
 // 工具描述也要在 G 段做"未实现承诺"检查，这里先留着完整列表
 const mcpToolDescs = toolsLib.tools();
 
@@ -104,14 +117,14 @@ function countClaims(text, re, label) {
   }).filter(Boolean);
 }
 const toolClaims = []
-  .concat(countClaims(README, /(\d+)\s+MCP tools/g, 'README.md'))
-  .concat(countClaims(README, /([A-Za-z]+)\s+MCP tools/g, 'README.md'))
-  .concat(countClaims(README, /(\d+)\s+disk tools/g, 'README.md'))
+  .concat(countClaims(README_CURRENT, /(\d+)\s+MCP tools/g, 'README.md'))
+  .concat(countClaims(README_CURRENT, /([A-Za-z]+)\s+MCP tools/g, 'README.md'))
+  .concat(countClaims(README_CURRENT, /(\d+)\s+disk tools/g, 'README.md'))
   // 覆盖 "(stdio, 14 tools)"、"(14 tools, ...)" 这类不带 "MCP/disk" 的写法
-  .concat(countClaims(README, /(\d+)\s+tools\b/g, 'README.md'))
-  .concat(countClaims(README_ZH, /(\d+)\s*个 MCP 工具/g, 'README.zh-CN.md'))
-  .concat(countClaims(README_ZH, /(\d+)\s*个磁盘工具/g, 'README.zh-CN.md'))
-  .concat(countClaims(README_ZH, /(\d+)\s*个工具/g, 'README.zh-CN.md'));
+  .concat(countClaims(README_CURRENT, /(\d+)\s+tools\b/g, 'README.md'))
+  .concat(countClaims(README_ZH_CURRENT, /(\d+)\s*个 MCP 工具/g, 'README.zh-CN.md'))
+  .concat(countClaims(README_ZH_CURRENT, /(\d+)\s*个磁盘工具/g, 'README.zh-CN.md'))
+  .concat(countClaims(README_ZH_CURRENT, /(\d+)\s*个工具/g, 'README.zh-CN.md'));
 for (const c of toolClaims) {
   assert(c.n === toolNames.length,
     c.label + ' 声称『' + c.raw + '』，实际注册 ' + toolNames.length + ' 个工具');
@@ -223,6 +236,64 @@ if (exists(guideRel)) {
         '指南仍标待发布，但 RELEASE-STATUS.json 未更新为 pending/当前版本：' + JSON.stringify({ status: gh.status, version: gh.version }));
     }
   }
+}
+
+// ---------------------------------------------------------------- C9. v<tag> 段落只能描述该 tag
+// README 的「What's new in v<ver>」是已发布版本的历史段：主干新增的工具/能力不能写进去，
+// 否则下载该 Release 的用户会得到错误的能力预期（2026-12-22 实际发生：17 工具写进了 v0.9.0 段）。
+{
+  let gh = null;
+  try { gh = require('../lib/release-status.js').load().channels.github; } catch (e) { gh = null; }
+  if (gh && gh.status === 'released') {
+    const ver = gh.version;
+    const r = spawnSync('git', ['show', gh.tag + ':lib/mcp/tools.js'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+    if (r.status !== 0) {
+      assert(process.env.DSK_ALLOW_SHALLOW_GIT === '1',
+        'C9 版本段核对无法运行（git show ' + gh.tag + ' 失败）——默认 fail-closed；仅本地调试可显式设置 DSK_ALLOW_SHALLOW_GIT=1');
+    } else {
+      const tagTools = new Set(Array.from(r.stdout.matchAll(/name:\s*'(disk_[a-z_]+)'/g)).map((m) => m[1]));
+      const vEsc = ver.replace(/\./g, '\\.');
+      const sections = [
+        ['README.md', README, new RegExp("^## What's new in v" + vEsc + '\\s*$', 'm')],
+        ['README.zh-CN.md', README_ZH, new RegExp('^## v' + vEsc + ' 更新内容\\s*$', 'm')],
+      ];
+      for (const pair of sections) {
+        const label = pair[0], text = pair[1], heading = pair[2];
+        const m = heading.exec(text);
+        assert(m, 'C9 ' + label + ' 找不到 v' + ver + ' 的版本段标题');
+        const next = text.indexOf('\n## ', m.index + m[0].length);
+        const sec = text.slice(m.index, next < 0 ? text.length : next);
+        const mentioned = Array.from(new Set(Array.from(sec.matchAll(/`(disk_[a-z_]+)`/g)).map((x) => x[1])));
+        const extra = mentioned.filter((t) => !tagTools.has(t));
+        assert(extra.length === 0,
+          'C9 ' + label + ' 的 v' + ver + ' 段提到了该 tag 不存在的工具：' + extra.join(', ') +
+          '（把主干新增能力写进已发布版本段会让下载者误解；请移到主干说明或等下次发布）');
+        const countM = /(\d+)\s*(?:MCP tools|个 MCP 工具)/.exec(sec);
+        if (countM) {
+          assert(Number(countM[1]) === tagTools.size,
+            'C9 ' + label + ' 的 v' + ver + ' 段声称 ' + countM[1] + ' 个工具，tag 实际 ' + tagTools.size + ' 个');
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- C7. GUI Tab / JS 计数
+// 高级页与脚本数写在技能文档里，新增一个视图忘记同步就会让文档少一页。
+{
+  const html = read('gui/web/index.html');
+  const views = Array.from(new Set(Array.from(html.matchAll(/data-view="([^"]+)"/g)).map((m) => m[1]))).filter((v) => v !== 'home');
+  const scripts = Array.from(html.matchAll(/<script\s+src="([^"]+)"/g)).map((m) => m[1]);
+  const guiSkill = read('skills/gui-development/SKILL.md');
+  const jsM = /(\d+)\s*个 JS/.exec(guiSkill);
+  if (jsM) {
+    assert(Number(jsM[1]) === scripts.length,
+      'C7 skills/gui-development 声称 ' + jsM[1] + ' 个 JS，index.html 实际加载 ' + scripts.length + ' 个');
+  }
+  const tabLine = guiSkill.split(/\r?\n/).find((l) => /view-\*\.js/.test(l)) || '';
+  const missingViews = views.filter((v) => tabLine.indexOf(v) < 0);
+  assert(missingViews.length === 0,
+    'C7 skills/gui-development 的高级页列表漏了：' + missingViews.join(', '));
 }
 
 for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {

@@ -14,7 +14,7 @@
 - **渐进式读取。** `disk_report` 的数组 section 支持 `offset`，并返回 `total` / `nextOffset`。
 - **相似图片。** `disk-clean similar [roots...]`、MCP `disk_similar_images` 与 GUI「相似图片」Tab（`POST /api/similar`），全部只读（dHash + 分段索引；JPEG/PNG）。
 - **MFT 概览默认开启。** 单个 NTFS 盘符根扫描会先尝试 MFT 概览预扫（需管理员，失败自动降级）；可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。概览为粗分类，绝不作为清理决策依据。
-- **当前 17 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`（后台只读任务）。
+- **v0.9.0 的 15 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`。
 - **运行期依赖不再是零。** 仅有 `jpeg-js` 与 `pngjs`（纯 JS 图片解码）；CI 断言白名单。
 - `npm run bench` 同根目录对比 walk 与 MFT；`exports` map 暴露稳定 API；GitHub Actions 固定 commit SHA，并接入 zizmor 与 Dependabot。
 
@@ -181,7 +181,7 @@ DSH 用 `@deepseek-ai/dsh-mcp-client` 插件读 MCP server。在你的 agent pre
 
 ### 方式 D —— 原生 GUI 窗口（WebView2）
 
-从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），界面文案完整中英双语（由 `test/gui-i18n.js` 静态门禁守住）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
+从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），界面文案完整中英双语（由 `test/gui-i18n.js` 静态门禁守住）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 问题文件 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
 
 ---
 
@@ -255,6 +255,7 @@ disk-clean mcp
 | `organize apply [file]` | 执行计划。**默认 dry-run，除非加 `--yes`。** 程序目录必须带 `fixShortcuts`；快捷方式会被重写，回滚时还原。 |
 | `organize rollback` | 撤销上一批（移动 + 快捷方式）。**默认 dry-run，除非加 `--yes`。** |
 | `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`。**默认 dry-run，除非加 `--yes`。** 项目移入回收站（可恢复）；仅回收站清空为永久删除。 |
+| `recycle list` / `recycle restore <key...>` | 列出本工具清理过的回收站项（按审计日志匹配）并恢复到原路径。restore 默认预览，`--yes` 执行；同名冲突自动改名，绝不覆盖。 |
 | `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。**默认预览，除非加 `--yes`。** |
 | `audit` | 显示 JSONL 审计日志。 |
 | `config` | 规则配置：白名单/黑名单、阈值、保留策略，以及 `scan.mftPrepass`（默认 true）。 |

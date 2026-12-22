@@ -1,7 +1,7 @@
 
 # AGENTS.md
 
-> 维护元数据：最后校验 2026-12-21 ｜ 维护人：仓库维护者
+> 维护元数据：最后校验 2026-12-23 ｜ 维护人：仓库维护者
 
 ## 项目概述
 
@@ -9,8 +9,9 @@
 - 入口：`bin/disk-clean.js`（CLI）、`bin/disk-clean-mcp.js`（MCP）、`gui/`（桌面端）、`lib/`（引擎）。
 - 安全模型：破坏性操作默认 dry-run；CLI 需 `--yes`，MCP 需 `confirm:true` + dry-run 签发的
   `confirmToken`；受保护路径/云同步/扫描根归属只在 `lib/guard.js`。
-- 版本状态：v0.9.0 已发布（tag `v0.9.0`，GitHub Release 2026-12-21，commit `5af7f1a`）；npm 最新 0.7.1
-  （见 `docs/release-guide-v0.9.0.md`）。
+- 版本状态：v0.9.0 已发布（tag `v0.9.0`，GitHub Release 2026-12-21，commit `5af7f1a`）；npm 最新 0.7.1；
+  WinGet 清单 0.9.0 待提 PR；主干已领先该 tag（未发布内容见 `CHANGELOG.md` 的 `[Unreleased]`
+  与 `docs/RELEASE-STATUS.json`）。
 
 ## 标准命令
 
@@ -38,7 +39,7 @@ node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树�
 ## 文档地图
 
 - 索引：`docs/README.md`。现行依据：`RELEASE-PLAYBOOK.md`、`CAPABILITY-MATRIX.md`、
-  `COVERAGE-BASELINE.md`、`WHARF-APPROVAL.md`。
+  `COVERAGE-BASELINE.md`、`WHARF-APPROVAL.md`、`RELEASE-STATUS.json`（发布状态机读源）。
 - 快照（当时事实，不代表现状）：`DIRECTION-REVIEW-2026-12-12.md`、`RETROSPECTIVE-2026-12-21.md`、
   `RETROSPECTIVE-2026-12-21-POST-RELEASE.md`（最新）。
 - 历史归档：`OPTIMIZATION-PLAN.md`、`PROCESS-REVIEW.md`、`PRODUCT-REVIEW.md`、`GUI-PLAN.md`、

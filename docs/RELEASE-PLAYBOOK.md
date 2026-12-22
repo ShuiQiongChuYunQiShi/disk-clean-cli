@@ -136,7 +136,7 @@ v0.7.0 在 MCP 工具描述里承诺了三个从未被读取的配置项，而�
 引擎（唯一权威源，Node 原生 + 两个纯 JS 图片解码依赖）
    ├─► 独立 CLI（Node / SEA 单文件 exe）：bin/disk-clean.js + lib/
    ├─► MCP server（AI 客户端通用）：bin/disk-clean-mcp.js + lib/mcp/
-   │     stdio JSON-RPC 2.0，15 个工具全是 lib/* 的薄封装
+   │     stdio JSON-RPC 2.0，全部工具都是 lib/* 的薄封装
    │     任意 MCP 客户端可用：DeepSeek Harness / Claude Desktop / Cursor
    └─► GUI 桌面端（WebView2 原生窗口）：gui/ + lib/serve.js（前端 + HTTP 服务层）
             ├─ C# 壳（WinForms+WebView2，.NET 8 框架依赖单 exe ~24MB，asInvoker 按需提权）
@@ -326,7 +326,7 @@ disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB�
 
 - 手写 HTML/CSS/JS（**零 npm 运行时、零构建**——引擎 SEA 无需打包前端，体积小、无供应链风险）。
 - 两级 UI：主页（选盘/扫描进度/统计卡/类别条形图/建议卡+一键清理）+
-  高级 9 Tab（organize/health/dedup/similar/quota/mft/schedule/config/audit）。
+  高级 Tab（organize/health/dedup/similar/oddities/quota/mft/schedule/config/audit）。
 - 双语 i18n：`data-i18n` / `data-i18n-ph` / `data-i18n-title` / `data-i18n-aria-label` 属性 + `localStorage` 切换（zh 默认 / en）；
   **全部 UI 文案**已迁移到 `core.js` 的 zh/en 字典（键集合一致由 `test/gui-i18n.js` 守门；JS/HTML 不允许残留硬编码中文）。
   SVG-free（CSS bar 图）。
@@ -526,8 +526,8 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
       wharf 的 `run` 不允许直接调 powershell，所以经 `wharf test --chain release-env`
       （`wharf.project.json` 中的声明）执行。
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
-- [ ] `npm run coverage:check` 通过（阈值与关键模块以 `scripts/coverage.js` 为准；2026-12-21 修正
-      统计器后为全局 67% / 每文件 25% / 关键模块见 `KEY_FILES`；低于阈值先解释再提交）
+- [ ] `npm run coverage:check` 通过（阈值与关键模块以 `scripts/coverage.js` 为准：全局阈值、
+      每文件底线与 `KEY_FILES` 都在那里，本文件不重复数字；低于阈值先解释再提交）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
 - [ ] 版本号已 bump 且 `test/version-consistency.js` 通过（9 个源）
 - [ ] `docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 都已写
@@ -621,7 +621,7 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
    ```
 3. **技能 = 指针，手册 = 权威**：SKILL.md 只放速查与定位（"读哪些文件、按哪几节做"），
    完整内容始终以仓库 docs/ 为准，避免两份文档漂移。
-4. **MCP 形态让新会话直接可用**：任何 MCP 客户端接上 `disk-clean mcp` 就能拿到 15 个工具，
+4. **MCP 形态让新会话直接可用**：任何 MCP 客户端接上 `disk-clean mcp` 就能拿到全部工具，
    不依赖会话记忆，也不需要在本仓库里挂载任何插件代码。
 
 > 最佳实践：新会话开头先让它读本手册 + OPTIMIZATION-PLAN，再开始动工；编码铁律（§5）每题必查。

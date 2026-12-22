@@ -15,7 +15,7 @@
 
 - **单一仓库、三形态薄壳**：CLI（`bin/disk-clean.js`）+ MCP server（`bin/disk-clean-mcp.js`）
   + GUI（`gui/`）都只是 `lib/` 的壳，业务逻辑与安全规则只有一份。
-- **零 npm 运行时依赖**：引擎使用 Node 内置模块 + PowerShell（仅快捷方式 COM 修复需要），保证 `pkg` 打包后单文件 exe 可跑。
+- **零 npm 运行时依赖**（历史目标；v0.9.0 起有 `jpeg-js`/`pngjs` 两个纯 JS 图片解码依赖，其余仍为零）：引擎使用 Node 内置模块 + PowerShell（仅快捷方式 COM 修复需要），保证 `pkg` 打包后单文件 exe 可跑。
 - **安全默认**：所有破坏性操作默认 `--dry-run`（MCP 侧默认 dry-run，需 `confirm:true`），
   必须显式 `--yes` 才执行；目录移动写 undo 映射可回滚。
 - **安全闸门/版本号/规则表各自只有一个事实源**：`lib/guard.js` / `lib/version.js` / `lib/rules.js`。

@@ -23,7 +23,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
 
 ### A. MCP server（AI 接入，v0.5.0 起）
 - `lib/mcp/server.js`（协议核心，手写 JSON-RPC，无 SDK 依赖，stdio NDJSON）
-  + `lib/mcp/tools.js`（**15 个工具**，全是 `lib/*` 薄封装）+ `lib/mcp/token.js`（两阶段确认 token）。
+  + `lib/mcp/tools.js`（**全部工具**，全是 `lib/*` 薄封装）+ `lib/mcp/token.js`（两阶段确认 token）。
   入口 `bin/disk-clean-mcp.js`；CLI 侧 `disk-clean mcp` 起同一个 server。
 - **stdout 只允许协议消息**，诊断走 stderr（`test/mcp-protocol.js` 守门）。
 - `tools/call` 在 `lib/mcp/server.js` 里用 Promise 队列**串行**（引擎有模块级状态）。
@@ -97,7 +97,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
 - [ ] `node scripts/fingerprint.js check --require-clean-worktree` 通过
 - [ ] **人已批准**：`node scripts/approval.js confirm --version <ver> --by "<名字>"`
 - [ ] Release 非 draft、6 个资产齐全、哈希一致、CI 绿
-- [ ] MCP：`node bin/disk-clean-mcp.js` 起一次，`tools/list` 返回 15 个工具
+- [ ] MCP：`node bin/disk-clean-mcp.js` 起一次，`tools/list` 与能力矩阵 §1 的工具入口一致
 - [ ] GUI：serve API 冒烟、headless 零 JS 错误、静默安装 + 下载校验通过
 
 ## 完成前验证铁律
