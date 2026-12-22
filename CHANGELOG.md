@@ -28,6 +28,12 @@
 - **serve/MCP 接线**：`/api/similar`、`/api/mftscan`、`/api/quota`、`/api/health-check` 与 `/api/dedup` 扫描阶段改为 `await runTask(...)` 子进程执行，响应形状不变；事件循环在任务期间仍响应 `/api/health`；serve shutdown 清理只读子进程。MCP 既有 `disk_health`/`disk_quota`/`disk_mftscan`/`disk_similar_images` 走同一 runner；新增第 16 个工具 `disk_job`（`start/status/cancel/list`，仅只读 kind，并发上限 1，stdin 关闭时取消后台任务）。`lib/quota.js` 的 `analyze(drive, opts)` 透传 `shouldCancel`。
 - **测试**：新增 `test/task-runner.js`（8 组断言：只读 allowlist/原型键拒绝、worker 协议/未知任务 exit 2、similar/dedupScan 往返、错误传播、超时、取消、TaskRegistry 生命周期）；`test/serve-integration.js` 加 40×900² PNG 夹具的响应性测试（子进程任务运行中 `/api/health` 先返回且 <1s）；`test/mcp-protocol.js` 加 `disk_job` 契约与子进程工具往返；README/能力矩阵同步（16 MCP 工具、35 套件；`docs/RELEASE-PLAYBOOK` 补执行隔离说明）。注入验证：禁用 `--internal-task` → worker 测试红；serve similar 改回同步 → 响应性测试红；任务表允许原型键 → 测试红；禁用 `TaskRegistry.cancel` → 测试红（均已恢复）。
 
+### 2026-12-22 V2 — GUI 真实浏览器 E2E 与可访问性（T-07，`81fd120`）
+
+#### Added
+- **零依赖 CDP 辅助 + 真实浏览器 E2E**（`81fd120`）：`test/_cdp.js`（net 自写 RFC6455 WebSocket、Edge/Chrome 发现、`DevToolsActivePort`/`/json/list`、`Fetch` stub、真实鼠标/键盘、`Emulation` 高 DPI 视口、AX 树；找不到浏览器时明确失败不静默跳过）；`test/gui-e2e.js` 覆盖启动真实 `/api/report`、语言切换/刷新、盘符键盘+扫描确认、清理确认与回收站不可逆门禁（未勾选 `#rbConfirm` 时确认按钮禁用、不发 `dryRun:false`）、整理 0 勾选不执行、去重/相似错误内联、报告历史与焦点恢复、960×640@2x 布局与 dialog AX 语义，并断言全程无未捕获/console 错误。注册进 `test/all.js`（36 套件 / 38 项检查）；README 与 `docs/RELEASE-PLAYBOOK` 同步。
+- **可访问性/交互前置修复**（`81fd120`）：模态框打开时 `#app` inert + `aria-hidden` + 背景滚动锁；关闭统一 `closeModal()`（清 inert/恢复焦点，支持回调内打开下一个模态框）；危险/不可逆模态框初始焦点在「取消」；回收站二次确认未勾选前 `#modalOk` 禁用；`#liveStatus` 持久 live region + 扫描阶段公告（进度文本 `aria-live=off`，不再每 900ms 刷屏）；导航/报告 Tab 加 `aria-label` 与装饰图标 `aria-hidden`；tabpanel 可聚焦；通用 `:focus-visible` 与 ≥24px 点击目标；首页清理按钮去掉固定 1500ms 复位定时器；`app.manifest` 声明 PerMonitorV2 DPI awareness；清理/整理/去重/相似按钮补 `data-*` 测试锚点。注入验证：去掉 inert / 危险焦点改回确认 / 去掉回收站确认禁用 / 指定不存在浏览器 → E2E 或 smoke 必红（均已恢复）。
+
 ### 2026-12-21 复盘整改（`edf34e3`）
 
 ### Fixed
