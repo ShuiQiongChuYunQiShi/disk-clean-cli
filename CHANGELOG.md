@@ -34,6 +34,15 @@
 - **零依赖 CDP 辅助 + 真实浏览器 E2E**（`81fd120`）：`test/_cdp.js`（net 自写 RFC6455 WebSocket、Edge/Chrome 发现、`DevToolsActivePort`/`/json/list`、`Fetch` stub、真实鼠标/键盘、`Emulation` 高 DPI 视口、AX 树；找不到浏览器时明确失败不静默跳过）；`test/gui-e2e.js` 覆盖启动真实 `/api/report`、语言切换/刷新、盘符键盘+扫描确认、清理确认与回收站不可逆门禁（未勾选 `#rbConfirm` 时确认按钮禁用、不发 `dryRun:false`）、整理 0 勾选不执行、去重/相似错误内联、报告历史与焦点恢复、960×640@2x 布局与 dialog AX 语义，并断言全程无未捕获/console 错误。注册进 `test/all.js`（36 套件 / 38 项检查）；README 与 `docs/RELEASE-PLAYBOOK` 同步。
 - **可访问性/交互前置修复**（`81fd120`）：模态框打开时 `#app` inert + `aria-hidden` + 背景滚动锁；关闭统一 `closeModal()`（清 inert/恢复焦点，支持回调内打开下一个模态框）；危险/不可逆模态框初始焦点在「取消」；回收站二次确认未勾选前 `#modalOk` 禁用；`#liveStatus` 持久 live region + 扫描阶段公告（进度文本 `aria-live=off`，不再每 900ms 刷屏）；导航/报告 Tab 加 `aria-label` 与装饰图标 `aria-hidden`；tabpanel 可聚焦；通用 `:focus-visible` 与 ≥24px 点击目标；首页清理按钮去掉固定 1500ms 复位定时器；`app.manifest` 声明 PerMonitorV2 DPI awareness；清理/整理/去重/相似按钮补 `data-*` 测试锚点。注入验证：去掉 inert / 危险焦点改回确认 / 去掉回收站确认禁用 / 指定不存在浏览器 → E2E 或 smoke 必红（均已恢复）。
 
+### 2026-12-22 V3 — Windows 深度与系统证据（T-04/T-05/T-06/T-08/T-11/T-12，`b7c683a`）
+
+#### Fixed
+- **T-04 MFT 路径与基准**（`b7c683a`）：`topFiles[].path` 改为完整 `<drive>\<路径>`（新增导出 `topFilePath`，保留 `name`）；`scripts/bench-scan.js` 增加峰值 RSS、walk/MFT 文件数与字节差%、`topFilesPathOk`/样例、`--cancel` 取消验证与证据说明；`test/mft-twophase.js` 增加 `topFilePath`/源码完整路径/基准字段回归。
+- **T-05/T-06 回收站严格解析**（`b7c683a`）：`parseIFile` 严格区分 v1/v2（v2 校验 `pathLen`@24 + `28+pathLen*2<=len`，允许尾部 NUL 填充；拒绝未知版本、截断、负/超安全整数 size、非 NUL 尾垃圾、相对路径、嵌入 NUL）；支持盘符/UNC/`\\?\`/CJK/长路径；Shell fallback 改用 `ExtendedProperty('System.Recycle.DeletedFrom'/'DateDeleted'/'Size')` + JSON，解析不到绝对原路径的条目标 `restorable:false`/只读原因；`restore()` 拒绝不可恢复或非绝对路径条目（不再猜 basename）。新增 `test/recyclebin.js`（5 组断言：v2/v1、畸形拒绝、fallback JSON、restore 源码契约）。
+- **T-08 配置/审计**（`b7c683a`）：新增 `config.loadWithStatus`（`{config,exists,parseError,warning}`；`load` 兼容不变），CLI `config show` 输出损坏警告、serve `GET /api/config` 与 MCP `disk_config get` 返回 `warning`；审计轮转阈值按 `auditLines` 动态缩放（`max(1KB,min(512KB,limit*256))`，`auditLines=10` 不再等 512KB），保留至少 1 行并继续原子写/锁。
+- **T-11 CLI 确认模型/默认值**（`b7c683a`）：`fix-shortcuts` 默认只预览（`--yes` 才执行，预览不写 map/审计/不改快捷方式）；`schedule remove` 默认预览（`--yes` 才调 schtasks/删配置），`schedule.remove` 支持注入 runner 便于隔离测试；`mftscan`/`quota` 未指定盘符时明确提示默认 `D:`/`C:`；help/README 同步。
+- **T-12 相似图片上限**（`b7c683a`）：新增 `maxFileBytes`（默认 64MB）/`maxPixels`（默认 40MP），stat 超限 `skipped.tooLarge`、PNG IHDR/JPEG SOF 头部尺寸预检超限 `skipped.tooManyPixels`（不分配解码缓冲）；已知未支持扩展（webp/gif/bmp/tif/heic 等）计入 `skipped.unsupportedFormat`；选项贯通 CLI `--max-file-bytes/--max-pixels`、`/api/similar` 校验与响应、MCP schema、worker 任务与测试（`hashDimensions` 单测 + 上限/格式测试）。
+
 ### 2026-12-21 复盘整改（`edf34e3`）
 
 ### Fixed
