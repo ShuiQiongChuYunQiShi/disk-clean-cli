@@ -13,6 +13,17 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V1：P0 正确性止血（`748919d`）
+
+#### Fixed
+- **MCP `disk_dedup cmd=hardlink` 确认成功路径 `ReferenceError`**（`748919d`）：R3 把硬链接合并搬进子进程后，
+  返回对象仍引用已不存在的局部变量 `results`，于是硬链接已真实建立却向客户端返回 isError（可能被误判失败并重试）。
+  改为从子进程结果 `taskRes.victims` 构造 `results`。`test/mcp-protocol.js` A6 新增
+  dry-run → confirm → rollback 成功路径断言（把旧行放回去必红），并顺带覆盖 rollback 成功路径。
+- **`recyclebin.restore` 行为测试**（`748919d`）：`test/recyclebin.js` 新增注入 `$I/$R` 夹具的行为用例
+  （成功恢复、目标已存在时改名且不覆盖、`$R` 缺失时明确失败）；只读 fallback 与非绝对路径分支依赖真实回收站，
+  保留源码契约断言。
+
 ### 2026-12-22 版本 L：MFT 增量扫描缓存（USN 驱动）
 
 #### Added
