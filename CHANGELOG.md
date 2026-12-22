@@ -13,6 +13,19 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V2：执行隔离语义（`86796a7`）
+
+#### Fixed
+- **serve shutdown / GUI 关窗不再硬杀 mutating 任务**（`86796a7`）：`shutdown()` 改用
+  `killReadOnlySync()`（只读子进程可安全终止），并在退出前等待 `activeMutatingCount()` 归零
+  （60 秒宽限，超时才兜底终止并在 stderr 留痕），不再无条件 `killActiveSync()`。
+  新增只读端点 `GET /api/tasks/active`（active/mutating/readOnly）；GUI 的 `MainForm.FormClosing`
+  在有在途任务时先提示确认，`Program` 在窗口关闭后等待任务完成再终止引擎进程树。
+  与「mutating 任务不可硬杀」的既有承诺一致。
+- **`disk_job` 契约泄漏**（`86796a7`）：`kind` 缺失提示与 `list().kinds` 改为只列只读任务
+  （新增 `workerTasks.listReadOnlyKinds()`），不再暴露 clean/organize/hardlink 等 mutating 任务。
+- **`lib/task-runner.js` 头注释**（`86796a7`）：与实现一致（mutating 也走子进程，但不可取消/硬杀）。
+
 ### 2026-12-22 版本 V1：P0 正确性止血（`748919d`）
 
 #### Fixed
