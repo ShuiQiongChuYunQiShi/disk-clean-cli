@@ -39,6 +39,66 @@ if (process.argv[2] === '--internal-scan') {
   return;
 }
 
+// ---------- 内部任务子进程模式（T-03：serve/MCP 只读长任务隔离） ----------
+// 协议见 lib/task-runner.js 顶部注释。只跑 lib/worker-tasks.js 的静态 allowlist；
+// 未知任务 exit 2，任务异常 exit 1，结果写 result 文件 + stdout 一行 {ok:true}。
+if (process.argv[2] === '--internal-task') {
+  const taskName = process.argv[3];
+  const workerTasks = require('../lib/worker-tasks.js');
+  const parseTaskArgv = function (argv) {
+    const out = {};
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (typeof a === 'string' && a.startsWith('--')) {
+        const k = a.slice(2);
+        const v = argv[i + 1];
+        if (v !== undefined && !String(v).startsWith('--')) { out[k] = v; i++; }
+        else out[k] = true;
+      }
+    }
+    return out;
+  };
+  (async function () {
+    let resultPath = null;
+    try {
+      const opts = parseTaskArgv(process.argv.slice(4));
+      resultPath = typeof opts.result === 'string' ? opts.result : null;
+      const reqPath = typeof opts.request === 'string' ? opts.request : null;
+      const progressPath = typeof opts.progress === 'string' ? opts.progress : null;
+      const cancelPath = typeof opts['cancel-file'] === 'string' ? opts['cancel-file'] : null;
+      let req = {};
+      if (reqPath) {
+        let raw = fs.readFileSync(reqPath, 'utf8');
+        if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+        req = JSON.parse(raw);
+      }
+      const statefile = require('../lib/statefile.js');
+      const writeProgress = function (obj) {
+        if (!progressPath) return;
+        try { statefile.atomicWriteJson(progressPath, obj, { timeoutMs: 200 }); } catch (e) { /* ignore */ }
+      };
+      writeProgress({ task: taskName, phase: 'running', startedAt: new Date().toISOString() });
+      const ctx = {
+        isCancelled: function () { return !!(cancelPath && fs.existsSync(cancelPath)); },
+        progress: writeProgress,
+      };
+      const out = await workerTasks.runInternal(taskName, req, ctx);
+      if (resultPath) statefile.atomicWriteJson(resultPath, { ok: true, result: out });
+      process.stdout.write(JSON.stringify({ ok: true }) + '\n');
+      process.exitCode = 0;
+    } catch (e) {
+      const msg = e && e.message ? e.message : String(e);
+      try {
+        if (resultPath) require('../lib/statefile.js').atomicWriteJson(resultPath, { ok: false, error: msg });
+      } catch (e2) { /* ignore */ }
+      process.stderr.write('TASK_ERROR: ' + (e && e.stack ? e.stack : msg) + '\n');
+      process.stdout.write(JSON.stringify({ ok: false, error: msg }) + '\n');
+      process.exitCode = (e && e.code === 'UNKNOWN_TASK') ? 2 : 1;
+    }
+  })();
+  return;
+}
+
 const BS = '\\';
 const VER = require('../lib/version.js').VERSION;
 const suggest = require('../lib/suggest.js');

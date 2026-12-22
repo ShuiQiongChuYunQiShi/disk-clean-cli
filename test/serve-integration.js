@@ -383,6 +383,37 @@ function rawHttp(port, requestText) {
       }
     }
 
+    // 7l. T-03 响应性：只读长任务（similar）在子进程运行期间，/api/health 必须仍能快速响应
+    {
+      const heavyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-sim-slow-'));
+      try {
+        const png = new PNG({ width: 900, height: 900 });
+        png.data.fill(0x80);
+        const buf = PNG.sync.write(png);
+        for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(heavyDir, 'img' + i + '.png'), buf);
+        let similarDone = false;
+        let similarMs = 0;
+        const t0 = Date.now();
+        const simP = postJson('/api/similar', { roots: [heavyDir], threshold: 5, minBytes: 0 }).then(function (res) {
+          similarDone = true; similarMs = Date.now() - t0; return res;
+        });
+        await new Promise(function (resolve) { setTimeout(resolve, 30); });
+        const h0 = Date.now();
+        const hres = await req(port, '/api/health');
+        const healthMs = Date.now() - h0;
+        assert(hres.status === 200, '长任务运行期间 /api/health 应返回 200，实际 ' + hres.status);
+        assert(healthMs < 1000, '长任务运行期间 /api/health 应快速响应（<1s），实际 ' + healthMs + 'ms');
+        assert(!similarDone, '相似图片子进程任务结束前 /api/health 应已返回（同步实现会等任务完成后才返回）');
+        const simRes = await simP;
+        const sj = JSON.parse(simRes.body || '{}');
+        assert(simRes.status === 200 && sj.ok === true && sj.groupCount === 1,
+          'similar 子进程任务结果应与旧接口一致，实际 ' + simRes.status + ' ' + simRes.body.slice(0, 160));
+        assert(similarMs > healthMs, '健康检查耗时应小于相似图片任务耗时（' + healthMs + 'ms vs ' + similarMs + 'ms）');
+      } finally {
+        try { fs.rmSync(heavyDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
     // 7. Forged Host -> 403
     r = await new Promise(function(resolve, reject) {
       const rq = http.request({

@@ -18,7 +18,7 @@
 - **Progressive reads.** `disk_report` array sections accept `offset` and return `total` / `nextOffset`.
 - **Similar images.** `disk-clean similar [roots...]`, the `disk_similar_images` MCP tool, and a **Similar Images** GUI tab (`POST /api/similar`), all read-only (dHash + a segment index; JPEG/PNG).
 - **MFT overview is on by default.** A single NTFS drive-root scan first tries an MFT overview prepass (needs admin; falls back automatically). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. The overview is coarse and is never used for cleanup decisions.
-- **15 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`.
+- **16 MCP tools now**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job` (background read-only tasks).
 - **Runtime dependencies are no longer zero.** `jpeg-js` and `pngjs` (pure-JS image decoding) are the only ones; CI asserts a whitelist.
 - `npm run bench` compares walk vs MFT on the same root, the `exports` map exposes a stable API, and the GitHub Actions are pinned to commit SHAs with zizmor and Dependabot.
 
@@ -139,7 +139,7 @@ disk-clean scan D:\
 
 ### Option C — MCP server (AI-driven, works with any client)
 
-`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 15 disk tools over stdio (including `disk_similar_images` for perceptual image matching). No SDK, no build step.
+`disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 16 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
 
 > **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
 > For the 15-tool two-phase-token contract use the v0.9.0 Release exe (`disk-clean-win-x64.exe mcp`)
@@ -264,7 +264,7 @@ disk-clean mcp
 | `quota [drive]` | Per-user quota analysis via MFT (needs admin): users ranked + per-user Downloads/Documents/Desktop/... breakdown. |
 | `drives` | List local drives with real volume capacity (total / used / free / usage). Same source as the `disk_drives` MCP tool and the GUI drive cards. |
 | `health` | SMART / SSD health: temperature, wear %, power-on hours, read/write errors with a health grade. |
-| `mcp` | Start the **MCP server** (stdio, 15 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
+| `mcp` | Start the **MCP server** (stdio, 16 tools) for DeepSeek Harness / Claude Desktop / Cursor and any other MCP client. stdout carries protocol messages only; diagnostics go to stderr. |
 | `doctor` | Environment self-check and first-run guidance: Node version, writable state dir, admin rights, whether the latest report is stale, recycle-bin access - each with the command to run next. Run this first. |
 | `build-info` | Print this build's identity as JSON (`version` / `commit` / `dirty` / `builtAt`). Use it to prove a downloaded exe is the published build: the published `checksums.txt` carries the same commit. |
 | `--restore-point` | Add to `clean` / `organize apply` to create a system restore point first (fails gracefully if protection is off). |
@@ -331,14 +331,14 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (34 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
+npm test          # full suite (35 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```
 
 - Engine: `lib/engine-core.js` (the only editable core) → `lib/engine.js` (thin wrapper) — Node native `fs` plus two pure-JS image decoders (`jpeg-js` / `pngjs`), PowerShell used only for COM shortcut fixing.
 - Safety gate: `lib/guard.js` (single source). Version: `lib/version.js` (single source).
-- MCP: `lib/mcp/server.js` (protocol core, no SDK dependency) + `lib/mcp/tools.js` (15 tools, all thin wrappers over `lib/*`).
+- MCP: `lib/mcp/server.js` (protocol core, no SDK dependency) + `lib/mcp/tools.js` (16 tools, all thin wrappers over `lib/*`; long read-only tasks can also run in the background via `disk_job`).
 - The CLI and the MCP server are both thin shells — there is no second copy of the business logic.
 
 ## Reusable process

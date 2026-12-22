@@ -18,6 +18,7 @@ const suites = [
   'mft-twophase.js',
   'safety-gates.js',
   'statefile.js',
+  'task-runner.js',
   'cli-and-config.js',
   'serve-integration.js',
   'serve-routes-golden.js',

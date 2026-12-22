@@ -14,7 +14,7 @@
 - **渐进式读取。** `disk_report` 的数组 section 支持 `offset`，并返回 `total` / `nextOffset`。
 - **相似图片。** `disk-clean similar [roots...]`、MCP `disk_similar_images` 与 GUI「相似图片」Tab（`POST /api/similar`），全部只读（dHash + 分段索引；JPEG/PNG）。
 - **MFT 概览默认开启。** 单个 NTFS 盘符根扫描会先尝试 MFT 概览预扫（需管理员，失败自动降级）；可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。概览为粗分类，绝不作为清理决策依据。
-- **当前 15 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config`。
+- **当前 16 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`（后台只读任务）。
 - **运行期依赖不再是零。** 仅有 `jpeg-js` 与 `pngjs`（纯 JS 图片解码）；CI 断言白名单。
 - `npm run bench` 同根目录对比 walk 与 MFT；`exports` map 暴露稳定 API；GitHub Actions 固定 commit SHA，并接入 zizmor 与 Dependabot。
 
@@ -140,7 +140,7 @@ disk-clean scan D:\
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 
-`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 15 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测）。不需要额外的 SDK。
+`disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 16 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测与 `disk_job` 后台只读任务）。不需要额外的 SDK。
 
 > **npm 提示**：npm 上的包仍是 **0.7.1**，早于两阶段 token 与相似图片工具。
 > 需要 15 工具 + 两阶段 token 契约请用 v0.9.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
@@ -264,7 +264,7 @@ disk-clean mcp
 | `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--json`）。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
 | `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。 |
 | `health` | SMART / SSD 健康：温度、磨损百分比、通电小时、读写错误并给出健康等级。 |
-| `mcp` | 启动 **MCP server**（stdio，15 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
+| `mcp` | 启动 **MCP server**（stdio，16 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
 | `doctor` | 环境自检 + 首次引导：检查 Node 版本、状态目录可写、管理员权限、最近报告是否过期、回收站是否可访问，并给出**下一步该敲什么**。第一次使用先跑它。 |
 | `build-info` | 以 JSON 输出本构建的身份信息（`version` / `commit` / `dirty` / `builtAt`）。用于证明下载到的 exe 就是已发布的那个构建：发布页的 `checksums.txt` 携带同一个 commit。 |
 | `--restore-point` | 加在 `clean` / `organize apply` 前，先创建系统还原点（系统保护关闭时优雅失败）。 |
@@ -331,14 +331,14 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（34 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
+npm test          # 全量测试（35 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性回归）
 npm run mcp       # 本地起一个 MCP server
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）
 ```
 
 - 引擎：`lib/engine-core.js`（唯一可编辑核心）→ `lib/engine.js`（薄壳）—— Node 原生 `fs` 加两个纯 JS 图片解码依赖（`jpeg-js` / `pngjs`），仅快捷方式修复使用 PowerShell COM。
 - 安全闸门：`lib/guard.js`（单一事实源）；版本：`lib/version.js`（单一事实源）。
-- MCP：`lib/mcp/server.js`（协议核心，无 SDK 依赖）+ `lib/mcp/tools.js`（15 个工具，全部是 `lib/*` 的薄封装）。
+- MCP：`lib/mcp/server.js`（协议核心，无 SDK 依赖）+ `lib/mcp/tools.js`（16 个工具，全部是 `lib/*` 的薄封装；只读长任务可由 `disk_job` 后台执行）。
 - CLI 与 MCP server 都是薄壳，业务逻辑没有第二份。
 
 ## 可复用流程

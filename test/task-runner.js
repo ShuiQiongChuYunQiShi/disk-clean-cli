@@ -1,0 +1,183 @@
+// test/task-runner.js — 内部只读任务子进程协议 / 取消 / 超时 / 任务表（T-03）
+//
+// 为什么需要：
+//   serve/MCP 的相似图片、MFT、配额、健康、查重扫描改为子进程执行后，父进程只应
+//   看到结果对象；worker 入口/allowlist/超时/取消/临时文件清理任何一处坏了，都可能
+//   让请求挂死、把只读任务暴露成任意任务、或留下孤儿进程/垃圾文件。本套件用真实
+//   子进程（与生产相同的 --internal-task 路径）验证这些契约。
+'use strict';
+require('./_isolate.js');
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { PNG } = require('pngjs');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+const ROOT = path.join(__dirname, '..');
+const BIN = path.join(ROOT, 'bin', 'disk-clean.js');
+const taskRunner = require('../lib/task-runner.js');
+const workerTasks = require('../lib/worker-tasks.js');
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function tmpPngs(n, w, h) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-task-fixture-'));
+  const png = new PNG({ width: w || 16, height: h || 16 });
+  png.data.fill(0x80);
+  const buf = PNG.sync.write(png);
+  for (let i = 0; i < n; i++) fs.writeFileSync(path.join(dir, 'img' + i + '.png'), buf);
+  return dir;
+}
+function leftoverTaskFiles() {
+  try { return fs.readdirSync(os.tmpdir()).filter(function (f) { return f.indexOf('dsk-task-') === 0; }); }
+  catch (e) { return []; }
+}
+
+async function main() {
+  let n = 0;
+  const dirs = [];
+  try {
+    // 1. 静态任务表只包含只读任务，且不暴露 mutating 任务
+    {
+      const kinds = workerTasks.listKinds().sort();
+      assert(JSON.stringify(kinds) === JSON.stringify(['dedupScan', 'healthCheck', 'mftscan', 'quota', 'similar']),
+        'worker 任务表应只含 5 个只读任务，实际 ' + kinds.join(','));
+      for (const k of kinds) assert(workerTasks.isReadOnly(k) === true, '任务应为只读：' + k);
+      for (const bad of ['clean', 'organize', 'dedupHardlink', 'rollback']) {
+        assert(workerTasks.getTask(bad) === null, '不得把 mutating 任务登记为后台 worker：' + bad);
+      }
+      assert(workerTasks.getTask('__proto__') === null && workerTasks.getTask('constructor') === null,
+        '任务表不得被原型键命中');
+      n++;
+    }
+
+    // 2. runTask 未知任务/无效参数在父进程拒绝；直接调 worker CLI 未知任务 exit 2 + result 错误
+    {
+      const r = await taskRunner.runTask('nope', {});
+      assert(r.ok === false && /未知内部任务/.test(r.error || ''), 'runTask 未知任务应失败：' + JSON.stringify(r));
+      assert(taskRunner.activeCount() === 0, '未知任务不应留下活动句柄');
+
+      const req = path.join(os.tmpdir(), 'dsk-task-test-req-' + process.pid + '.json');
+      const resF = path.join(os.tmpdir(), 'dsk-task-test-res-' + process.pid + '.json');
+      fs.writeFileSync(req, JSON.stringify({ args: {} }), 'utf8');
+      try {
+        const cp = spawnSync(process.execPath, [BIN, '--internal-task', 'nope', '--request', req, '--result', resF], {
+          cwd: ROOT, env: process.env, windowsHide: true, encoding: 'utf8', timeout: 20000,
+        });
+        assert(cp.status === 2, 'worker 未知任务应 exit 2，实际 ' + cp.status + ' stderr=' + cp.stderr);
+        const doc = JSON.parse(fs.readFileSync(resF, 'utf8'));
+        assert(doc.ok === false && /未知内部任务/.test(doc.error || ''), 'worker 应把未知任务错误写入 result 文件');
+        assert(!/HELPER_ERROR/.test(cp.stdout || ''), 'worker stdout 不得混入非 JSON 诊断');
+      } finally {
+        try { fs.unlinkSync(req); } catch (e) { /* ignore */ }
+        try { fs.unlinkSync(resF); } catch (e) { /* ignore */ }
+      }
+      n++;
+    }
+
+    // 3. similar 子进程往返：结果与旧同步调用的形状一致；临时文件清理
+    {
+      const dir = tmpPngs(2, 16, 16); dirs.push(dir);
+      const before = leftoverTaskFiles().length;
+      const r = await taskRunner.runTask('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      assert(r && r.ok === true, 'similar 任务应成功：' + JSON.stringify(r));
+      assert(r.groupCount === 1 && r.groups && r.groups[0].count === 2, 'similar 应把相同图片分为一组：' + JSON.stringify(r.groups));
+      assert(typeof r.elapsedMs === 'number' && r.threshold === 5, 'similar 结果应含 elapsedMs/threshold');
+      await sleep(50);
+      assert(taskRunner.activeCount() === 0, 'similar 完成后活动句柄应为 0');
+      assert(leftoverTaskFiles().length <= before, '任务完成后应清理 dsk-task-* 临时文件，残留：' + leftoverTaskFiles().join(','));
+      n++;
+    }
+
+    // 4. dedupScan 子进程往返
+    {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-task-dedup-')); dirs.push(dir);
+      fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(2048, 0x33));
+      fs.writeFileSync(path.join(dir, 'b.bin'), Buffer.alloc(2048, 0x33));
+      const r = await taskRunner.runTask('dedupScan', { roots: [dir], minBytes: 1 });
+      assert(r && r.ok === true && r.groups && r.groups.length === 1, 'dedupScan 应发现 1 组重复：' + JSON.stringify(r));
+      assert(r.skippedRoots === undefined || Array.isArray(r.skippedRoots), 'dedupScan skippedRoots 形状保持');
+      n++;
+    }
+
+    // 5. 错误传播：根不可访问（任务级 ok:false）与无效盘符（mftscan/quota）
+    {
+      const r = await taskRunner.runTask('similar', { roots: [path.join(os.tmpdir(), 'dsk-no-such-root-' + Date.now())] });
+      assert(r && r.ok === false && /不可访问|不存在|缺少/.test(r.error || ''), '不可访问根应返回 ok:false：' + JSON.stringify(r));
+      const m = await taskRunner.runTask('mftscan', { drive: 'nonsense' });
+      assert(m && m.ok === false && /无效盘符/.test(m.error || ''), 'mftscan 无效盘符应失败：' + JSON.stringify(m));
+      const q = await taskRunner.runTask('quota', { drive: 'nonsense' });
+      assert(q && q.ok === false && /无效盘符/.test(q.error || ''), 'quota 无效盘符应失败：' + JSON.stringify(q));
+      n++;
+    }
+
+    // 6. 超时：父进程杀只读子进程并返回明确错误，活动句柄/临时文件清理
+    {
+      const dir = tmpPngs(4, 32, 32); dirs.push(dir);
+      const t0 = Date.now();
+      const r = await taskRunner.runTask('similar', { roots: [dir], threshold: 5, minBytes: 0 }, { timeoutMs: 5 });
+      const ms = Date.now() - t0;
+      assert(r && r.ok === false && /超时/.test(r.error || ''), '超时任务应返回超时错误：' + JSON.stringify(r));
+      assert(ms < 5000, '超时应在合理时间内生效，实际 ' + ms + 'ms');
+      await sleep(50);
+      assert(taskRunner.activeCount() === 0, '超时后活动句柄应为 0');
+      n++;
+    }
+
+    // 7. 取消：立即取消只读任务 → promise 解析为 cancelled:true；活动句柄清零
+    {
+      const dir = tmpPngs(12, 64, 64); dirs.push(dir);
+      const h = taskRunner.startTask('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      const okCancel = h.cancel(0);
+      assert(okCancel === true, 'startTask().cancel 应返回 true');
+      const r = await h.promise;
+      assert(r && r.ok === false && r.cancelled === true, '被取消的任务应返回 cancelled:true：' + JSON.stringify(r));
+      assert(taskRunner.activeCount() === 0, '取消后活动句柄应为 0');
+      n++;
+    }
+
+    // 8. TaskRegistry：并发上限、状态/结果/列表、取消运行中任务、已完成不可取消、未知类型拒绝
+    {
+      const reg = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5 });
+      const dir = tmpPngs(12, 64, 64); dirs.push(dir);
+      const bad = reg.start('clean', {});
+      assert(bad.ok === false && /未知或不允许/.test(bad.error || ''), 'TaskRegistry 不应接受 mutating/未知任务：' + JSON.stringify(bad));
+      const h = reg.start('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      assert(h.ok === true && h.jobId && h.state === 'running', 'TaskRegistry.start 应返回 jobId：' + JSON.stringify(h));
+      const again = reg.start('similar', { roots: [dir] });
+      assert(again.ok === false && /并发上限|运行中/.test(again.error || ''), '超过 maxActive 应拒绝：' + JSON.stringify(again));
+      const st = reg.status(h.jobId);
+      assert(st.ok === true && st.jobId === h.jobId && st.kind === 'similar' && typeof st.state === 'string', 'status 应返回任务快照');
+      const c = reg.cancel(h.jobId);
+      assert(c.ok === true && c.cancelled === true, 'cancel 运行中任务应成功：' + JSON.stringify(c));
+      let done = null;
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const s = reg.status(h.jobId);
+        if (s.done) { done = s; break; }
+        await sleep(50);
+      }
+      assert(done && done.state === 'cancelled' && done.cancelled === true, '取消后状态应为 cancelled：' + JSON.stringify(done));
+      const c2 = reg.cancel(h.jobId);
+      assert(c2.ok === false && /已结束/.test(c2.error || ''), '已完成任务不可取消：' + JSON.stringify(c2));
+      const list = reg.list();
+      assert(Array.isArray(list) && list.length === 1 && list[0].jobId === h.jobId && list[0].result === undefined, 'list 应返回摘要（不含 result）');
+      const st2 = reg.status('__nope__');
+      assert(st2.ok === false, '未知 jobId status 应失败');
+      const unk = reg.start('__nope__', {});
+      assert(unk.ok === false, '未知 kind start 应失败');
+      reg.cancelAll();
+      n++;
+    }
+  } finally {
+    for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+    try { taskRunner.killActiveSync(); } catch (e) { /* ignore */ }
+  }
+  console.log('PASS task-runner.js（' + n + ' 组断言：allowlist只读/worker协议/往返/错误/超时/取消/TaskRegistry）');
+}
+
+main().catch(function (e) {
+  console.error(e && e.stack ? e.stack : String(e));
+  process.exitCode = 1;
+});

@@ -14,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const { PassThrough } = require('stream');
 const { spawn } = require('child_process');
+const { PNG } = require('pngjs');
 
 // ---- 隔离 HOME（必须在 require lib/* 之前设置）----
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-test-'));
@@ -208,6 +209,13 @@ async function main() {
   assert(byName.disk_safety_check, 'A3 存在 disk_safety_check');
   assert(byName.disk_safety_check.annotations.readOnlyHint === true, 'A3 disk_safety_check 只读');
   assert(byName.disk_safety_check.annotations.destructiveHint === false, 'A3 disk_safety_check 非破坏');
+  assert(byName.disk_job, 'A3 存在 disk_job（T-03 后台只读任务）');
+  assert(byName.disk_job.annotations.readOnlyHint === true && byName.disk_job.annotations.destructiveHint === false,
+    'A3 disk_job 必须只读/非破坏');
+  assert(byName.disk_job.inputSchema.properties.kind &&
+    ['similar', 'mftscan', 'quota', 'healthCheck', 'dedupScan'].every(function (k) {
+      return byName.disk_job.inputSchema.properties.kind.enum.indexOf(k) >= 0;
+    }), 'A3 disk_job.kind 必须只允许只读任务类型');
 
   // A4. 错误码
   const unknown = await h.rpc('tools/call', { name: 'nope_tool', arguments: {} });
@@ -533,6 +541,50 @@ async function main() {
   // A12. 非法枚举值
   const badType = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'everything' } }));
   assert(/未知清理类型/.test(badType.error), 'A12 非法清理类型拒绝');
+
+  // A13. T-03：disk_job 后台只读任务 + 既有只读长工具经子进程执行
+  {
+    const jdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-job-'));
+    try {
+      const png = new PNG({ width: 16, height: 16 });
+      png.data.fill(0x80);
+      const buf = PNG.sync.write(png);
+      fs.writeFileSync(path.join(jdir, 'a.png'), buf);
+      fs.writeFileSync(path.join(jdir, 'b.png'), buf);
+      const job = toolOk(await h.rpc('tools/call', {
+        name: 'disk_job', arguments: { cmd: 'start', kind: 'similar', args: { roots: [jdir], threshold: 5, minBytes: 0 } },
+      }));
+      assert(job.ok === true && job.jobId && job.kind === 'similar' && job.state === 'running',
+        'A13 disk_job start 应返回 jobId/running：' + JSON.stringify(job));
+      let st = null;
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        st = toolOk(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'status', jobId: job.jobId } }));
+        if (st.done) break;
+        await new Promise(function (r) { setTimeout(r, 60); });
+      }
+      assert(st && st.done === true && st.state === 'done' && st.result && st.result.ok === true,
+        'A13 disk_job 任务应完成并返回结果：' + JSON.stringify(st && { state: st.state, error: st.error }));
+      assert(st.result.groupCount === 1, 'A13 后台 similar 结果应发现 1 组，实际 ' + JSON.stringify(st.result && st.result.groupCount));
+      const cancelDone = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'cancel', jobId: job.jobId } }));
+      assert(/已结束/.test(cancelDone.error || ''), 'A13 已结束任务取消应报已结束：' + JSON.stringify(cancelDone));
+      const list = toolOk(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'list' } }));
+      assert(Array.isArray(list.jobs) && list.jobs.some(function (j) { return j.jobId === job.jobId; }) &&
+        Array.isArray(list.kinds) && list.kinds.indexOf('similar') >= 0, 'A13 disk_job list 应包含任务与 kinds');
+      const badKind = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'start', kind: 'clean' } }));
+      assert(/未知或不允许/.test(badKind.error || ''), 'A13 disk_job 不得接受 mutating 任务：' + JSON.stringify(badKind));
+      const badCmd = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'nuke' } }));
+      assert(/未知命令/.test(badCmd.error || ''), 'A13 disk_job 未知 cmd 应拒绝');
+      // 既有只读长工具也走子进程，但响应字段保持旧形状
+      const sim = toolOk(await h.rpc('tools/call', {
+        name: 'disk_similar_images', arguments: { roots: [jdir], threshold: 5, minBytes: 0, limit: 5 },
+      }));
+      assert(sim.ok === true && sim.groupCount === 1 && sim.groups.length === 1 && /只读检查/.test(sim.note || ''),
+        'A13 disk_similar_images 子进程结果应保持旧形状：' + JSON.stringify(sim).slice(0, 200));
+    } finally {
+      rmrf(jdir);
+    }
+  }
 
   // ================= B. 真实入口子进程 =================
   const entry = path.join(__dirname, '..', 'bin', 'disk-clean-mcp.js');

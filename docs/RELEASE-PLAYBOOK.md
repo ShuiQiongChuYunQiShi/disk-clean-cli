@@ -315,6 +315,10 @@ disk-clean-ui.exe（C# WinForms+WebView2 壳，.NET 8 框架依赖单 exe ~24MB�
 - 状态文件并发（2026-12-22）：`lib/statefile.js` 为 `~/.disk-clean/` 下的 config / dedup-map /
   organize-map / health-history / audit / reports 提供旁路锁（`<file>.lock`，存活检测/过期隔离/释放核验 nonce）、
   Windows 重命名重试与原子写；跨进程读-改-写统一走 `mutateJsonSync`（损坏 JSON 拒绝覆盖，回滚按当前 map 删除）。
+- 长任务隔离（2026-12-22 T-03）：`lib/worker-tasks.js`（只读任务 allowlist：similar/mftscan/quota/healthCheck/dedupScan）
+  + `lib/task-runner.js`（子进程 spawn/临时文件/超时/取消/内存任务表）；serve 的对应端点与 MCP 只读长工具
+  等待子进程结果、事件循环不被阻塞；MCP 新增 `disk_job`（start/status/cancel/list，仅只读任务，并发上限 1）。
+  收集清理 → `bin/disk-clean.js --internal-task`（SEA 自我调用，与 `--internal-scan` 同机制）；mutating 操作仍在主进程。
 
 ### 3.5.3 前端（gui/web/，零依赖）
 

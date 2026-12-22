@@ -12,7 +12,7 @@
 // 纪律：stdout 只允许出现 MCP 协议消息（一行一个 JSON-RPC 对象），
 //       任何诊断信息一律走 stderr，否则会破坏协议流。
 const { createServer } = require('../lib/mcp/server.js');
-const { tools, SERVER_INFO } = require('../lib/mcp/tools.js');
+const { tools, SERVER_INFO, shutdownJobs } = require('../lib/mcp/tools.js');
 
 function main() {
   const server = createServer({
@@ -21,7 +21,9 @@ function main() {
   });
   process.stderr.write('[disk-clean-mcp] ready: ' + SERVER_INFO.name + ' v' + SERVER_INFO.version +
     ' (' + tools().length + ' tools)\n');
-  server.start();
+  const rl = server.start();
+  // stdin 关闭后取消后台只读任务，避免子进程拖住退出；已入队的同步 tools/call 仍由 server 等完。
+  if (rl && typeof rl.on === 'function') rl.on('close', function () { shutdownJobs(); });
 }
 
 main();
