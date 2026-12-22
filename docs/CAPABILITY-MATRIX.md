@@ -45,6 +45,8 @@
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
 | MFT 直读快速扫描 | `mftscan`、`scan`（单盘符根默认概览，可 --no-mft） | `disk_mftscan`、`disk_scan`（mft 默认 true） | `/api/mftscan`、`/api/scan`（mft 默认 true） |
+
+> MFT 派生扫描（mftscan / quota / scan 的概览）默认使用 USN 日志驱动的增量缓存，`--refresh`（MCP `refresh:true`、GUI「忽略缓存」勾选）强制全量重读；缓存不参与 walk 与任何清理决策。
 | 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
 | 问题文件检测（空/不可读/失效链接，只读） | `oddities` | `disk_oddities` | `/api/oddities` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |

@@ -13,6 +13,24 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 L：MFT 增量扫描缓存（USN 驱动）
+
+#### Added
+- **MFT 增量缓存**（`4e92652`）：`mftscan.scan` 默认在 `~/.disk-clean/cache/mft-<D>.cache` 维护一份经校验的 `$MFT` 记录快照，并用 USN 日志重放检查点之后的变更——只按记录号重读脏记录（runlist 随机读），再用**与全量扫描同一个** `deriveResult()` 重算。任何不确定因素都回退全量：无管理员、非 NTFS、USN 不可用、日志 ID 变化/回绕/检查点超前、快照 magic/版本/长度/校验和/结构/记录数不符、脏记录越界或读失败、记录头号不一致、变更超限。`lib/usn.js` 负责日志查询（优先 `fsutil usn queryjournal`，解析失败回退 PowerShell + 内联 C# `DeviceIoControl`；中英文措辞均按语义匹配）与 `USN_RECORD_V2` 严格解析（V3 明确拒绝，FRN 取低 48 位）；`lib/mftcache.js` 负责快照编解码（SHA-256 尾部、UTF-16LE 文件名，保证含孤立代理项的名字无损往返）、失效判定与脏记录应用。**walk 的完整扫描与 clean/organize/dedup 的任何决策都不读缓存**（`test/mft-twophase.js` 继续守门）。
+- **三面 `--refresh` 与缓存模式回显**（`80e31c5`）：CLI `mftscan`/`quota`/`scan` 接受 `--refresh`，`mftscan`/`quota` 打印 `缓存: 命中/增量/全量` 行；MCP `disk_mftscan`/`disk_quota`/`disk_scan` 新增可选 `refresh` 布尔并返回 `cache` 摘要；`/api/mftscan`、`/api/quota` 透传 `refresh` 并在响应中带 `cache`；GUI 的 MFT 与配额页新增「忽略缓存（全量重扫）」勾选。
+- **`test/mft-cache.js`**（`4e92652`）：在临时目录构造最小 NTFS 卷镜像（引导扇区 + `$MFT` runlist + MFT 记录），注入 `openVolume`/`readSync`/USN provider，真实跑全量→命中→增量的编排。覆盖：快照编解码往返（Unicode/孤立代理项/大 size/目录/系统记录/null 父引用）、**全量与增量逐字段相等**（新建、改大小、改名、移动目录、父目录改名、删除、记录号复用、同一变更重放幂等）、失效矩阵（损坏、日志 ID、回绕、超前、卷序列号、规则指纹、越界与错位脏记录、缓存不可写、`cache:false`）、命中路径零 `$MFT` 读取（注入读取计数）、USN V2/V3/截断解析与中英文 fsutil 输出解析。注入验证（逐条实测变红并恢复）：去掉日志 ID 校验、跳过脏记录应用、用旧结果代替重算、绕过校验和、忽略 `refresh`、去掉记录号一致性检查。
+
+#### Fixed
+- **`worker-tasks similar` 进度回调 `ReferenceError`**（`80e31c5`）：`run` 的签名漏了 `ctx`，而进度回调引用了它（每 200 张图触发一次）。现在签名是 `(args, ctx)` 并对 `ctx.progress` 做存在性保护。
+
+#### Changed
+- **覆盖率重校准**（`4e92652`）：实测 78.41%，全局阈值 75% → 76%；关键模块新增 `lib/mftcache.js` 90（实测 99.57%）、`lib/mftscan.js` 85（93.22%）、`lib/usn.js` 80（88.78%）。
+
+> 真实环境（管理员，隔离 HOME，仅在自建 D: 临时目录造变更；本机 2.4M 条 MFT 记录实测）：
+> 全量（含写快照）约 15.1–15.3s，增量约 10.9–11.4s，快照约 38.8 MB；增量与 `--refresh` 全量结果逐字段相等。
+> 不写快照的全量约 12.5s，所以**首次扫描多付约 2.5–3s**。真正“命中”（零变更、完全不读 $MFT）在活跃卷上很难出现——
+> 实测 11 秒内 D: 就有 17–47 条 USN 变更，因此常见路径是增量而不是命中。命中路径只读快照（校验和 + 解压结果，不读记录区）。
+
 ### 2026-12-22 版本 R：可靠性与架构（执行隔离补齐）
 
 #### Fixed
