@@ -43,6 +43,19 @@
 - **T-11 CLI 确认模型/默认值**（`b7c683a`）：`fix-shortcuts` 默认只预览（`--yes` 才执行，预览不写 map/审计/不改快捷方式）；`schedule remove` 默认预览（`--yes` 才调 schtasks/删配置），`schedule.remove` 支持注入 runner 便于隔离测试；`mftscan`/`quota` 未指定盘符时明确提示默认 `D:`/`C:`；help/README 同步。
 - **T-12 相似图片上限**（`b7c683a`）：新增 `maxFileBytes`（默认 64MB）/`maxPixels`（默认 40MP），stat 超限 `skipped.tooLarge`、PNG IHDR/JPEG SOF 头部尺寸预检超限 `skipped.tooManyPixels`（不分配解码缓冲）；已知未支持扩展（webp/gif/bmp/tif/heic 等）计入 `skipped.unsupportedFormat`；选项贯通 CLI `--max-file-bytes/--max-pixels`、`/api/similar` 校验与响应、MCP schema、worker 任务与测试（`hashDimensions` 单测 + 上限/格式测试）。
 
+### 2026-12-22 V4 — 发布工具链与文档固化（T-10/T-13/T-14 + 文档债，`946efc3`）
+
+#### Fixed
+- **`sync-winget` 非原子写**（`946efc3`）：三份清单先在内存改完并按 `check()` 同一套规则校验，再逐个同目录临时文件 + fsync + rename 写入；任一失败回滚已写文件；写后重读并再次一致性校验（防混合版本/半写）。测试新增注入写失败回滚与写后自检失败回滚。
+- **`release-docs` fail-closed**（`946efc3`）：`guideFreshness` 默认严格模式——浅克隆、git 探测/计数/日志失败、指南缺失或不可解析都返回 `ok:false`（`SHALLOW`/`GIT_FAILED`/`GIT_COUNT_FAILED`/`GIT_LOG_FAILED`/`PARSE`），仅显式 `DSK_ALLOW_SHALLOW_GIT=1` 时本地降级；新增 `node scripts/release-docs.js --check-guide <ver>` CLI，接入 `dev.js verify` 硬门禁与 `publish-release.ps1` 发布前置检查；`docs-consistency` I3 默认对浅克隆/git 失败硬失败；`test/release-gate-args.js` 静态锁定门禁调用位置与失败退出。
+
+#### Added
+- **发布状态单一机读源**（`946efc3`）：`docs/RELEASE-STATUS.json` + `lib/release-status.js`（加载/校验/`guidePending`/摘要），记录 GitHub v0.9.0（tag/commit/日期/引擎与安装器 sha256）、npm 0.7.1（落后）、WinGet 0.9.0（待提 PR）。`docs-consistency` C5b 交叉校验指南头部 tag/commit/sha256；`dev.js doctor`、`sync-winget` 待发布判定、`test/winget-manifest.js` 均改读该源（失败才回退旧文本）；篡改版本/哈希/缺 commit 必红。
+- **文档状态块与相对链接门禁**（`946efc3`）：全部 `docs/*.md` 顶部统一 `> 文档状态：现行|版本快照|历史归档|示例 ｜ 最后校验 YYYY-MM-DD`，`docs-consistency` K 守门；新增 Markdown `[]()`/`![]()` 相对链接与图片死链检查（L，跳过代码块/外链/锚点）；docs 索引 J 扩展到版本快照并要求列出 Release Notes/指南；`.gitignore` 增加 `logs/`（M）。
+- **`fmtBytes` 单源**（`946efc3`）：新增 `lib/format.js`，替换 `organize`/`reporthtml`/`drives`/`mcp/tools`/`clean`/`bin/disk-clean`/`bench-scan` 的 7 份副本（行为保持）；`safety-gates` H2 覆盖 0/负数/字节/KB/MB/TB 并静态禁止新增副本。
+- **MCP 分页**（`946efc3`）：`disk_audit`、`disk_recycle list`、`disk_mftscan`、`disk_similar_images` 增加 `offset`/`limit`/`total`/`nextOffset`（保留原字段与默认首页；recycle 条目带 `restorable`/`reason`）。`test/mcp-protocol.js` A14 覆盖倒序翻页无重无漏、末页 `nextOffset=null`、相似组翻页覆盖全部组。
+- **本地构建残留提示**（`946efc3`）：`dev.js doctor` 只读列出旧版本安装器与 `.dsk-*` 残留并给人工清理建议，不自动删除。
+
 ### 2026-12-21 复盘整改（`edf34e3`）
 
 ### Fixed
