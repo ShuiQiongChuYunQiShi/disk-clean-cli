@@ -21,12 +21,12 @@
 //   node scripts/coverage.js --check --min 75  # 临时覆盖全局阈值（用于验证门禁真的会红）
 //   node scripts/coverage.js --check --min-file 99  # 临时覆盖每文件底线（注入验证）
 //
-// 门槛策略（2026-12-22 纳入 lib/serve.js 后重校准）：默认 71%。
-//   2026-12-21 修正统计器后实测 67% / 69.09%（5309/7684 行，34 套件）；2026-12-22 把
-//   serve 两个 HTTP 套件改为进程内启动（server.close 让 V8 正常 flush）后，lib/serve.js
-//   进入采集（82.75%），整体 73.84%（6460/8749 行，36 项检查）。阈值取 floor(73.84)-2 = 71。
-// 71% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
-// 全局阈值对单个未测分支近乎无感（2.8pp 余量约 245 行），所以 --check 同时做
+// 门槛策略（2026-12-22 版本 R 后重校准）：默认 74%。
+//   2026-12-21 修正统计器后实测 69.09%；2026-12-22 纳入 serve 后 73.84%；
+//   版本 R（mutating 任务隔离、MCP 进度/取消、回收站/还原点/MFT 聚合测试）后实测 76.70%
+//   （7616/9929 行，40 项检查）。阈值取 floor(76.70)-2 = 74。
+// 74% 不是"够了"的证明，只是底线：低于它说明大面积未测，必须先解释再提交。
+// 全局阈值对单个未测分支近乎无感（2.7pp 余量约 268 行），所以 --check 同时做
 // 每文件底线（默认 25%）和关键模块阈值（KEY_FILES）：一个模块整体裸奔会被拦住，
 // 而不是被别处的高覆盖平均掉。阈值都可被命令行覆盖，因此"门禁是否真的会红"
 // 可以被注入验证，而不必改源码。
@@ -41,7 +41,7 @@ const repo = path.join(__dirname, '..');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const check = process.argv.indexOf('--check') >= 0;
 const minIdx = process.argv.indexOf('--min');
-const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 71;
+const MIN_LINES_PCT = minIdx >= 0 && process.argv[minIdx + 1] ? Number(process.argv[minIdx + 1]) : 74;
 const minFileIdx = process.argv.indexOf('--min-file');
 const MIN_FILE_PCT = minFileIdx >= 0 && process.argv[minFileIdx + 1] ? Number(process.argv[minFileIdx + 1]) : 25;
 // 关键模块：它们的缺陷会直接造成数据损坏或门禁失效，所以底线高于普通文件。
@@ -51,8 +51,9 @@ const KEY_FILES = {
   'lib/clean.js': 80,          // 实测 84.3%
   'lib/guard.js': 90,          // 实测 98.2%（安全单源，必须保持高覆盖）
   'lib/engine-core.js': 70,    // 实测 75.3%
-  'lib/serve.js': 75,          // 实测 82.8%（进程内 HTTP 测试后纳入；旧实现为未采集白名单）
+  'lib/serve.js': 75,          // 实测 82.2%
   'lib/statefile.js': 70,      // 实测 79.0%（锁/CAS/原子写单源）
+  'lib/task-runner.js': 70,    // 实测 86.9%（子进程协议/取消/任务表）
   'scripts/approval.js': 55,   // 实测 58.7%
 };
 function fileThreshold(file) {

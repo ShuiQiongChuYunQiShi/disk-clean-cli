@@ -369,7 +369,32 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     }
     n++;
 
-    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写 / H1 健康分级码 / H2 fmtBytes 单源)');
+    // ============ H3：health.check 可注入执行器（成功解析 / 不读旧结果 / 临时文件清理） ============
+    {
+      const health = require('../lib/health.js');
+      const osM = require('os'), pathM = require('path'), fsM = require('fs');
+      const hf = health.healthFile();
+      fsM.mkdirSync(pathM.dirname(hf), { recursive: true });
+      fsM.writeFileSync(hf, JSON.stringify([{ Name: 'StaleDisk', Health: 'OK' }]), 'utf8');
+      const failRes = health.check({ runner: function () { return { status: 1, stdout: '', stderr: '' }; } });
+      assert(failRes.ok === false && !/StaleDisk/.test(JSON.stringify(failRes)),
+        'H3 检查失败不得读取旧 health.json：' + JSON.stringify(failRes).slice(0, 160));
+      const okRes = health.check({
+        runner: function (ps, out) {
+          fsM.writeFileSync(out, JSON.stringify([{ Name: 'TestDisk', Media: 'SSD', Health: 'OK', Size: 1000, Temp: 40, Wear: 1, Volumes: [] }]));
+          return { status: 0 };
+        },
+      });
+      assert(okRes.ok === true && okRes.disks.length === 1 && okRes.disks[0].name === 'TestDisk' && okRes.disks[0].gradeCode === 'healthy',
+        'H3 成功应解析磁盘 JSON 并带稳定 gradeCode：' + JSON.stringify(okRes).slice(0, 200));
+      const leftover = fsM.readdirSync(pathM.dirname(hf)).filter(function (f) { return /^health-run-/.test(f); });
+      assert(leftover.length === 0, 'H3 检查后不应残留 health-run-* 临时文件：' + leftover.join(','));
+      const emptyRes = health.check({ runner: function (ps, out) { fsM.writeFileSync(out, '[]'); return { status: 0 }; } });
+      assert(emptyRes.ok === false && /未发现物理磁盘/.test(emptyRes.error), 'H3 空数组应返回未发现物理磁盘');
+    }
+    n++;
+
+    console.log('safety-gates OK (' + n + ' 组断言：A1 approx 拒绝 / G1 内容校验 / G2 大小校验 / A2 硬链接闸门+根校验 / A3 闸门单源 / A4 目标穿越 / A5 根归属边界 / G3 路径归一化 / G4 organize 云同步 / G5 覆盖率算法 / G6 配额聚合 / A6 map 单源 / A7 canonKey 单源 / B3 原子写 / B4 partial / B6 URL 兜底 / G7 配置原子写 / H1 健康分级码 / H2 fmtBytes 单源 / H3 health 执行器注入)');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* ignore */ }
   }

@@ -20,6 +20,7 @@ const suites = [
   'statefile.js',
   'task-runner.js',
   'recyclebin.js',
+  'restore.js',
   'cli-and-config.js',
   'serve-integration.js',
   'serve-routes-golden.js',

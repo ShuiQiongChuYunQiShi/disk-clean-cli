@@ -190,7 +190,42 @@ async function runScan(roots, extra) {
         'bench-scan 应保留 --json 输出');
     }
 
-    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消/配置开关/决策隔离/topFiles 全路径与基准字段）');
+    // ---- 8. R5：父链聚合不得有 8 层上限；配额子目录不得大于用户总计 ----
+    {
+      const mftLib = require('../lib/mftscan.js');
+      assert(typeof mftLib.aggregateAncestors === 'function', 'mftscan 应导出 aggregateAncestors');
+      const recs = new Map();
+      const nameCache = new Map();
+      // 12 层真实形态链：100 → 101 → … → 111 → 根（NTFS 根记录号 5）
+      for (let i = 100; i <= 111; i++) {
+        recs.set(i, { parentRef: i < 111 ? i + 1 : 5 });
+        nameCache.set(i, 'lvl' + i);
+      }
+      const dirBytes = {}, dirFiles = {};
+      mftLib.aggregateAncestors(dirBytes, dirFiles, nameCache, recs, 100, 100);
+      for (let i = 100; i <= 111; i++) {
+        assert(dirBytes['lvl' + i] === 100 && dirFiles['lvl' + i] === 1,
+          '第 ' + i + ' 层祖先都应累加（旧实现最多 8 层）：' + JSON.stringify(dirBytes));
+      }
+      // 环保护：1→2→3→1 不得死循环
+      const cyclic = new Map([[1, { parentRef: 2 }], [2, { parentRef: 3 }], [3, { parentRef: 1 }]]);
+      const cycNames = new Map([[1, 'c1'], [2, 'c2'], [3, 'c3']]);
+      const cb = {}, cf = {};
+      const levels = mftLib.aggregateAncestors(cb, cf, cycNames, cyclic, 1, 50);
+      assert(levels <= 4 && cb.c1 === 50 && cb.c2 === 50 && cb.c3 === 50, '环链应每层只累加一次后停止：' + JSON.stringify({ levels, cb }));
+      // 与 quota 聚合对照：深层 AppData 计入用户根之后，子目录不可能大于用户总计
+      const dirsFull = [
+        { path: 'D:\\Users\\a', bytes: 2000, files: 2 },
+        { path: 'D:\\Users\\a\\AppData', bytes: 1500, files: 1 },
+        { path: 'D:\\Users\\a\\AppData\\Local', bytes: 1200, files: 1 },
+      ];
+      const agg = require('../lib/quota.js').aggregate(dirsFull, 'D:', 5000);
+      const u = agg.users[0];
+      const maxSub = Math.max.apply(null, u.subdirs.map(function (x) { return x.bytes; }));
+      assert(maxSub <= u.bytes, '配额子目录不得大于用户总计：sub=' + maxSub + ' user=' + u.bytes);
+    }
+
+    console.log('PASS mft-twophase.js（降级/原因/字段完整性/粒度声明/取消/配置开关/决策隔离/topFiles 全路径与基准字段/父链聚合无深度上限）');
   } finally {
     try { fs.rmSync(tree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }

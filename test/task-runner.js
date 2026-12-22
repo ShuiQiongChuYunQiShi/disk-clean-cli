@@ -19,6 +19,8 @@ const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'bin', 'disk-clean.js');
 const taskRunner = require('../lib/task-runner.js');
 const workerTasks = require('../lib/worker-tasks.js');
+const dedupLib = require('../lib/dedup.js');
+const auditLib = require('../lib/audit.js');
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function tmpPngs(n, w, h) {
@@ -38,15 +40,15 @@ async function main() {
   let n = 0;
   const dirs = [];
   try {
-    // 1. 静态任务表只包含只读任务，且不暴露 mutating 任务
+    // 1. 静态任务表：只读/ mutating 分组明确，不暴露原型键或未登记任务
     {
       const kinds = workerTasks.listKinds().sort();
-      assert(JSON.stringify(kinds) === JSON.stringify(['dedupScan', 'healthCheck', 'mftscan', 'quota', 'similar']),
-        'worker 任务表应只含 5 个只读任务，实际 ' + kinds.join(','));
-      for (const k of kinds) assert(workerTasks.isReadOnly(k) === true, '任务应为只读：' + k);
-      for (const bad of ['clean', 'organize', 'dedupHardlink', 'rollback']) {
-        assert(workerTasks.getTask(bad) === null, '不得把 mutating 任务登记为后台 worker：' + bad);
-      }
+      const readOnly = kinds.filter(function (k) { return workerTasks.isReadOnly(k); }).sort();
+      const mutating = kinds.filter(function (k) { return !workerTasks.isReadOnly(k); }).sort();
+      assert(JSON.stringify(readOnly) === JSON.stringify(['dedupScan', 'healthCheck', 'mftscan', 'quota', 'similar']),
+        '只读任务应为 5 个，实际 ' + readOnly.join(','));
+      assert(JSON.stringify(mutating) === JSON.stringify(['clean', 'dedupHardlink', 'dedupRollback', 'organizeApply', 'organizeRollback']),
+        'mutating 任务应为 5 个，实际 ' + mutating.join(','));
       assert(workerTasks.getTask('__proto__') === null && workerTasks.getTask('constructor') === null,
         '任务表不得被原型键命中');
       n++;
@@ -146,7 +148,7 @@ async function main() {
       const reg = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5 });
       const dir = tmpPngs(12, 64, 64); dirs.push(dir);
       const bad = reg.start('clean', {});
-      assert(bad.ok === false && /未知或不允许/.test(bad.error || ''), 'TaskRegistry 不应接受 mutating/未知任务：' + JSON.stringify(bad));
+      assert(bad.ok === false && /未知或不允许|只读任务才允许后台执行/.test(bad.error || ''), 'TaskRegistry 不应接受 mutating/未知任务：' + JSON.stringify(bad));
       const h = reg.start('similar', { roots: [dir], threshold: 5, minBytes: 0 });
       assert(h.ok === true && h.jobId && h.state === 'running', 'TaskRegistry.start 应返回 jobId：' + JSON.stringify(h));
       const again = reg.start('similar', { roots: [dir] });
@@ -174,11 +176,45 @@ async function main() {
       reg.cancelAll();
       n++;
     }
+    // 9. mutating 任务：不可取消、真实隔离执行（硬链接合并/回滚、clean dry-run、organize 安全失败）
+    {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-task-mut-')); dirs.push(dir);
+      const a = path.join(dir, 'a.bin'), b = path.join(dir, 'b.bin');
+      fs.writeFileSync(a, Buffer.alloc(4096, 0x5a));
+      fs.writeFileSync(b, Buffer.alloc(4096, 0x5a));
+      const h = taskRunner.startTask('dedupHardlink', { groups: [{ size: 4096, files: [{ path: a, size: 4096 }, { path: b, size: 4096 }] }] });
+      assert(h.cancellable === false && h.readOnly === false, 'mutating 任务应不可取消');
+      assert(h.cancel() === false, 'cancel() 对 mutating 任务必须返回 false（不得中途硬杀）');
+      const hr = await h.promise;
+      assert(hr && hr.ok === true && hr.hardlinked === 1 && Array.isArray(hr.victims) && hr.victims.length === 1,
+        'mutating 硬链接任务应成功并返回 victims：' + JSON.stringify(hr));
+      assert(fs.statSync(a).nlink === 2 || fs.statSync(b).nlink === 2, '硬链接应已建立（nlink=2）');
+      const rb = await taskRunner.runTask('dedupRollback', { entries: dedupLib.readDedupMap().entries });
+      assert(rb && rb.ok === true && rb.restored === 1 && rb.okPaths.length === 1,
+        'mutating 回滚任务应还原 1 个：' + JSON.stringify(rb));
+      assert(fs.statSync(a).nlink === 1 && fs.statSync(b).nlink === 1, '回滚后应为独立副本');
+
+      // clean（只读预览路径也走 worker，但绝不删除文件）
+      const emptyDir = path.join(dir, 'empty');
+      fs.mkdirSync(emptyDir);
+      auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [dir] }, suggestions: [], emptyDirSample: [emptyDir] });
+      const c = await taskRunner.runTask('clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true, reportPath: auditLib.reportFile() });
+      assert(c && c.ok === true && c.dryRun === true, 'worker clean dry-run 应成功：' + JSON.stringify(c));
+      assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
+
+      // organizeApply：源不在扫描根 → 在移动前被拒绝；organizeRollback：无记录 → 明确失败
+      const orgBad = await taskRunner.runTask('organizeApply', { items: [{ src: path.join(dir, 'loose'), dst: 'C:\\整理区\\其他\\loose', bytes: 0, kind: 'dir' }], roots: [path.join(dir, 'other-root')] });
+      assert(orgBad && orgBad.ok === false && /扫描范围/.test(orgBad.error || ''), 'organizeApply 应拒绝扫描范围外的源：' + JSON.stringify(orgBad));
+      try { fs.unlinkSync(auditLib.mapFile()); } catch (e) { /* ignore */ }
+      const orgRb = await taskRunner.runTask('organizeRollback', {});
+      assert(orgRb && orgRb.ok === false && /没有可回滚/.test(orgRb.error || ''), 'organizeRollback 无记录应明确失败：' + JSON.stringify(orgRb));
+      n++;
+    }
   } finally {
     for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
     try { taskRunner.killActiveSync(); } catch (e) { /* ignore */ }
   }
-  console.log('PASS task-runner.js（' + n + ' 组断言：allowlist只读/worker协议/往返/错误/超时/取消/TaskRegistry）');
+  console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行）');
 }
 
 main().catch(function (e) {

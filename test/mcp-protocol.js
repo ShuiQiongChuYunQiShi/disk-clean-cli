@@ -90,7 +90,7 @@ function synthReport() {
 }
 
 // ---------- 进程内协议夹具 ----------
-function makeHarness() {
+function makeHarness(opts) {
   const input = new PassThrough();
   const output = new PassThrough();
   const pending = new Map();
@@ -114,24 +114,24 @@ function makeHarness() {
     }
   });
   const server = createServer({
-    tools: tools(),
+    tools: (opts && opts.tools) || tools(),
     serverInfo: { name: SERVER_INFO.name, version: SERVER_INFO.version },
     input: input,
     output: output,
     log: function () {},
   });
   let nextId = 1;
-  function rpc(method, params) {
-    const id = nextId++;
+  function rpcWithId(id, method, params) {
     return new Promise(function (resolve, reject) {
       const t = setTimeout(function () { reject(new Error('timeout: ' + method)) }, 30000);
       pending.set(id, function (m) { clearTimeout(t); resolve(m) });
       server.handleLine(JSON.stringify({ jsonrpc: '2.0', id: id, method: method, params: params }));
     });
   }
+  function rpc(method, params) { return rpcWithId(nextId++, method, params); }
   function raw(text) { server.handleLine(text) }
   function settle() { return new Promise(function (r) { setTimeout(r, 50) }) }
-  return { server: server, rpc: rpc, raw: raw, settle: settle, rawLines: rawLines };
+  return { server: server, rpc: rpc, rpcWithId: rpcWithId, raw: raw, settle: settle, rawLines: rawLines };
 }
 
 // 取 tools/call 的文本载荷（JSON.stringify(value,null,2)）
@@ -587,7 +587,7 @@ async function main() {
       assert(Array.isArray(list.jobs) && list.jobs.some(function (j) { return j.jobId === job.jobId; }) &&
         Array.isArray(list.kinds) && list.kinds.indexOf('similar') >= 0, 'A13 disk_job list 应包含任务与 kinds');
       const badKind = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'start', kind: 'clean' } }));
-      assert(/未知或不允许/.test(badKind.error || ''), 'A13 disk_job 不得接受 mutating 任务：' + JSON.stringify(badKind));
+      assert(/未知或不允许|只读任务才允许后台执行/.test(badKind.error || ''), 'A13 disk_job 不得接受 mutating 任务：' + JSON.stringify(badKind));
       const badCmd = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'nuke' } }));
       assert(/未知命令/.test(badCmd.error || ''), 'A13 disk_job 未知 cmd 应拒绝');
       // 既有只读长工具也走子进程，但响应字段保持旧形状
@@ -675,6 +675,75 @@ async function main() {
     } finally {
       rmrf(sdir);
     }
+  }
+
+  // A15. R4：progress 通知（仅在有 progressToken 时）与 notifications/cancelled
+  {
+    const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    let cancelledSeen = false;
+    const stubTools = [
+      {
+        name: 'disk_stub_progress',
+        description: 'stub tool for MCP progress protocol testing (not a product tool)',
+        inputSchema: { type: 'object', properties: {}, required: [] },
+        annotations: { destructiveHint: false },
+        handler: async function (args, ctx) {
+          for (let i = 1; i <= 3; i++) {
+            if (ctx.progress) ctx.progress(i, 3, 'step ' + i);
+            // 进度通知按 token 节流（100ms），步间隔大于节流窗口才能观察到每一步
+            await sleep(120);
+          }
+          return { ok: true, hadProgress: !!ctx.progress };
+        },
+      },
+      {
+        name: 'disk_stub_slow',
+        description: 'stub cancellable tool for MCP cancellation testing (not a product tool)',
+        inputSchema: { type: 'object', properties: {}, required: [] },
+        annotations: { destructiveHint: false },
+        handler: async function (args, ctx) {
+          return await new Promise(function (resolve) {
+            const timer = setTimeout(function () { resolve({ ok: true, finished: true }); }, 5000);
+            if (ctx.signal) {
+              ctx.signal.addEventListener('abort', function () {
+                cancelledSeen = true;
+                clearTimeout(timer);
+                resolve({ ok: false, cancelled: true });
+              });
+            }
+          });
+        },
+      },
+    ];
+    const h2 = makeHarness({ tools: stubTools });
+    const progressMsgs = function () {
+      return h2.rawLines.map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } })
+        .filter(function (m) { return m && m.method === 'notifications/progress'; });
+    };
+    const r1 = await h2.rpc('tools/call', { name: 'disk_stub_progress', arguments: {}, _meta: { progressToken: 'tok-1' } });
+    assert(r1.result && !r1.result.isError, 'A15 带 token 的调用应成功');
+    const p1 = progressMsgs();
+    assert(p1.length >= 1 && p1.every(function (m) { return m.params.progressToken === 'tok-1'; }) &&
+      p1.some(function (m) { return m.params.progress === 3 && m.params.total === 3; }),
+      'A15 有 progressToken 时应发送 notifications/progress：' + JSON.stringify(p1));
+    const before = progressMsgs().length;
+    const r2 = await h2.rpc('tools/call', { name: 'disk_stub_progress', arguments: {} });
+    assert(r2.result && !r2.result.isError, 'A15 无 token 调用应成功');
+    await sleep(120);
+    assert(progressMsgs().length === before, 'A15 没有 progressToken 时不得发送进度通知');
+    const r2j = JSON.parse(r2.result.content[0].text);
+    assert(r2j.hadProgress === false, 'A15 无 token 时 handler 不应拿到 progress 函数');
+
+    // 取消：requestId 对应的调用中止，且按规范不再回复；队列仍可继续
+    h2.rpcWithId(50, 'tools/call', { name: 'disk_stub_slow', arguments: {} }).catch(function () { /* 被取消时不回复 */ });
+    await sleep(150);
+    h2.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 50 } }));
+    await sleep(300);
+    assert(cancelledSeen === true, 'A15 notifications/cancelled 应通过 AbortSignal 中止 handler');
+    const replied50 = h2.rawLines.some(function (l) { try { return JSON.parse(l).id === 50; } catch (e) { return false; } });
+    assert(replied50 === false, 'A15 被取消的请求不应再发送响应');
+    const ping2 = await h2.rpc('ping', {});
+    assert(ping2.result && typeof ping2.result === 'object', 'A15 取消后队列应继续可用');
   }
 
   // ================= B. 真实入口子进程 =================

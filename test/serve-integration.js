@@ -21,6 +21,11 @@ const repo = path.join(__dirname, '..');
   assert(/crypto\.timingSafeEqual\(/.test(serveSrc), 'serve token 比较必须使用 timingSafeEqual');
   assert(/!host \|\|/.test(serveSrc) && /forbidden host/.test(serveSrc), 'serve 必须拒绝缺失/伪造 Host');
   assert(/r\.methods && r\.methods\.indexOf\(m\) < 0/.test(serveSrc), 'serve 路由必须声明并校验 HTTP method');
+  // R3：mutating 重任务必须经 taskRunner 子进程执行（前者不可硬杀）。
+  // 行为层只能观察到“任务成功且事件循环可响应”，所以接线本身在这里静态锁定。
+  for (const k of ['clean', 'dedupHardlink', 'organizeApply', 'organizeRollback']) {
+    assert(new RegExp("runTask\\('" + k + "'").test(serveSrc), 'serve 的 mutating 任务必须走子进程：' + k);
+  }
 }
 
 function req(port, pathname, opts) {
@@ -430,6 +435,42 @@ function rawHttp(port, requestText) {
         '损坏配置 GET /api/config 应返回默认值 + warning，实际 ' + r.status + ' ' + r.body.slice(0, 160));
       r = await postJson('/api/config', { action: 'reset' });
       assert(r.status === 200, 'config reset 应修复损坏配置，实际 ' + r.status);
+    }
+
+    // 7m. R3：mutating 任务（硬链接合并/回滚）经子进程执行且效果正确，期间 /api/health 可响应。
+    //     说明：扫描阶段本身也是子进程，因此这里的 !hlDone 只证明事件循环在任务期间可响应；
+    //     “mutating 分支必须走子进程、且不可取消”另由静态锁定（顶部）与 test/task-runner.js 保证。
+    {
+      const mdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mut-slow-'));
+      try {
+        const big = Buffer.alloc(16 * 1024 * 1024, 0x42);
+        for (let i = 0; i < 10; i++) fs.writeFileSync(path.join(mdir, 'f' + i + '.bin'), big);
+        const scanRes = await postJson('/api/dedup', { roots: [mdir], minBytes: 1, hardlink: false });
+        const sj = JSON.parse(scanRes.body || '{}');
+        assert(scanRes.status === 200 && sj.ok && sj.groups && sj.groups.length === 1,
+          'R3 预备扫描应发现 1 组：' + scanRes.body.slice(0, 160));
+        let hlDone = false;
+        let hlMs = 0;
+        const t0 = Date.now();
+        const hlP = postJson('/api/dedup', { roots: [mdir], minBytes: 1, hardlink: true, dryRun: false, groups: [sj.groups[0]] })
+          .then(function (res) { hlDone = true; hlMs = Date.now() - t0; return res; });
+        await new Promise(function (r) { setTimeout(r, 30); });
+        const h0 = Date.now();
+        const hres = await req(port, '/api/health');
+        const healthMs = Date.now() - h0;
+        assert(hres.status === 200, 'mutating 任务期间 /api/health 应 200，实际 ' + hres.status);
+        assert(!hlDone, 'mutating 任务结束前 /api/health 应先返回（同步实现会等任务完成）health=' + healthMs + 'ms hl=' + (Date.now() - t0) + 'ms');
+        const hlRes = await hlP;
+        const hj = JSON.parse(hlRes.body || '{}');
+        assert(hlRes.status === 200 && hj.ok && hj.hardlinked === 9 && hj.failed === 0,
+          '硬链接子进程任务应合并 9 个：' + hlRes.body.slice(0, 200));
+        assert(hlMs > healthMs, '硬链接任务耗时应大于 health 响应（' + hlMs + 'ms vs ' + healthMs + 'ms）');
+        const rbRes = await postJson('/api/dedup', { rollback: true });
+        const rj = JSON.parse(rbRes.body || '{}');
+        assert(rbRes.status === 200 && rj.ok && rj.restored === 9, '回滚子进程任务应还原 9 个：' + rbRes.body.slice(0, 200));
+      } finally {
+        try { fs.rmSync(mdir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
     }
 
     // 7. Forged Host -> 403
