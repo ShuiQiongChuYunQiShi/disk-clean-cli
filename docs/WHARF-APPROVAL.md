@@ -14,6 +14,12 @@
 
 两者都通过 `scripts/approval.js check` 校验，`scripts/publish-release.ps1` 第 0 步的硬门禁不变：
 
+> **第三种渠道：`--session`。** `approval.js confirm` 还接受 `--session`：批准人已在**会话里**明确同意
+> （例如"批准发布 v0.10.0"），不必在本机键盘再输入一次版本号。审批文件会如实写
+> `channel: "session"`，每次 `check` 都显示渠道。它不是旁路开关——审批仍必须存在、绑定产物哈希、
+> 并由人给出同意；但"同意从哪来"本机无法验证，所以只应在人确实明确同意时使用，
+> 且发布记录要能追溯到那句同意（见 `scripts/approval.js:132-161`）。
+
 ```powershell
 # 命令行审批
 powershell -File scripts/publish-release.ps1 <版本>

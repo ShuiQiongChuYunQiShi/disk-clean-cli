@@ -43,6 +43,19 @@ assert(prereqLine >= 0 && prereqLine < docsGate,
 assert(/if \(\$docsGate\.code -ne 0\)/.test(src) && /Fail \("Release blocked: release docs gate failed/.test(src),
   '发布文档门禁失败必须 Fail 退出，不得继续发布');
 
+// ---- 1c. static shape: a released tag must not be republished by accident ----
+// The upload uses --clobber, so without these checks a rerun on newer HEAD could replace
+// the assets of an already-released version while the tag still points at the old commit.
+assert(/\[switch\]\$Rerelease/.test(src), 'publish-release.ps1 必须提供显式的 -Rerelease 开关');
+assert(/if \(-not \$Rerelease -and \$tagCommit -ne \$headCommit\)/.test(src),
+  '发布前必须断言 tag commit == HEAD（除非显式 -Rerelease）');
+assert(/already published/.test(src) && /\$ghNow\.status -eq 'released'/.test(src),
+  '已发布版本（RELEASE-STATUS.json）默认必须拒绝重发');
+assert(/if \(\$Rerelease -and \$buildCommit -ne \$tagCommit\)/.test(src),
+  '重发模式必须要求构建 commit == tag commit（不能把 HEAD 的新构建挂到旧 tag）');
+assert(/update-release-status\.js/.test(src),
+  '发布成功后必须回写 docs/RELEASE-STATUS.json');
+
 // ---- 2. behaviour: the gate really receives check/--version/--wharf-approval ----
 const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';
 const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');

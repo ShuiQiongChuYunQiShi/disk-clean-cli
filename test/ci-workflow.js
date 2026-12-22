@@ -119,23 +119,35 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
 // CHANGELOG 覆盖门禁依赖 git 历史与 tag：build.yml 的 checkout 必须是全历史（fetch-depth: 0）。
 {
   const buildYml = fs.readFileSync(path.join(wfDir, 'build.yml'), 'utf8');
-  assert(/actions\/checkout@[0-9a-f]{40}[\s\S]{0,240}fetch-depth:\s*0/.test(buildYml),
+  // 注释掉的行不是步骤：不剥离注释时，把 `run: npm ci` 改成 `# run: npm ci`
+  // 仍然能匹配正则，门禁就会假绿（注入验证时实际踩到）。
+  const buildCode = buildYml.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert(/actions\/checkout@[0-9a-f]{40}[\s\S]{0,240}fetch-depth:\s*0/.test(buildCode),
     'build.yml 的 checkout 需要 fetch-depth: 0（否则 CHANGELOG 覆盖门禁只能 SKIP，回归会漏掉）');
   // Build provenance attestation: pinned action, job-scoped write perms, CI artifact path.
-  assert(/name:\s*Attest CI-built engine provenance[\s\S]{0,600}uses:\s*actions\/attest-build-provenance@[0-9a-f]{40}/.test(buildYml),
+  assert(/name:\s*Attest CI-built engine provenance[\s\S]{0,600}uses:\s*actions\/attest-build-provenance@[0-9a-f]{40}/.test(buildCode),
     'build.yml 缺少 pin 到 commit SHA 的 attest-build-provenance 步骤');
-  assert(/id-token:\s*write/.test(buildYml) && /attestations:\s*write/.test(buildYml),
+  assert(/id-token:\s*write/.test(buildCode) && /attestations:\s*write/.test(buildCode),
     'build.yml 的 attestation 需要 job 级 id-token: write 与 attestations: write');
-  assert(/subject-path:\s*dist\/disk-clean-win-x64\.exe/.test(buildYml),
+  assert(/subject-path:\s*dist\/disk-clean-win-x64\.exe/.test(buildCode),
     'attestation 的 subject-path 应为 CI 构建的 dist/disk-clean-win-x64.exe');
-  // 必需步骤：只断言结构合法不够，删掉测试/MCP E2E/覆盖率步骤时 workflow 依然"合法"。
+  // 必需步骤：只断言结构合法不够，删掉测试/MCP E2E/覆盖率/构建步骤时 workflow 依然"合法"。
+  // 这里覆盖 build.yml 的全部关键步骤：装依赖、审计、依赖白名单、语法、测试、MCP E2E、
+  // 覆盖率、SEA 构建、指纹断言、attestation、artifact 上传。
   for (const step of [
+    [/run:\s*npm ci/, 'npm ci'],
+    [/run:\s*npm audit --audit-level=high/, 'npm audit'],
+    [/name:\s*Assert runtime dependencies stay on the whitelist/, 'runtime dependency whitelist'],
     [/run:\s*node scripts\/check-syntax\.js/, 'check-syntax'],
     [/run:\s*node test\/all\.js/, 'test/all.js'],
     [/run:\s*node scripts\/mcp-e2e\.js/, 'mcp-e2e.js'],
     [/run:\s*npm run coverage:check/, 'coverage:check'],
+    [/run:\s*powershell[^\n]*build-sea\.ps1/, 'build-sea.ps1'],
+    [/run:\s*node scripts\/fingerprint\.js check/, 'fingerprint check'],
+    [/name:\s*Attest CI-built engine provenance/, 'attestation'],
+    [/name:\s*Upload artifact/, 'artifact upload'],
   ]) {
-    assert(step[0].test(buildYml), 'build.yml 缺少必需步骤：' + step[1]);
+    assert(step[0].test(buildCode), 'build.yml 缺少必需步骤：' + step[1]);
   }
 }
 

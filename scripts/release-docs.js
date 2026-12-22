@@ -188,6 +188,10 @@ function main(argv) {
   const { spawnSync } = require('child_process');
   const root = path.join(__dirname, '..');
   const version = String(args[gi + 1]).replace(/^v/, '');
+  // --for-publish：发布脚本调用时使用。已发布指南不能再作为"新发布"通过。
+  // --rerelease：显式重发同一版本资产的模式，允许已发布指南继续。
+  const forPublish = args.indexOf('--for-publish') >= 0;
+  const rerelease = args.indexOf('--rerelease') >= 0;
   const problems = [];
   let guideText = '';
   let rel = '';
@@ -220,7 +224,13 @@ function main(argv) {
     return 1;
   }
   if (released) {
-    console.log('PASS release-docs: v' + version + ' 指南已标记发布（历史快照），发布状态与指南一致');
+    if (forPublish && !rerelease) {
+      console.log('FAIL release-docs: v' + version + ' 指南已标记发布——已发布版本不能再次作为新发布通过；' +
+        '如确需替换同版本资产，请显式使用 --rerelease 并带新的审批');
+      return 1;
+    }
+    console.log('PASS release-docs: v' + version + ' 指南已标记发布（历史快照），发布状态与指南一致' +
+      (rerelease ? '（重发模式）' : ''));
     return 0;
   }
   const git = function (a) { return spawnSync('git', a, { cwd: root, encoding: 'utf8', timeout: 30000 }); };

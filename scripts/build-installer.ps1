@@ -45,6 +45,11 @@ $setup = Get-ChildItem (Join-Path $dist "disk-clean-setup-$Version.exe") -ErrorA
 if (-not $setup) { throw "installer not found: $dist\disk-clean-setup-$Version.exe (ISCC did not produce it, or the version in .iss differs)" }
 $hash = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLower()
 [System.IO.File]::WriteAllText("$($setup.FullName).sha256", "$hash  $($setup.Name)`n", (New-Object System.Text.UTF8Encoding($false)))
+# Engine embedded in this installer, recorded next to the installer. publish-release.ps1
+# compares it with the engine it is about to upload: if stage/ held an older engine, the
+# installer and the published engine would silently disagree.
+$engineHash = (Get-FileHash -Algorithm SHA256 (Join-Path $stage "engine.exe")).Hash.ToLower()
+[System.IO.File]::WriteAllText("$($setup.FullName).engine.sha256", "$engineHash`n", (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "==> build complete ==" -ForegroundColor Green
 Write-Host ("installer: {0}  ({1:N1} MB)" -f $setup.FullName, ($setup.Length / 1MB))

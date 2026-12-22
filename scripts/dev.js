@@ -271,6 +271,19 @@ function doctor() {
     }
   }
 
+  // --- 源码领先已发布 tag 的距离（未发布能力不能被当成已发布）---
+  {
+    try {
+      const version = require('../lib/version.js').VERSION;
+      const r = run('git', ['rev-list', '--count', 'v' + version + '..HEAD']);
+      if (r.code === 0) {
+        const ahead = parseInt(String(r.out).trim(), 10);
+        if (ahead > 0) rec('warn', '源码领先 tag v' + version, ahead + ' 个提交未发布', '定版发布，或更新 README 的"当前能力"说明');
+        else rec('ok', '源码与 tag v' + version, '无未发布提交', null);
+      }
+    } catch (e) { /* tag 不存在或非 git 仓库：忽略 */ }
+  }
+
   // --- GUI E2E 浏览器可用性（仅提示；gui-e2e 套件缺浏览器会明确失败）---
   {
     const cands = [process.env.DSK_E2E_BROWSER,
@@ -883,7 +896,8 @@ function releaseGuide(version, from, to, force) {
   L.push('node scripts/approval.js confirm --version ' + ver + ' --by "你的名字"');
   L.push('');
   L.push('# 4) 发布（内部再次校验审批 + 指纹 + 哈希；发布后回下载校验）');
-  L.push('powershell -ExecutionPolicy Bypass -File scripts\\publish-release.ps1 ' + ver + ' -PublishNpm');
+  L.push('#    GitHub Release 为默认渠道。npm 渠道当前暂停；确实要发 npm 时再加 -PublishNpm。');
+  L.push('powershell -ExecutionPolicy Bypass -File scripts\\publish-release.ps1 ' + ver);
   L.push('```');
   L.push('');
   L.push('## 五、上线后验证清单');
@@ -891,7 +905,7 @@ function releaseGuide(version, from, to, force) {
   L.push('- [ ] GitHub Release 非 draft，6 个资产齐全（引擎 / 安装器 / 两个 .sha256 / SHA256SUMS.txt / checksums.txt）');
   L.push('- [ ] `checksums.txt` 里的 sha256 与下载下来的 exe 实测一致');
   L.push('- [ ] 下载 exe 后 `disk-clean.exe build-info` 的 commit 等于本次 tag 指向的 commit');
-  L.push('- [ ] `npm view ' + manifest.identity(ver).npmPackage + ' version` 等于 ' + ver);
+  L.push('- [ ] （仅当本次发布 npm）`npm view ' + manifest.identity(ver).npmPackage + ' version` 等于 ' + ver);
   L.push('- [ ] 静默安装安装器成功，GUI 能启动并扫描出结果');
   L.push('- [ ] CI 在 tag 上的 run 绿（CI 只构建与上传 artifact，不创建 Release）');
   L.push('');

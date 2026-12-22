@@ -20,7 +20,7 @@
 #
 # IRON RULE: this file is ALL ASCII. PowerShell 5.1 reads a BOM-less UTF-8 file
 # as ANSI/GBK, which corrupts non-ASCII text into parser errors (issue G46).
-param([string]$ver, [switch]$PublishNpm, [string]$ApprovalFile, [switch]$EnvCheck)
+param([string]$ver, [switch]$PublishNpm, [string]$ApprovalFile, [switch]$EnvCheck, [switch]$Rerelease)
 $ErrorActionPreference = 'Continue'   # native stderr noise must not become a terminating error
 
 # Fail writes to stderr directly instead of using Write-Error. PowerShell 5.1 turns
@@ -199,11 +199,23 @@ Write-Output "release prerequisites present (notes + guide)"
 # RELEASE-STATUS.json must be valid and a pending release guide must be fresh
 # (strict git check: shallow clone / unparseable guide / git failures block).
 Write-Output "==> 0c/7 release docs gate (status JSON + guide freshness)..."
-$docsGate = RunNative $nodeExe @('scripts\release-docs.js', '--check-guide', $ver)
+$docGateArgs = @('scripts\release-docs.js', '--check-guide', $ver)
+if ($Rerelease) { $docGateArgs += '--rerelease' } else { $docGateArgs += '--for-publish' }
+$docsGate = RunNative $nodeExe $docGateArgs
 if ($docsGate.out) { Write-Output $docsGate.out.Trim() }
 if ($docsGate.code -ne 0) {
   Fail ("Release blocked: release docs gate failed for v$ver`n" +
         "  Fix docs/RELEASE-STATUS.json and regenerate the guide: node scripts/dev.js release-guide --version $ver --force")
+}
+
+# 0d) The document-consistency gates that keep "current version" claims honest also run
+# here: a release must not ship while README/skills/CHANGELOG disagree with the code.
+Write-Output "==> 0d/7 docs consistency preflight..."
+$dcGate = RunNative $nodeExe @('test\docs-consistency.js')
+if ($dcGate.out) { Write-Output $dcGate.out.Trim() }
+if ($dcGate.code -ne 0) {
+  Fail ("Release blocked: docs-consistency failed.`n" +
+        "  Fix the reported document drift before publishing.")
 }
 
 # Credentials: process env first, then ~/.disk-clean/credentials.json.
@@ -271,6 +283,19 @@ if (-not $remoteTag) {
 }
 Write-Output "tag $tag is on the remote"
 
+# Reusing a tag for different code would let this script upload HEAD's build under an
+# already-released tag (the upload below uses --clobber). A normal release requires the
+# tag to point at HEAD; -Rerelease is the only exception and it must be built from the tag.
+$tagCommit = ([string](RunNative $gitExe @('rev-list', '-n', '1', $tag)).out).Trim()
+$headCommit = ([string](RunNative $gitExe @('rev-parse', 'HEAD')).out).Trim()
+if (-not $tagCommit -or -not $headCommit) { Fail "cannot resolve tag/HEAD commit (tag=$tagCommit head=$headCommit)" }
+if (-not $Rerelease -and $tagCommit -ne $headCommit) {
+  Fail ("Release blocked: tag $tag points at $tagCommit but HEAD is $headCommit.`n" +
+        "  Do not reuse a released tag for new code: bump the version, commit, and tag the new version.`n" +
+        "  (-Rerelease is only for re-uploading assets of the SAME build, checked out at the tag.)")
+}
+Write-Output "tag commit = $tagCommit (HEAD = $headCommit, rerelease=$Rerelease)"
+
 # ---------- 3) Create the Release (non-draft); skip when it already exists ----------
 Write-Output "==> 3/7 release..."
 $release = GetRelease $tag
@@ -285,6 +310,22 @@ if (Test-Path "docs/RELEASE_NOTES-v$ver.md") {
 }
 
 if ($release) {
+  # An already-published release must not be silently replaced. CI may create a release
+  # on tag push (not yet published), so the decision uses docs/RELEASE-STATUS.json (the
+  # single machine-readable source), not mere existence of the release object.
+  $statusPath = Join-Path $root 'docs\RELEASE-STATUS.json'
+  if (Test-Path $statusPath) {
+    $rsNow = Get-Content $statusPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $ghNow = $rsNow.channels.github
+    if ($ghNow -and $ghNow.status -eq 'released' -and [string]$ghNow.version -eq $ver -and -not $Rerelease) {
+      Fail ("Release blocked: v$ver is already published (RELEASE-STATUS.json: tag $($ghNow.tag), commit $($ghNow.commit)).`n" +
+            "  Refusing to overwrite published assets with --clobber.`n" +
+            "  Bump the version for new code, or pass -Rerelease with a fresh approval to replace v$ver assets.")
+    }
+    if ($ghNow -and $ghNow.status -eq 'released' -and [string]$ghNow.version -eq $ver -and $Rerelease -and [string]$ghNow.commit -ne $tagCommit) {
+      Fail "Rerelease requires RELEASE-STATUS commit ($($ghNow.commit)) to equal tag commit ($tagCommit)"
+    }
+  }
   Write-Output "release $tag already exists (id=$($release.id) draft=$($release.draft))"
   # CI creates a release on tag pushes with GitHub's auto-generated notes.
   # If we have a curated body, overwrite it so the published text is ours.
@@ -347,7 +388,26 @@ Write-Output ("fingerprint OK: v$($fpJson.info.version) commit=$($fpJson.info.co
 
 $engineSha = (Get-FileHash $engineExe -Algorithm SHA256).Hash.ToLower()
 $setupSha = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLower()
+# The installer embeds an engine copy. build-installer.ps1 records that engine's hash
+# next to the installer; if it differs from the engine being published, the installer
+# contains a stale engine and the two release assets disagree.
+$instEngineFp = "$setupExe.engine.sha256"
+if (Test-Path $instEngineFp) {
+  $instSha = (Get-Content $instEngineFp -Raw).Trim().ToLower()
+  if ($instSha -ne $engineSha) {
+    Fail ("installer embeds engine $instSha but dist engine is $engineSha`n" +
+          "  Rebuild the installer (scripts\build-installer.ps1) so both assets come from the same engine.")
+  }
+  Write-Output "installer engine hash matches the published engine"
+} else {
+  Write-Output "WARN $instEngineFp missing: cannot prove the installer embeds this engine (rebuild the installer to generate it)"
+}
 $buildCommit = $fpJson.info.commit
+# A rerelease must upload the build of the tag's own commit, never a newer HEAD build.
+if ($Rerelease -and $buildCommit -ne $tagCommit) {
+  Fail ("Rerelease blocked: build commit $buildCommit != tag commit $tagCommit.`n" +
+        "  Check out the tag and rebuild before re-uploading its assets.")
+}
 $engineName = ManifestName $engineAsset
 $setupName = ManifestName $setupAsset
 $sumsAsset = $manifest.release.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
@@ -474,5 +534,17 @@ if ($PublishNpm) {
 }
 
 Write-Output ""
+# ---------- 8) Update the machine-readable release status ----------
+# RELEASE-STATUS.json is read by doctor, sync-winget, winget-manifest, release-docs and
+# docs-consistency. Nothing wrote it before, so a successful release left it stale.
+Write-Output "==> release status write-back..."
+$upd = RunNative $nodeExe @('scripts\update-release-status.js',
+  '--version', $ver, '--commit', $buildCommit, '--released-at', (Get-Date -Format 'yyyy-MM-dd'),
+  '--engine-name', $engineName, '--engine-sha', $engineSha,
+  '--installer-name', $setupName, '--installer-sha', $setupSha)
+if ($upd.out) { Write-Output $upd.out.Trim() }
+if ($upd.code -ne 0) { Fail "RELEASE-STATUS.json write-back failed (the GitHub Release itself succeeded - update it manually)" }
+Write-Output "RELEASE-STATUS.json updated; commit it together with the release guide backfill."
+
 Write-Output "Publish verified: $tag"
 Write-Output "  https://github.com/$repo/releases/tag/$tag"
