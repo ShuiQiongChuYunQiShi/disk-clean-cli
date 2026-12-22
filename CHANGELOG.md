@@ -13,6 +13,13 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 R：可靠性与架构（执行隔离补齐）
+
+#### Fixed
+- **不存在的扫描根假成功并覆盖报告**（`f374052`）：`engine.run --roots <不存在路径>` 此前 exit 0、0 文件，并把已有报告覆盖成全零（真实验证发现）；现在 walk 前校验所有根，任一根不存在/不可访问即 exit 1 并点名，且不写报告（`--dir` 同样校验）。`skipped` 区分 `missing`（ENOENT/ENOTDIR）与 `permission`。
+- **引擎进程内并发串号**（`f374052`）：`engine-core` 是模块级状态，旧实现只靠 serve 自己的锁；现在 `run()` 在引擎层用 promise 链串行，CLI/MCP/serve/schedule 都受益。并发两个不同树的 run 不再互相覆盖 `summary.roots`/文件数。
+- **`dev.js doctor` 崩溃**（`ced0b21`）：发布状态重构后 `currentVersion` 未定义导致 doctor 抛 ReferenceError；已恢复并在真实环境验证。
+
 ### 2026-12-22 可靠性底座 + 测量补盲（状态并发 / serve 覆盖率与契约 / GUI i18n 与错误态）
 
 #### Added
