@@ -13,6 +13,31 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V4：发布链可信（`4635e07`）
+
+#### Fixed
+- **已发布版本可被重发覆盖资产**（`4635e07`）：`publish-release.ps1` 在 tag 段后断言 `tag commit == HEAD`
+  （除非显式 `-Rerelease`）；当 `docs/RELEASE-STATUS.json` 显示该版本已发布时默认拒绝重发；
+  新增 `-Rerelease` 且要求构建 commit == tag commit（不能把 HEAD 的新构建挂到旧 tag）。
+  `release-docs.js` 新增 `--for-publish`（已发布指南不得作为新发布通过）与 `--rerelease` 模式。
+- **发布路径不跑文档门禁**（`4635e07`）：发布前置新增 `test/docs-consistency.js`（0d）。
+- **`RELEASE-STATUS.json` 只读不写**（`4635e07`）：新增 `scripts/update-release-status.js`，
+  发布成功后自动回写 GitHub 渠道与资产 sha256（写前用 `lib/release-status.js` 校验）；
+  npm/WinGet 保持原状，不因 GitHub 发布被改写。
+- **CI 必需步骤门禁只断言 4 项**（`4635e07`）：扩展为全部关键步骤（`npm ci`、audit、依赖白名单、
+  语法、全量测试、MCP E2E、覆盖率、SEA 构建、指纹、attestation、artifact 上传），
+  并先剥离 YAML 注释（注入验证发现：注释掉 `npm ci` 时旧门禁仍绿）。
+- **安装器不绑定引擎**（`4635e07`）：`build-installer.ps1` 在旁边记录内嵌引擎 sha256
+  （`<setup>.engine.sha256`）；`publish-release.ps1` 存在该文件时强制与待发布引擎一致（缺失时 WARN）。
+- **release-guide 模板默认 `-PublishNpm`**（`4635e07`）：默认 GitHub-only，npm 为显式开关；
+  npm 验证项标为"仅当本次发布 npm"。
+- **`--session` 审批渠道未文档化**（`4635e07`）：`docs/WHARF-APPROVAL.md` 披露其存在、风险与追溯要求。
+- **doctor 不显示源码领先 tag**（`4635e07`）：新增提示（N 个提交未发布），避免把主干能力当成已发布。
+
+> 注入验证：关掉 tag==HEAD 断言 → `release-gate-args` 必红；注释掉 `npm ci` → `ci-workflow` 必红
+> （并据此修复了门禁自身的注释绕过）。`-EnvCheck` 通过；`release-docs --for-publish` 对 v0.9.0 失败、
+> `--rerelease` 通过；`update-release-status` 正例成功、错版本被拒；`node test/all.js` 44/44。
+
 ### 2026-12-22 版本 V3：测试假绿与覆盖率门禁（`e37569c`）
 
 #### Fixed
