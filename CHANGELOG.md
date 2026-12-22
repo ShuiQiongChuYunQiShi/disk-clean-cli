@@ -13,6 +13,24 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V5：文档口径与门禁（`f7414ea`）
+
+#### Fixed
+- **README 版本段混入未发布能力**（`f7414ea`）：v0.9.0 段（中英）改回该 tag 的事实（15 个 MCP 工具）；
+  顶部语言声明明确"双语仅主干（未发布），v0.9.0 Release 的 CLI 仍为中文"；主干能力说明保留在现状段。
+- **散文计数漂移**（`f7414ea`）：`CAPABILITY-MATRIX`/`tools.js` 注释的"16 个工具"、
+  `RELEASE-PLAYBOOK` 的"15 个工具 / 9 Tab / 覆盖率 67%"、`release-sop` 的"15 个工具"、
+  `gui-development` 的"14 个 JS"改为不写易漂移的数字（以实现/矩阵为准）。
+- **现状声明同步**（`f7414ea`）：README 命令表补 `recycle list/restore`；GUI 高级页列表补"问题文件"；
+  ROADMAP 的"零 npm 运行时依赖"标注为历史目标；AGENTS 更新日期、版本状态与文档地图（加入 `RELEASE-STATUS.json`）。
+
+#### Added
+- **版本段门禁 C9**（`f7414ea`）：README 的 v<tag> 段中出现的每个 `disk_*` 必须存在于该 tag
+  （`git show <tag>:lib/mcp/tools.js`），工具计数必须等于 tag 的工具数；"当前值"检查改为跳过版本段。
+- **GUI 计数门禁 C7**（`f7414ea`）：`index.html` 的实际脚本数与高级视图集合必须与 `gui-development` 文档一致。
+
+> 注入验证：把 `disk_oddities` 放回 v0.9.0 段 → C9 必红；把 JS 数改回 14 → C7 必红。
+
 ### 2026-12-22 版本 V4：发布链可信（`4635e07`）
 
 #### Fixed
