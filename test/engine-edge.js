@@ -90,6 +90,57 @@ async function main() {
     }
     console.log('edge OK: totalFiles=' + out.summary.totalFiles +
       ' skipped=' + JSON.stringify(out.summary.skipped));
+
+    // ---- R1：不存在的扫描根必须失败，且不得覆盖已有报告 ----
+    {
+      const sentinel = path.join(root, 'sentinel-report.json');
+      fs.writeFileSync(sentinel, '{"keep":1}', 'utf8');
+      const missing = path.join(root, '__no_such_dir__');
+      const r1 = await engine.run(['--roots', missing, '--report', sentinel]);
+      assert(r1.exitCode === 1, '不存在的扫描根必须 exit 1，实际 ' + r1.exitCode);
+      assert(/扫描根不存在或不可访问/.test(r1.error || '') && r1.error.indexOf(missing) >= 0,
+        '错误必须点名不存在的根，实际：' + r1.error);
+      assert(fs.readFileSync(sentinel, 'utf8') === '{"keep":1}', '不存在的根不得覆盖已有报告');
+      const r2 = await engine.run(['--roots', root + ';' + missing, '--report', sentinel]);
+      assert(r2.exitCode === 1 && r2.error.indexOf(missing) >= 0,
+        '有效+无效混合根也必须整体失败并列出无效根，实际 ' + r2.exitCode + ' ' + r2.error);
+      const r3 = await engine.run(['--dir', missing]);
+      assert(r3.exitCode === 1 && /扫描目录不存在/.test(r3.error || ''), '--dir 不存在也必须失败，实际 ' + r3.exitCode);
+    }
+
+    // ---- R1：子目录缺失计入 skipped.missing 而不是 permission ----
+    {
+      const outDir = path.join(root, 'Users', 'Test', 'Documents', 'out');
+      fs.mkdirSync(outDir, { recursive: true });
+      const res2 = await engine.run(['--roots', outDir, '--suggest']);
+      const sk = res2.data.summary.skipped;
+      assert(sk && sk.missing === 0 && sk.permission === 0, '正常目录不应有 missing/permission：' + JSON.stringify(sk));
+    }
+
+    // ---- R2：同一进程并发 run 必须串行，各自结果不得串号 ----
+    {
+      const treeA = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-conc-a-'));
+      const treeB = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-conc-b-'));
+      try {
+        for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(treeA, 'a' + i + '.txt'), 'a');
+        for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(treeB, 'b' + i + '.txt'), 'b');
+        const [ra, rb] = await Promise.all([
+          engine.run(['--roots', treeA, '--suggest']),
+          engine.run(['--roots', treeB, '--suggest']),
+        ]);
+        const rootsA = (ra.data.summary.roots || []).map(function (x) { return path.resolve(x); });
+        const rootsB = (rb.data.summary.roots || []).map(function (x) { return path.resolve(x); });
+        assert(rootsA.length === 1 && rootsA[0] === path.resolve(treeA),
+          '并发 run A 的 roots 串号：' + JSON.stringify(rootsA) + ' 期望 ' + treeA);
+        assert(rootsB.length === 1 && rootsB[0] === path.resolve(treeB),
+          '并发 run B 的 roots 串号：' + JSON.stringify(rootsB) + ' 期望 ' + treeB);
+        assert(ra.data.summary.totalFiles === 300 && rb.data.summary.totalFiles === 5,
+          '并发 run 文件数串号：A=' + ra.data.summary.totalFiles + ' B=' + rb.data.summary.totalFiles);
+      } finally {
+        try { fs.rmSync(treeA, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        try { fs.rmSync(treeB, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
   } finally {
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch (e) {}
   }
