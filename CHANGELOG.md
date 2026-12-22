@@ -13,6 +13,29 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V3：测试假绿与覆盖率门禁（`e37569c`）
+
+#### Fixed
+- **套件注册门禁可被注释绕过**（`e37569c`）：`docs-consistency` 的注册提取与 `test/all.js` 的 T1 隔离自检
+  现在先剥离 JS 注释（新增 `test/_source.js`）再匹配。数组内注释掉的套件、注释里写的 `_isolate`
+  不再被当作"已注册/已隔离"。
+- **真实状态守门只看 `~/.disk-clean`**（`e37569c`）：`_home-guard` 同时快照
+  `%LOCALAPPDATA%\disk-clean` 与 `%APPDATA%\disk-clean`（跳过 GUI 的 webview2 目录），
+  写到应用数据目录的测试污染不再隐身；分类按根前缀归一。
+- **覆盖率关键模块盲区**（`e37569c`）：`KEY_FILES` 纳入 `lib/mcp/token.js` 90、`lib/dedup.js` 80、
+  `lib/recyclebin.js` 55、`lib/restore.js` 80、`lib/audit.js` 90、`bin/disk-clean.js` 50；
+  `untracked` 对 `bin`/`scripts` 也递归枚举（子目录里完全未测量的文件不再从门禁消失）；
+  顶部 67% 的陈旧注释改为 76%。校准与原始输出记录在 `docs/COVERAGE-BASELINE.md`。
+- **死配置门禁按短键名全局匹配**（`e37569c`）：改为按父链属性访问、`.key` 属性或解构键判定；
+  同名的无关标识符不再让未接线配置项被判为"已接线"。
+- **`gui-smoke` 使用固定端口段**（`e37569c`）：改为 `--port 0` 并从 `DSK_SERVE_URL` 解析实际端口，
+  并发运行套件时不再撞端口假红。
+- **`_isolate` 清理失败完全静默**（`e37569c`）：改为在 stderr 告警，临时目录残留可见。
+
+> 注入验证：注释掉一个已注册套件 → `docs-consistency` 必红；注释掉 `oddities` 的
+> `require('./_isolate.js')` → T1 自检必红（全量 43/44）。还原后 `node test/all.js` 44/44，
+> `coverage` 78.95% ≥ 76%。
+
 ### 2026-12-22 版本 V2：执行隔离语义（`86796a7`）
 
 #### Fixed
