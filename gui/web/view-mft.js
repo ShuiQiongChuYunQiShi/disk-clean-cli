@@ -14,7 +14,14 @@
     var driveSel = el('select', 'input');
     driveSel.setAttribute('aria-label', t('mft.driveLabel'));
     var goBtn = el('button', 'btn primary', t('mft.runBtn'));
-    row.appendChild(driveSel); row.appendChild(goBtn);
+    // 增量缓存默认开启：勾选后强制全量重读 $MFT（--refresh 的 GUI 等价物）。
+    var refreshWrap = el('label', 'row gap');
+    var refreshBox = el('input');
+    refreshBox.type = 'checkbox';
+    refreshBox.id = 'mftRefresh';
+    refreshWrap.appendChild(refreshBox);
+    refreshWrap.appendChild(el('span', 'muted', t('mft.ignoreCache')));
+    row.appendChild(driveSel); row.appendChild(goBtn); row.appendChild(refreshWrap);
     box.appendChild(row);
     var fillDrives = function (list) {
       driveSel.innerHTML = '';
@@ -34,7 +41,7 @@
       var loading = el('div', 'notice', t('mft.scanning'));
       loading.setAttribute('role', 'status');
       box.appendChild(loading);
-      api('/api/mftscan', { drive: driveSel.value }).then(function (j) {
+      api('/api/mftscan', { drive: driveSel.value, refresh: !!refreshBox.checked }).then(function (j) {
         goBtn.disabled = false;
         box.innerHTML = '';
         box.appendChild(row);

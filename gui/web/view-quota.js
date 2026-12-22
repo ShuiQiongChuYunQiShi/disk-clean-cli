@@ -14,7 +14,14 @@
     var driveSel = el('select', 'input');
     driveSel.setAttribute('aria-label', t('quota.driveLabel'));
     var goBtn = el('button', 'btn primary', t('quota.runBtn'));
-    row.appendChild(driveSel); row.appendChild(goBtn);
+    // 增量缓存默认开启：这个勾选项让用户主动要求“忽略缓存、全量重扫”。
+    var refreshWrap = el('label', 'row gap');
+    var refreshBox = el('input');
+    refreshBox.type = 'checkbox';
+    refreshBox.id = 'quotaRefresh';
+    refreshWrap.appendChild(refreshBox);
+    refreshWrap.appendChild(el('span', 'muted', t('quota.ignoreCache')));
+    row.appendChild(driveSel); row.appendChild(goBtn); row.appendChild(refreshWrap);
     box.appendChild(row);
     var out = el('div', '');
     box.appendChild(out);
@@ -36,7 +43,7 @@
       var loading = el('div', 'notice', t('quota.loading', { drive: drive }));
       loading.setAttribute('role', 'status');
       out.appendChild(loading);
-      api('/api/quota', { drive: drive }).then(function (j) {
+      api('/api/quota', { drive: drive, refresh: !!refreshBox.checked }).then(function (j) {
         goBtn.disabled = false;
         out.innerHTML = '';
         var total = j.users.reduce(function (s, u) { return s + u.bytes; }, 0) + (j.systemBytes || 0);

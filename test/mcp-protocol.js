@@ -194,6 +194,11 @@ async function main() {
   assert(byName.disk_scan.inputSchema.properties.mft &&
     byName.disk_scan.inputSchema.properties.mft.type === 'boolean',
     'A3 disk_scan 应有可选 mft 布尔参数');
+  // 版本 L：MFT 增量缓存的 refresh 开关必须在三个入口都可选（默认 false = 用缓存）
+  for (const toolName of ['disk_scan', 'disk_mftscan', 'disk_quota']) {
+    const prop = byName[toolName] && byName[toolName].inputSchema.properties.refresh;
+    assert(prop && prop.type === 'boolean', 'A3 ' + toolName + ' 应有可选 refresh 布尔参数');
+  }
   assert(/决策/.test(byName.disk_scan.description) && /MFT/.test(byName.disk_scan.description),
     'A3 disk_scan 描述应说明 MFT 概览不作清理决策');
   assert(byName.disk_clean.annotations.destructiveHint === true, 'A3 disk_clean 破坏性');

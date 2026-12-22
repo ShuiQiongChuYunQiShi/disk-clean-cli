@@ -187,6 +187,12 @@ const REQUIRED_APIS = [
       assert(/openReportHistory/.test(read('home-scan.js')) && /\/api\/reports/.test(read('home-scan.js')),
         'GUI 主页应能打开报告历史（/api/reports 不再是孤儿端点）');
       assert(/driveSel/.test(read('view-quota.js')), '配额页应提供盘符选择并显示当前卷');
+      // 增量缓存（版本 L）：MFT/配额页的「忽略缓存」勾选必须真的进入请求体，
+      // 否则用户勾了却被静默忽略（比没有这个开关更糟）。
+      assert(/id = 'mftRefresh'/.test(read('view-mft.js')) && /refresh: !!refreshBox\.checked/.test(read('view-mft.js')),
+        'MFT 页必须有「忽略缓存」勾选并作为 refresh 传给 /api/mftscan');
+      assert(/id = 'quotaRefresh'/.test(read('view-quota.js')) && /refresh: !!refreshBox\.checked/.test(read('view-quota.js')),
+        '配额页必须有「忽略缓存」勾选并作为 refresh 传给 /api/quota');
       assert(/confirmModal\(t\('sched\.deleteTitle'\)/.test(read('view-schedule.js')), '删除定时任务需二次确认');
       assert(/step\.replace|\/rep\.delN\/\.replace/.test(read('home-report.js')) === false && /rep\.removeCopies/.test(read('home-report.js')),
         '重复文件表头不得再把 {n} 替换成空串');

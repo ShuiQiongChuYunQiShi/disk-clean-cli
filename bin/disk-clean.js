@@ -130,6 +130,14 @@ function col(code, s) { return useColor() ? code + s + C.reset : s }
 let CLI_LANG = 'zh';
 function L(zh, vars) { return i18nLib.cliText(zh, CLI_LANG, vars); }
 
+// MFT 派生命令（mftscan/quota/scan 概览）的缓存模式行：必须如实显示走了哪条路径。
+function cacheText(c) {
+  if (!c) return '';
+  if (c.mode === 'hit') return L('  缓存: 命中（未重读 MFT）');
+  if (c.mode === 'incremental') return L('  缓存: 增量（重放 {n} 条变更）', { n: c.dirtyRecords || 0 });
+  return L('  缓存: 全量（{reason}）', { reason: c.reason || 'n/a' });
+}
+
 // parseOpts 已抽到 lib/cli-args.js（显式布尔/值选项表，单测见 test/cli-and-config.js）。
 
 // ---------- 命令: scan ----------
@@ -144,6 +152,8 @@ async function cmdScan(o) {
   if (o.values.config) argv.push('--config', o.values.config);
   if (o.values.lang) argv.push('--lang', o.values.lang);
   if (o.flags['no-mft']) argv.push('--no-mft');
+  // --refresh：MFT 概览忽略增量缓存，强制全量重读（walk 本来就不读缓存）。
+  if (o.flags.refresh) argv.push('--refresh');
   argv.push('--report', reportPath, '--progress', progressPath);
   // ---- E6：扫描前把"将要扫描什么"说清楚 ----
   // 扫描是只读的，但**范围搞错**的代价很实在：以为在扫 D 盘、实际把 C 盘也遍历了一遍
@@ -725,9 +735,10 @@ async function cmdQuota(o) {
   if (!drive) return fail(L('无效盘符: ') + o._[0], L('形如 C: 或 D:'));
   if (!explicit) console.error(col(C.yellow, L('未指定盘符，使用默认 C:（用法: disk-clean quota [盘符]）')));
   console.log(col(C.cyan, L('▶ 配额分析: ')) + col(C.bold, drive) + L('  (基于 MFT 直读, 需管理员)'));
-  const r = quotaLib.analyze(drive);
+  const r = quotaLib.analyze(drive, { refresh: o.flags.refresh });
   if (!r.ok) return fail(r.error + L('（需要管理员权限且为 NTFS 卷）'));
   console.log(col(C.green, '✔ ' + L('MFT 扫描完成 ({sec}s, {n} 条记录)', { sec: (r.elapsedMs / 1000).toFixed(1), n: r.mftRecords })));
+  if (r.cache) console.log(col(C.gray, cacheText(r.cache)));
   const total = r.users.reduce(function(s, u) { return s + u.bytes; }, 0) + r.systemBytes;
   console.log('  ' + L('卷总量: {bytes}  系统/其他: {sys}', { bytes: fmtBytes(total), sys: fmtBytes(r.systemBytes) }));
   console.log('');
@@ -783,10 +794,11 @@ async function cmdMftScan(o) {
   if (!drive) return fail(L('用法: disk-clean mftscan <盘符>（如 D:；仅 NTFS，需管理员权限）'));
   console.log(col(C.cyan, L('▶ MFT 直读扫描: ') + col(C.bold, drive)));
   const t0 = Date.now();
-  const r = mftLib.scan(drive);
+  const r = mftLib.scan(drive, { refresh: o.flags.refresh });
   if (!r.ok) return fail(r.error + L('（需要管理员权限且为 NTFS 卷）'));
   const s = r.summary;
   console.log(col(C.green, '✔ ' + L('扫描完成  ({sec}s)', { sec: ((Date.now() - t0) / 1000).toFixed(1) })));
+  if (r.cache) console.log(col(C.gray, cacheText(r.cache)));
   console.log('  ' + drive + '  ' + L('总大小: {bytes}  文件: {files}  目录: {dirs}', { bytes: fmtBytes(s.totalBytes), files: s.totalFiles, dirs: s.totalDirs }));
   console.log('  ' + L('MFT 记录: {n}（含系统文件 {sys}）  扫描时间: {at}', { n: s.mftRecords, sys: s.sysFiles, at: s.scannedAt }));
   console.log('');
@@ -1046,6 +1058,7 @@ function help() {
   console.log(L('  scan [roots...]            扫描磁盘/目录，生成报告 (JSON+Markdown)'));
   console.log(L('                              示例: disk-clean scan C:\\ D:\\'));
   console.log(L('      --no-mft               关闭默认的 MFT 概览预扫（单盘符根默认尝试）'));
+  console.log(L('      --refresh              忽略 MFT 增量缓存，强制全量重读（mftscan/quota/scan 概览）'));
   console.log(L('  report [file]              读取报告并渲染 (终端 + Markdown)'));
   console.log(L('      --history              列出报告历史（每次扫描自动归档，保留最近 N 份）'));
   console.log(L('      --html                 额外导出一份单文件 HTML（可分享、可存档）'));
@@ -1061,7 +1074,7 @@ function help() {
   console.log(L('  audit                      查看操作审计日志'));
   console.log(L('  config                     查看/设置规则配置 (show|set|reset|path)'));
   console.log(L('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理; remove 默认预览, --yes 执行)'));
-  console.log(L('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速; 未指定默认 D:)'));
+  console.log(L('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速; 未指定默认 D:; --refresh 忽略缓存)'));
   console.log(L('  similar [roots...]         相似图片检测 (感知哈希; 只读, JPEG/PNG; 默认单文件 64MB/40MP 上限;'));
   console.log('                              --threshold 0-7 --min-bytes N --max-files N --max-file-bytes N --max-pixels N --json)');
   console.log(L('  oddities [roots...]        问题文件只读检测: 空文件/不可读文件/失效链接 (--json --max-items N --min-age-days N)'));
@@ -1070,7 +1083,7 @@ function help() {
   console.log(L('  dedup [roots...]           全盘重复文件检测 (排除系统/程序目录; --min 最小字节)'));
   console.log(L('      --hardlink             可选: 重复文件转硬链接省空间 (需 --yes, 可回滚)'));
   console.log(L('  dedup rollback             回滚硬链接合并 (默认预览, --yes 执行)'));
-  console.log(L('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员; 未指定默认 C:)'));
+  console.log(L('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员; 未指定默认 C:; --refresh 忽略缓存)'));
   console.log(L('  serve --port <p> --token <t> --web <dir>   GUI 引擎 HTTP 服务'));
   console.log(L('                              (仅绑定 127.0.0.1, Bearer 鉴权, 常驻)'));
   console.log(L('  mcp                         MCP Server（stdio，供 AI 客户端调用磁盘工具）'));
