@@ -25,7 +25,8 @@
 |---|---|---|
 | [DIRECTION-REVIEW-2026-12-12.md](DIRECTION-REVIEW-2026-12-12.md) | 方向复盘（截至 v0.8.1）：竞品、MCP 协议差距、下一步排序 | MCP token / 相似图片 / MFT 默认化等已在 v0.9.0 落地 |
 | [RETROSPECTIVE-2026-12-21.md](RETROSPECTIVE-2026-12-21.md) | 2026-12-21 综合复盘与整改（30 提交、五维、债与固化缺口） | 其中 v0.9.0 未发布等状态已被同日发布取代 |
-| [RETROSPECTIVE-2026-12-21-POST-RELEASE.md](RETROSPECTIVE-2026-12-21-POST-RELEASE.md) | v0.9.0 发布后全面复盘：架构/代码/功能 UI、固化与债务、整改与方向建议 | 最新快照 |
+| [RETROSPECTIVE-2026-12-21-POST-RELEASE.md](RETROSPECTIVE-2026-12-21-POST-RELEASE.md) | v0.9.0 发布后全面复盘：架构/代码/功能 UI、固化与债务、整改与方向建议 | 快照 |
+| [COMPREHENSIVE-REVIEW-2026-12-22.md](COMPREHENSIVE-REVIEW-2026-12-22.md) | 2026-12-22 综合复盘、健康度审计与战略规划（30 提交、六维审计、历史闭环验收、路线图） | 最新快照；含 MCP hardlink 成功路径 P0、发布链缺口等发现 |
 
 ## 历史 / 归档（记录当时，不代表现状）
 
