@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-22 版本 V11：oddities 闭环（`300f330`）
+
+#### Added
+- **扫描可选附带问题文件体检**（`300f330`）：`scan --oddities`（MCP `oddities:true`、GUI 复选框
+  “顺带检查问题文件”、`schedule add --oddities`）在写盘前跑一次有上限的只读检测，把摘要写入报告
+  JSON 的 `oddities`，并随 Markdown 与归档一并保存；默认关闭（额外 IO），clean/organize/dedup 的决策不读它。
+- **GUI 问题文件页优先展示报告数据**（`300f330`）：进入时读取最近报告的 `oddities` 摘要（只读），
+  没有时留空由用户手动检测。
+
+> 注入验证：关掉 `--oddities` 分支 → `oddities` 套件新增的端到端断言必红（报告里 `oddities` 为 undefined）。
+
 ### 2026-12-22 版本 V10：可执行摘要 + 预计 vs 实际（`aebf103`）
 
 #### Added
