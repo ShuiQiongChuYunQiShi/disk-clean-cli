@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-22 版本 V10：可执行摘要 + 预计 vs 实际（`aebf103`）
+
+#### Added
+- **可执行摘要单源**（`aebf103`）：`lib/report.js` 新增 `executiveSummary(rep)` / `actionForType()`
+  （每类：标题、风险、可释放字节、建议动作；大小未知如实为 null）。
+  CLI 智能建议、Markdown、HTML 与 GUI 概览都只展示它；GUI 摘要由 `/api/report` 附带下发，前端不重新推导。
+- **预计 vs 实际释放**（`aebf103`）：`clean.execute` 执行前记录各项大小、执行后只累加确实已移走的项，
+  返回实测 `freedBytes`（审计同值，不再是预计值）；serve 透出，GUI 清理结果同时显示预计与实际。
+- **新套件 `test/exec-summary.js`**（`aebf103`）：派生、动作映射、null 兜底、空输入、顺序一致。
+
+> 注入验证：把 `recycle-bin` 的动作映射改错 → `exec-summary` 必红。
+
 ### 2026-12-22 版本 V9：演示素材与 README（`250a0a2`）
 
 #### Added
