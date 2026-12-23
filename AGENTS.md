@@ -7,6 +7,8 @@
 
 - Windows 磁盘清理与分析工具（Node >= 18.15）：CLI + MCP server + WebView2 GUI。
 - 入口：`bin/disk-clean.js`（CLI）、`bin/disk-clean-mcp.js`（MCP）、`gui/`（桌面端）、`lib/`（引擎）。
+- 引擎实例化：`lib/engine-core.js` 每次 `run()` 通过 `createEngine(argv)` 创建独立实例（状态在闭包里），
+  进程内可并发；`lib/serve.js` 的 `withEngineLock` 只保护“引擎调用 + 周边文件读写”的临界区。
 - 安全模型：破坏性操作默认 dry-run；CLI 需 `--yes`，MCP 需 `confirm:true` + dry-run 签发的
   `confirmToken`；受保护路径/云同步/扫描根归属只在 `lib/guard.js`。
 - 版本状态：v0.10.0 已发布（tag `v0.10.0`，GitHub Release 2026-12-23，commit `7ee8391`）；npm 最新 0.7.1；
