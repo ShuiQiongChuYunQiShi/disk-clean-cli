@@ -6,6 +6,10 @@
 
 > ⚠️ Safety first: every destructive command is **dry-run by default**. Nothing is moved or deleted unless you pass `--yes`. Moves are logged and rollback-able.
 
+![disk-clean GUI home](docs/images/home.png)
+
+> The screenshot is the real GUI rendered from a demo report (not your disk); regenerate it with `node scripts/capture-demo.js`.
+
 > 🌐 **Language notice.** The CLI's own messages, help and errors are bilingual: Chinese by default, English with `--lang en`. Category names and messages produced inside `lib/*` (engine/clean/organize/dedup notes) are still Chinese, and suggestion titles come from `lib/rules.js`. `test/cli-i18n.js` guards the CLI shell's dictionary so new messages cannot bypass it.
 
 ---

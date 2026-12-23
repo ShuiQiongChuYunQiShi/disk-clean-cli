@@ -81,6 +81,7 @@ const NOT_MEASURED_ALLOW = {
   'scripts/bump-version.js': '人工发布入口，测试不加载',
   'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
   'scripts/dev.js': '人工研发入口，以子进程方式调用',
+  'scripts/capture-demo.js': '人工生成 README 截图，需要真实浏览器，测试不加载',
   // scripts/coverage.js 已由 test/safety-gates.js 直接 require 做算法单测，进入采集
 };
 

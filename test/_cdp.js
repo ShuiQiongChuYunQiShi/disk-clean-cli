@@ -467,6 +467,15 @@ class CdpPage {
       width: width, height: height, deviceScaleFactor: deviceScaleFactor || 1, mobile: !!mobile,
     });
   }
+  // 截取当前视口为 PNG。给了 outPath 就写文件并返回路径，否则返回 Buffer。
+  // 用于生成 README 演示图（真实 UI 渲染，数据可以是演示用合成报告）。
+  async screenshot(outPath) {
+    const r = await this.cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+    const buf = Buffer.from(r && r.data ? r.data : '', 'base64');
+    if (!buf.length) throw new Error('captureScreenshot 返回空数据');
+    if (outPath) { fs.writeFileSync(outPath, buf); return outPath; }
+    return buf;
+  }
   async axTree() {
     const r = await this.cdp.send('Accessibility.getFullAXTree');
     return r && Array.isArray(r.nodes) ? r.nodes : [];
