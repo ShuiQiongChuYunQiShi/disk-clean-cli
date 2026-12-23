@@ -11,6 +11,8 @@
   function saveSelection() { try { localStorage.setItem(SELECT_KEY, JSON.stringify(S.selectedDrives)); } catch (e) {} }
   var lastReportData = null;
   var currentRepTab = 'overview';
+  // 非空表示当前展示的是历史归档报告（只读），破坏性操作应以它为界禁行。
+  var historicalReportName = null;
 
   function driveInfo(drive) {
     for (var i = 0; i < S.lastDrives.length; i++) if (S.lastDrives[i].drive === drive) return S.lastDrives[i];
@@ -141,6 +143,7 @@
     $('scanProgress').classList.remove('hidden');
     $('cancelScanBtn').classList.remove('hidden');
     $('homeReport').classList.add('hidden');
+    lastRate = null;
     setProgress(0, '…');
     announceScan('start', t('scan.scanning'));
     api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
@@ -160,8 +163,28 @@
   }
 
   function setProgress(pct, text) {
-    $('scanFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+    var fill = $('scanFill');
+    // pct === null：总量未知，用不确定动画（不编造百分比）。
+    if (pct === null || pct === undefined) {
+      fill.classList.add('indeterminate');
+      fill.style.width = '';
+    } else {
+      fill.classList.remove('indeterminate');
+      fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    }
     $('scanProgressText').textContent = text || '';
+  }
+  // 吞吐速率：进度文件只有累计量，没有总量。速率用两次轮询的差值算，比百分比诚实。
+  var lastRate = null;
+  function rateSuffix(bytes) {
+    var now = Date.now();
+    var out = '';
+    if (lastRate && now > lastRate.t && bytes >= lastRate.bytes) {
+      var bps = (bytes - lastRate.bytes) / ((now - lastRate.t) / 1000);
+      if (bps > 0) out = ' · ' + fmtBytes(bps) + '/s';
+    }
+    lastRate = { t: now, bytes: bytes };
+    return out;
   }
   var lastAnnouncedPhase = '';
   function announceScan(phase, text) {
@@ -179,12 +202,13 @@
         if (p.phase === 'mft') {
           // MFT 概览阶段：这些字节/文件数是 MFT 汇总，不是 walk 进度，不能拿它算速率。
           announceScan('mft', t('scan.mftPhase'));
-          setProgress(3, t('home.mftProgressLine', { phase: t('scan.mftPhase'), files: p.files || 0, bytes: fmtBytes(p.bytes || 0) }));
+          setProgress(null, t('home.mftProgressLine', { phase: t('scan.mftPhase'), files: p.files || 0, bytes: fmtBytes(p.bytes || 0) }));
         } else {
           announceScan('walk', t('scan.scanning'));
-          var total = p.totalBytes || 0;
-          var pct = total > 0 ? Math.min(90, ((p.bytes || 0) / total) * 90) : (p.files ? 20 : 2);
-          setProgress(pct, t('home.progressLine', { files: p.files || 0, dirs: p.dirs || 0, bytes: fmtBytes(p.bytes || 0) }) + (p.currentPath ? ' | ' + p.currentPath : ''));
+          // 扫描前总量未知：进度文件从不写 totalBytes，所以不画百分比（旧代码回落 20% 是编造）。
+          // 显示已处理量 + 速率，足以区分“在动”与“卡住”；真实总量在结束时给出。
+          setProgress(null, t('home.progressLine', { files: p.files || 0, dirs: p.dirs || 0, bytes: fmtBytes(p.bytes || 0) }) +
+            rateSuffix(p.bytes || 0) + (p.currentPath ? ' | ' + p.currentPath : ''));
         }
         return new Promise(function (resolve) {
           setTimeout(function () { resolve(pollScan(jobId)); }, 900);
@@ -204,7 +228,11 @@
     });
   }
 
-  function renderReport(rep, prov) {
+  function renderReport(rep, prov, opts) {
+    opts = opts || {};
+    // 载入历史报告时进入“只读历史模式”：界面展示的是归档，而清理/整理/硬链接
+    // 仍会作用于当前 report.json。不标出来，用户看到的路径与真正执行的对象可能不同。
+    historicalReportName = opts.historicalName || null;
     lastReportData = { rep: rep, prov: prov };
     $('homeReport').classList.remove('hidden');
     var s = rep.summary || {};
@@ -227,6 +255,13 @@
     histBtn.textContent = t('home.historyBtn');
     histBtn.onclick = openReportHistory;
     $('scanRange').appendChild(histBtn);
+    if (historicalReportName) {
+      var hb = el('div', 'notice');
+      hb.setAttribute('role', 'status');
+      hb.style.marginTop = '6px';
+      hb.textContent = t('home.historicalBanner', { name: historicalReportName });
+      $('scanRange').appendChild(hb);
+    }
     $('statTotal').textContent = fmtBytes(s.totalBytes);
     $('statFiles').textContent = s.totalFiles || 0;
     $('statDirs').textContent = s.totalDirs || 0;
@@ -310,7 +345,7 @@
           var name = b.getAttribute('data-name');
           api('/api/reports?file=' + encodeURIComponent(name)).then(function (r) {
             DC.closeModal();
-            renderReport(r.report, r.provenance);
+            renderReport(r.report, r.provenance, { historicalName: name });
             var nb = $('reportHistoryBtn');
             if (nb) { try { nb.focus(); } catch (e) { /* ignore */ } }
             toast(t('home.historyLoaded', { name: name }), 'ok');
@@ -376,6 +411,7 @@
     switchReportTab: switchReportTab,
     findSugg: findSugg,
     suggestionBadge: suggestionBadge,
-    openReportHistory: openReportHistory
+    openReportHistory: openReportHistory,
+    isHistorical: function () { return !!historicalReportName; }
   };
 })();

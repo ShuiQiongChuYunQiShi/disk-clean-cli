@@ -16,6 +16,7 @@
       box.innerHTML = '';
       var entries = j.entries || [];
       if (entries.length === 0) { box.appendChild(el('div', 'notice', t('audit.empty'))); return; }
+      if (entries.length > 100) box.appendChild(el('div', 'notice', t('audit.truncated', { shown: 100, total: entries.length })));
       var tbl = el('table');
       tbl.innerHTML = '<tr><th>' + esc(t('audit.colTime')) + '</th><th>' + esc(t('audit.colType')) + '</th><th>' + esc(t('audit.colAction')) +
         '</th><th>' + esc(t('audit.colResult')) + '</th><th>' + esc(t('audit.colPaths')) + '</th></tr>';

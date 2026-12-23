@@ -56,8 +56,17 @@
         if (j.skippedRoots && j.skippedRoots.length) {
           resultBox.appendChild(el('div', 'notice', t('dedup.skippedRoots', { roots: j.skippedRoots.join('、') })));
         }
-        var save = dedupGroups.reduce(function (a, g) { return a + (g.size || 0) * Math.max(0, (g.files || []).length - 1); }, 0);
+        // 硬链接只能同卷：可合并量取同卷合计；跨卷组只报告，不能计入“可释放”。
+        var save = (typeof j.sameVolumeSaveBytes === 'number')
+          ? j.sameVolumeSaveBytes
+          : dedupGroups.reduce(function (a, g) {
+              if (g.crossVolume) return a;
+              return a + (g.size || 0) * Math.max(0, (g.files || []).length - 1);
+            }, 0);
         resultBox.appendChild(el('div', 'stat-card', '<div class="stat-num">' + fmtBytes(save) + '</div><div class="stat-label">' + esc(t('dedup.saveable')) + '</div>'));
+        if (j.crossVolumeBytes) {
+          resultBox.appendChild(el('div', 'notice', esc(t('dedup.crossVolumeNote', { bytes: fmtBytes(j.crossVolumeBytes), n: j.crossVolumeGroups || 0 }))));
+        }
         if (dedupGroups.length > 50) resultBox.appendChild(el('div', 'notice', esc(t('dedup.groupsTruncated', { n: dedupGroups.length }))));
         var tbl = el('table');
         tbl.innerHTML = '<tr><th>' + esc(t('dedup.colSize')) + '</th><th>' + esc(t('dedup.colFiles')) + '</th><th>' + esc(t('dedup.colFilesTop3')) + '</th></tr>';
@@ -83,7 +92,11 @@
 
     hardBtn.onclick = function () {
       if (!dedupGroups) { toast(t('dedup.needScan'), 'err'); return; }
-      var saveBytes = dedupGroups.reduce(function (a, g) { return a + (g.size || 0) * Math.max(0, (g.files || []).length - 1); }, 0);
+      // 只对同卷组预估（跨卷不能硬链接）。
+      var saveBytes = dedupGroups.reduce(function (a, g) {
+        if (g.crossVolume) return a;
+        return a + (g.size || 0) * Math.max(0, (g.files || []).length - 1);
+      }, 0);
       var rangeTxt = S.lastScanRoots.length ? S.lastScanRoots.join('、') : t('dedup.recentReportRange');
       confirmModal(t('dedup.hardConfirmTitle'),
         '<p>' + esc(t('dedup.hardConfirmBody', { range: rangeTxt })) + '</p>' +

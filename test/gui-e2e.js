@@ -79,7 +79,9 @@ async function main() {
         elapsedMs: 50,
         summary: { roots: ['C:\\历史归档'], totalFiles: 7, totalDirs: 3, totalBytes: 7000, emptyDirs: 0 },
         category: [{ label: '归档', bytes: 7000 }],
-        suggestions: []
+        // 带一个可清理候选，这样“历史模式下按钮被禁用”的断言才有意义
+        // （没有候选时按钮本来就禁用，断言会恒真）。
+        suggestions: [{ type: 'junk-temp', title: '临时文件', estBytes: 1000, paths: ['C:\\历史归档\\tmp'] }]
       }
     };
     page.stubHandler = async function (req) {
@@ -288,6 +290,11 @@ async function main() {
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("statFiles").textContent === "7"', 5000, 'history report loaded');
     assert(await page.evaluate('document.activeElement && document.activeElement.id') === 'reportHistoryBtn', '载入历史报告后焦点应回到历史按钮');
     assert(await page.evaluate('document.getElementById("app").hasAttribute("inert")') === false, '历史模态框关闭后应解除 inert');
+    // 历史报告是只读视图：破坏性按钮必须禁用，否则用户看到归档路径、执行的却是当前报告。
+    assert((await page.text('#scanRange')).indexOf('历史报告') >= 0, '历史报告模式应显示只读横幅');
+    assert(await page.evaluate('window.DC.home.isHistorical() === true'), '历史报告模式标记必须为 true');
+    assert(await page.evaluate('(function(){ var b = document.querySelector("[data-action=clean]"); return !!(b && b.disabled); })()'),
+      '历史报告模式下清理按钮必须禁用');
 
     // ---- 9. 高 DPI 视口 + 模态框适配 + AX 语义 ----
     await page.setViewport(960, 640, 2, false);

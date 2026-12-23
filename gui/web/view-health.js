@@ -57,5 +57,16 @@
     });
   }
 
-  DC.views.health = renderHealth;
+  // 进入健康页时不再自动跑 SMART 检查（PowerShell 可能耗时数十秒）。
+  // 先给说明与按钮，用户需要时再取；缓存过期也由用户决定是否刷新。
+  function renderHealthIdle() {
+    var box = $('tab-health');
+    box.innerHTML = '';
+    box.appendChild(el('div', 'notice', t('health.intro')));
+    var checkBtn = el('button', 'btn primary', t('health.checkBtn'));
+    checkBtn.onclick = function () { renderHealth(false); };
+    box.appendChild(checkBtn);
+  }
+
+  DC.views.health = renderHealthIdle;
 })();

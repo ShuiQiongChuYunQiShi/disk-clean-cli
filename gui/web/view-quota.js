@@ -78,11 +78,11 @@
       });
     }
     goBtn.onclick = analyze;
-    if (S.lastDrives.length) { fillDrives(S.lastDrives); analyze(); }
+    // 进入页面只准备盘符，不自动分析（MFT 配额分析要管理员且耗时）；用户点“分析”再跑。
+    if (S.lastDrives.length) { fillDrives(S.lastDrives); }
     else api('/api/drives').then(function (j) {
       S.lastDrives = j.drives || [];
       fillDrives(S.lastDrives);
-      analyze();
     }).catch(function (e) {
       fillDrives([]);
       out.innerHTML = '';

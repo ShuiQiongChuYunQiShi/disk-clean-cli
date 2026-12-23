@@ -9,10 +9,15 @@
 
   function findSugg(rep, type) { return DC.home.findSugg(rep, type); }
 
+  // 历史报告是只读视图：破坏性操作会作用于当前 report.json，而不是界面上的归档。
+  function isHistorical() { return !!(DC.home && DC.home.isHistorical && DC.home.isHistorical()); }
+
   /* ---------- Tab：清理中心 ---------- */
   function renderCleanCenter(rep) {
     var box = $('rtab-clean');
     box.innerHTML = '';
+    var hist = isHistorical();
+    if (hist) box.appendChild(el('div', 'notice', t('rep.historicalDisabled')));
     box.appendChild(el('div', 'notice', t('rep.cleanHint')));
 
     var defs = [
@@ -29,7 +34,7 @@
       var btn = el('button', 'btn small primary', t('rep.cleanBtn'));
       btn.dataset.cleanType = def.type;
       btn.dataset.action = 'clean';
-      btn.disabled = !s;
+      btn.disabled = !s || hist;
       btn.onclick = function () {
         if (btn.disabled) return;
         btn.disabled = true; btn.textContent = t('rep.cleaning');
@@ -52,7 +57,7 @@
         }
         if (s.note) card.appendChild(el('div', 'muted', esc(s.note)));
       } else {
-        card.appendChild(el('div', 'muted', t('msg.noReport')));
+        card.appendChild(el('div', 'muted', rep ? t('rep.noCandidates') : t('msg.noReport')));
       }
       box.appendChild(card);
     });
@@ -66,7 +71,7 @@
     var rbBtn = el('button', 'btn small danger', t('sugg.clean'));
     rbBtn.dataset.cleanType = 'recycle-bin';
     rbBtn.dataset.action = 'clean';
-    rbBtn.disabled = !rb;
+    rbBtn.disabled = !rb || hist;
     rbBtn.onclick = function () { cleanByType('recycle-bin', t('sugg.recycle-bin')); };
     rbHead.appendChild(rbBtn);
     rbCard.appendChild(rbHead);
@@ -79,6 +84,7 @@
     bulkCard.appendChild(el('div', 'muted', t('rep.bulkDesc')));
     var bulkBtn = el('button', 'btn primary', t('rep.bulkBtn'));
     bulkBtn.dataset.action = 'bulk-clean';
+    bulkBtn.disabled = hist;
     bulkBtn.onclick = function(){ bulkLowRiskClean(); };
     bulkCard.appendChild(bulkBtn);
     box.appendChild(bulkCard);
@@ -201,6 +207,7 @@
     var head = el('div', 'row gap');
     head.appendChild(el('div', 'card-title', t('rep.dupeSummaryTitle', { label: t('sugg.duplicates'), n: groups.length, bytes: fmtBytes(save) })));
     var allBtn = el('button', 'btn small danger', t('rep.dupCleanAll'));
+    allBtn.disabled = isHistorical();
     allBtn.onclick = function () { cleanByType('duplicates', t('sugg.duplicates')); };
     head.appendChild(allBtn);
     box.appendChild(head);
@@ -245,6 +252,7 @@
           var tr = el('tr');
           var hardBtn2 = el('button', 'btn small good', t('rep.hardlink'));
           hardBtn2.dataset.action = 'hardlink-one';
+          hardBtn2.disabled = isHistorical();
           hardBtn2.onclick = function(){
             confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>', t('common.run'), function(){
               hardBtn2.disabled = true;
@@ -311,6 +319,7 @@
 
   /* clean with two-step confirm (preview → execute) */
   function cleanByType(type, label) {
+    if (isHistorical()) { toast(t('rep.historicalDisabled'), 'err'); return; }
     var isRecycle = type === 'recycle-bin';
     var payload = { type: type, paths: [], dryRun: true };
     var previewHint = isRecycle
@@ -319,6 +328,16 @@
     confirmModal(t('rep.cleanPreviewTitle', { label: label || type }), previewHint, t('common.preview'), function () {
       api('/api/clean', payload).then(function (j) {
         var note = j.note || (j.result && j.result.note) || '';
+        var previewPaths = Array.isArray(j.paths) ? j.paths
+          : (j.result && Array.isArray(j.result.paths) ? j.result.paths : []);
+        // 预览与执行必须针对同一份计划：把预览返回的路径原样带回执行，
+        // 而不是让服务端在两次请求之间各自重新提取（用户可能在此期间换了报告）。
+        var pathList = previewPaths.length
+          ? '<ul class="item-list" style="max-height:160px;overflow:auto">' +
+            previewPaths.slice(0, 15).map(function (p) { return '<li class="item-path">' + esc(p) + '</li>'; }).join('') +
+            (previewPaths.length > 15 ? '<li class="muted">' + esc(t('rep.moreItems', { n: previewPaths.length - 15 })) + '</li>' : '') +
+            '</ul>'
+          : '';
         var body2, okLabel;
         if (isRecycle) {
           body2 = '<p>' + esc(note) + '</p><p class="muted" style="color:var(--danger)">' + esc(t('rep.recycleIrreversible')) + '</p>' +
@@ -328,7 +347,7 @@
           body2 = '<p>' + esc(j.estBytes != null
             ? t('rep.dryRunNote', { note: j.note || '', bytes: fmtBytes(j.estBytes) })
             : t('rep.dryRunNoteNoBytes', { note: j.note || '' })) +
-            '</p><p class="muted">' + esc(t('rep.cleanConfirmAgain')) + '</p>' +
+            '</p>' + pathList + '<p class="muted">' + esc(t('rep.cleanConfirmAgain')) + '</p>' +
             '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpCheck" checked> ' + esc(t('rep.restorePointCheck')) + '</label>';
           okLabel = t('common.run');
         }
@@ -339,7 +358,7 @@
             var rc = null; try { rc = document.getElementById('rbConfirm'); } catch(e) {}
             if (!rc || !rc.checked) { toast(t('rep.rbMustCheck'), 'err'); return; }
           }
-          var body2payload = { type: type, paths: [], dryRun: false };
+          var body2payload = { type: type, paths: isRecycle ? [] : previewPaths, dryRun: false };
           if (doRp && !isRecycle) body2payload.restorePoint = true;
           api('/api/clean', body2payload).then(function (r) {
             if (r.partial) toast(t('rep.partialDone', { note: r.note || '' }), 'err');
