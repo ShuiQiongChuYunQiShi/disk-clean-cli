@@ -1,26 +1,29 @@
 # 发版指南 v0.10.0
 
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-23
+
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-23T05:13:44.722Z
+> 生成时间：2026-12-23T05:15:39.417Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.9.0..HEAD`（previous tag），共 41 个提交
-- 生成基线：`c08b8d2`
-- 净变更：11962 行（+13885 / -1923），变更级别 **L**
+- 区间：`v0.9.0..HEAD`（previous tag），共 42 个提交
+- 生成基线：`05a5b76`
+- 净变更：12116 行（+14020 / -1904），变更级别 **L**
 - 产品代码（bin/lib/gui）净变更：5301 行
-- 其中**尚未提交**的部分：12 个文件，+419 / -57 行（自动化生成时工作区仍是脏的）
+- 其中**尚未提交**的部分：2 个文件，+98 / -23 行（自动化生成时工作区仍是脏的）
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | feat | 9 | 新能力 |
 | fix | 9 | 缺陷修复 |
-| 其他 | 23 | 文档/测试/构建等 |
+| 其他 | 24 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `05a5b76` chore(release): prepare v0.10.0
 - `c08b8d2` docs(changelog): record the V7 contract and capability work
 - `efafd8a` fix(contracts): unify partial results, cancellable scan and bounded oddities
 - `09bbf0c` docs(changelog): record the V6 GUI fixes

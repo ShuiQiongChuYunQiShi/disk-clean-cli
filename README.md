@@ -333,7 +333,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (42 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (43 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
 ```

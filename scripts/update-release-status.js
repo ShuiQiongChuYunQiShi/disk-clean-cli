@@ -32,46 +32,56 @@ function parseArgs(argv) {
   return out;
 }
 
-function fail(msg) { console.error('FAIL update-release-status: ' + msg); process.exitCode = 1; }
-
-function main() {
-  const a = parseArgs(process.argv.slice(2));
-  const need = ['version', 'commit', 'released-at', 'engine-name', 'engine-sha', 'installer-name', 'installer-sha'];
-  const missing = need.filter(function (k) { return typeof a[k] !== 'string' || !a[k]; });
-  if (missing.length) { fail('缺少参数：' + missing.join(', ')); return; }
-  const version = String(a['version']).replace(/^v/, '');
+// 纯函数式入口（可测试）：只改 GitHub 渠道，写前用读取方同一套校验。
+function updateStatus(opts) {
+  const o = opts || {};
+  const file = o.file || STATUS_FILE;
+  const need = ['version', 'commit', 'releasedAt', 'engineName', 'engineSha', 'installerName', 'installerSha'];
+  const missing = need.filter(function (k) { return typeof o[k] !== 'string' || !o[k]; });
+  if (missing.length) return { ok: false, error: '缺少参数：' + missing.join(', ') };
+  const version = String(o.version).replace(/^v/, '');
   let raw;
-  try { raw = fs.readFileSync(STATUS_FILE, 'utf8').replace(/^\uFEFF/, ''); }
-  catch (e) { fail('无法读取 ' + path.relative(ROOT, STATUS_FILE) + '：' + e.message); return; }
+  try { raw = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); }
+  catch (e) { return { ok: false, error: '无法读取 ' + file + '：' + e.message }; }
   let st;
-  try { st = JSON.parse(raw); } catch (e) { fail('RELEASE-STATUS.json 不是合法 JSON：' + e.message); return; }
+  try { st = JSON.parse(raw); } catch (e) { return { ok: false, error: 'RELEASE-STATUS.json 不是合法 JSON：' + e.message }; }
 
   st.currentVersion = version;
-  st.updatedAt = String(a['released-at']);
+  st.updatedAt = String(o.releasedAt);
   st.channels = st.channels || {};
   const gh = st.channels.github || {};
+  // 仓库名沿用现有 URL 里的 owner/repo，避免在脚本里再硬编码一份。
+  const repoFromUrl = gh.url ? /github\.com\/([^/]+\/[^/]+)\/releases/.exec(gh.url) : null;
   gh.version = version;
   gh.status = 'released';
   gh.tag = 'v' + version;
-  gh.commit = String(a['commit']).toLowerCase();
-  gh.releasedAt = String(a['released-at']);
-  // 仓库名沿用现有 URL 里的 owner/repo，避免在脚本里再硬编码一份。
-  const repoFromUrl = gh.url ? /github\.com\/([^/]+\/[^/]+)\/releases/.exec(gh.url) : null;
+  gh.commit = String(o.commit).toLowerCase();
+  gh.releasedAt = String(o.releasedAt);
   gh.url = 'https://github.com/' + (repoFromUrl ? repoFromUrl[1] : 'ShuiQiongChuYunQiShi/disk-clean-cli') + '/releases/tag/v' + version;
   gh.assets = gh.assets || {};
-  gh.assets.engine = { name: String(a['engine-name']), sha256: String(a['engine-sha']).toLowerCase() };
-  gh.assets.installer = { name: String(a['installer-name']), sha256: String(a['installer-sha']).toLowerCase() };
+  gh.assets.engine = { name: String(o.engineName), sha256: String(o.engineSha).toLowerCase() };
+  gh.assets.installer = { name: String(o.installerName), sha256: String(o.installerSha).toLowerCase() };
   st.channels.github = gh;
 
-  // 写之前先用同一套校验（与读取方共用 lib/release-status.js），避免写出一个别人读不了的文件。
   const rs = require('../lib/release-status.js');
   const vr = rs.validate(st);
-  if (!vr.ok) { fail('更新后的状态未通过校验：' + vr.problems.join('; ')); return; }
+  if (!vr.ok) return { ok: false, error: '更新后的状态未通过校验：' + vr.problems.join('; ') };
 
-  const tmp = STATUS_FILE + '.tmp-' + process.pid;
+  const tmp = file + '.tmp-' + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(st, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, STATUS_FILE);
-  console.log('release status updated: v' + version + ' commit=' + gh.commit);
+  fs.renameSync(tmp, file);
+  return { ok: true, version: version, commit: gh.commit };
 }
 
-main();
+if (require.main === module) {
+  const a = parseArgs(process.argv.slice(2));
+  const r = updateStatus({
+    file: STATUS_FILE, version: a.version, commit: a.commit, releasedAt: a['released-at'],
+    engineName: a['engine-name'], engineSha: a['engine-sha'],
+    installerName: a['installer-name'], installerSha: a['installer-sha'],
+  });
+  if (!r.ok) { console.error('FAIL update-release-status: ' + r.error); process.exitCode = 1; }
+  else console.log('release status updated: v' + r.version + ' commit=' + r.commit);
+}
+
+module.exports = { parseArgs, updateStatus };

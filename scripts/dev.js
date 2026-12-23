@@ -828,6 +828,9 @@ function releaseGuide(version, from, to, force) {
   const L = [];
   L.push('# 发版指南 v' + ver);
   L.push('');
+  // docs-consistency 的 K 门禁要求每份 docs/*.md 顶部有规范状态块。
+  L.push('> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 ' + new Date().toISOString().slice(0, 10));
+  L.push('');
   L.push('> 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。');
   L.push('> 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。');
   L.push('> 生成时间：' + new Date().toISOString());

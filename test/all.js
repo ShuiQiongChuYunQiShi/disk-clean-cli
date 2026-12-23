@@ -51,6 +51,7 @@ const suites = [
   'e2e-cleanup.js',
   'ps1-ascii.js',
   'winget-manifest.js',
+  'update-release-status.js',
 ];
 
 let failed = 0;
