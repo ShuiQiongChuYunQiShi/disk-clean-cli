@@ -4,25 +4,27 @@
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-23T05:15:39.417Z
+> 生成时间：2026-12-23T05:36:34.881Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.9.0..HEAD`（previous tag），共 42 个提交
-- 生成基线：`05a5b76`
-- 净变更：12116 行（+14020 / -1904），变更级别 **L**
+- 区间：`v0.9.0..HEAD`（previous tag），共 45 个提交
+- 生成基线：`41038a3`
+- 净变更：12199 行（+14103 / -1904），变更级别 **L**
 - 产品代码（bin/lib/gui）净变更：5301 行
-- 其中**尚未提交**的部分：2 个文件，+98 / -23 行（自动化生成时工作区仍是脏的）
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | feat | 9 | 新能力 |
-| fix | 9 | 缺陷修复 |
-| 其他 | 24 | 文档/测试/构建等 |
+| fix | 10 | 缺陷修复 |
+| 其他 | 26 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `41038a3` test(release): cover update-release-status and make it testable
+- `f5f7959` docs(changelog): record the winget test fix
+- `87a7da2` fix(test): winget rollback assertions check internal consistency, not current version
 - `05a5b76` chore(release): prepare v0.10.0
 - `c08b8d2` docs(changelog): record the V7 contract and capability work
 - `efafd8a` fix(contracts): unify partial results, cancellable scan and bounded oddities
