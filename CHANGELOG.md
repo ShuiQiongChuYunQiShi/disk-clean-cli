@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-22 版本 V9：演示素材与 README（`250a0a2`）
+
+#### Added
+- **真实 GUI 截图**（`250a0a2`）：`test/_cdp.js` 新增 `screenshot()`（`Page.captureScreenshot`）；
+  `scripts/capture-demo.js` 在隔离 HOME、合成演示报告、stub 盘符下进程内启动 serve，
+  用 headless Edge/Chrome 截取首页、清理中心、配置页到 `docs/images/`。
+- README（中英）头部插入主截图，并注明“真实 GUI 渲染、演示数据、可重新生成”。
+
+> `scripts/capture-demo.js` 是人工脚本（需要真实浏览器），已登记进覆盖率未测量白名单并写明原因。
+> 注入验证：把 README 图片路径改错 → `docs-consistency` L 段必红。
+
 - `87a7da2` fix(test)：WinGet 清单回滚断言改为“内部一致”（分发暂停时清单版本故意落后于 VERSION，不再用严格模式误判）。
 
 ## [0.10.0] - 2026-12-23
