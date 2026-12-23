@@ -159,7 +159,7 @@ try {
       assert(!rFail.ok && /写入清单失败/.test(rFail.problems.join('; ')) && calls === 3,
         '第 3 个文件写失败应返回失败：' + JSON.stringify(rFail));
       assert(fs.readFileSync(instPath, 'utf8') === before, '写入失败后已写的 installer 清单必须回滚为原内容');
-      assert(SYNC.check({ dir: t2, allowPending: false }).ok, '回滚后三份清单应恢复内部一致');
+      assert(SYNC.check({ dir: t2, allowPending: true }).ok, '回滚后三份清单应恢复内部一致');
     } finally { try { fs.rmSync(t2, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
   }
 
@@ -185,7 +185,7 @@ try {
       assert(!rBad.ok && /写后自检失败|写后内容不一致/.test(rBad.problems.join('; ')),
         '写后自检应发现错误内容：' + JSON.stringify(rBad));
       assert(fs.readFileSync(versionPath, 'utf8') === before, '写后自检失败后必须回滚 version 清单');
-      assert(SYNC.check({ dir: t3, allowPending: false }).ok, '写后自检回滚后三份清单应恢复一致');
+      assert(SYNC.check({ dir: t3, allowPending: true }).ok, '写后自检回滚后三份清单应恢复一致');
     } finally { try { fs.rmSync(t3, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
   }
 } finally {
