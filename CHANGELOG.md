@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-22 版本 V13：真实环境清单 + 函数覆盖率（`ed5dcae`）
+
+#### Added
+- **函数覆盖率指标**（`ed5dcae`）：`scripts/coverage.js` 从 V8 的 `functions[].ranges[0].count` 计算函数覆盖率
+  （跨进程按函数去重），写入 `coverage-summary.json` 的 `total.functions` 并在 PASS 行显示。
+  这是披露指标：行覆盖阈值不变（实测行 78.80%、函数 80.04% = 762/952）。
+- **`docs/REAL-ENVIRONMENT-CHECKLIST.md`**（`ed5dcae`）：真实 Windows 环境验证清单
+  （MFT 增量 vs `--refresh`、回收站恢复/清空、硬链接+回滚、整理+快捷方式、SMART、配额、安装器、GUI DPI、计划任务），
+  每项含命令、预期、证据与环境要求。2026-12-23 本机实测项已记录：`drives`、管理员 `mftscan C:`、
+  `report --oddities`（空文件 3974 / 不可读 3 / 失效链接 0）。`docs/README.md` 已登记。
+
 ### 2026-12-22 版本 V12：跨卷移盘预览（`48695d8`）
 
 #### Added
