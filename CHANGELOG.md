@@ -13,6 +13,33 @@
 
 > 2026-12-21 v0.9.0 发布后全面复盘整改（`edf34e3`）。版本号暂保持 0.9.0（未发布新版本；下一次发布前 bump）。
 
+### 2026-12-22 版本 V7：三面契约统一 + 新能力（`efafd8a`）
+
+#### Fixed
+- **CLI 部分成功仍返回成功退出码**（`efafd8a`）：`clean` 的 partial、`organize apply` 的失败项、
+  `dedup hardlink` 的失败/拒绝项现在返回退出码 2（脚本不再误判全部成功）。
+- **清空回收站被迫先扫描**（`efafd8a`）：`clean.validate('recycle-bin')` 不再要求报告，
+  CLI/serve/MCP 三面同步跳过报告前置检查。
+- **`disk_clean` 路径契约矛盾**（`efafd8a`）：超过展示上限时，`next` 不再要求“原样传回”被截断的
+  paths，而是说明可省略 paths（服务端按当前报告重提取，必须与预览一致）或传回全部。
+- **`disk_scan` 无法真正取消**（`efafd8a`）：MCP 的 `notifications/cancelled` 转为引擎
+  `--cancel-file` 协作取消，并轮询 `--progress` 转发进度通知。
+- **`oddities` 达上限仍遍历整棵树**（`efafd8a`）：`maxFiles` 现在是遍历上限（并支持 `shouldCancel`）；
+  `/api/oddities` 透传 `maxFiles`。
+
+#### Added
+- `oddities` 成为只读 worker 任务并接入 `disk_job`（`disk_oddities` 走子进程执行器，可取消）。
+- **`report --oddities`**：对报告范围做只读体检，并把结果并入终端、Markdown 与 HTML 渲染（不写回 JSON）。
+- GUI MFT 页显示缓存模式（命中/增量/全量、脏记录数、快照时间）。
+- GUI 首页新增“按症状入口”（盘满 / 重复文件 / 目录整理）。
+
+#### Changed
+- `worker-tasks` / `task-runner` 注释与实现一致（mutating 也走子进程但不可取消/硬杀）。
+
+> 注入验证：禁用 `maxFiles` 上限 → `oddities` 必红（“maxFiles 应停止遍历而不是继续走完整棵树”）。
+> 未做自动注入验证的两项：CLI partial 退出码、`disk_scan` 取消（需要构造真实部分失败/长扫描，
+> 由代码审查与现有 clean/MCP 套件兜底）。
+
 ### 2026-12-22 版本 V6：GUI 体验与“看到≠执行”（`251b8be`）
 
 #### Fixed
