@@ -52,6 +52,7 @@ const suites = [
   'ps1-ascii.js',
   'winget-manifest.js',
   'update-release-status.js',
+  'exec-summary.js',
 ];
 
 let failed = 0;

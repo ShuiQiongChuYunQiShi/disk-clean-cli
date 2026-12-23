@@ -251,6 +251,14 @@ async function cmdScan(o) {
 function printSuggestSummary(rep) {
   const sugg = rep.suggestions || [];
   if (sugg.length === 0) return;
+  const reportLib = require('../lib/report.js');
+  // 动作与摘要同源（lib/report.js），终端只做展示。
+  const ACTION_TXT = {
+    'clean': L('清理'),
+    'empty-recycle-bin': L('清空回收站'),
+    'organize': L('整理'),
+    'review': L('人工确认'),
+  };
   console.log(col(C.cyan, '\n' + L('── 智能建议 ──')));
   for (const s of sugg) {
     const n = (s.items || []).length;
@@ -258,10 +266,12 @@ function printSuggestSummary(rep) {
     for (const it of (s.items || [])) b += it.bytes || 0;
     const tag = col(C.yellow, '[' + (s.type || '?') + ']');
     const count = L('{n} 项', { n: n });
+    const act = ACTION_TXT[reportLib.actionForType(s.type)] || '';
     // T5：这里此前读的是 `s.label`，而建议对象的字段名是 `title`（Markdown 与 MCP 都用对了，
     // 只有这一处读错），于是回落到 type，输出成 `[junk-temp] junk-temp` 这种无意义重复。
     // README 里记录的示例（`[organize-folders] 目录整理建议`）一直是对的——是代码错了。
-    console.log('  ' + tag + ' ' + (s.title || s.type) + ' — ' + count + (b > 0 ? ' (' + fmtBytes(b) + ')' : ''));
+    console.log('  ' + tag + ' ' + (s.title || s.type) + ' — ' + count + (b > 0 ? ' (' + fmtBytes(b) + ')' : '') +
+      (act ? col(C.gray, ' → ' + act) : ''));
   }
   const oc = rep.organizeCandidates || [];
   if (oc.length > 0) {

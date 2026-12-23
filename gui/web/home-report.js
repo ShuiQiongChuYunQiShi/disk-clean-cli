@@ -361,8 +361,11 @@
           var body2payload = { type: type, paths: isRecycle ? [] : previewPaths, dryRun: false };
           if (doRp && !isRecycle) body2payload.restorePoint = true;
           api('/api/clean', body2payload).then(function (r) {
-            if (r.partial) toast(t('rep.partialDone', { note: r.note || '' }), 'err');
-            else toast('✔ ' + (r.note || t('rep.cleanDefaultNote')), 'ok');
+            // 预计 vs 实际：estBytes 来自预览，freedBytes 是执行后的实测值。
+            var cmp = (r.estBytes != null && r.freedBytes != null)
+              ? t('rep.freedCompare', { est: fmtBytes(r.estBytes), real: fmtBytes(r.freedBytes) }) : '';
+            if (r.partial) toast(t('rep.partialDone', { note: r.note || '' }) + cmp, 'err');
+            else toast('✔ ' + (r.note || t('rep.cleanDefaultNote')) + cmp, 'ok');
             if (r.restorePointWarning) toast(t('rep.restorePointWarn', { msg: r.restorePointWarning }), 'err');
             toast(t('msg.staleStats'), '');
           }).catch(function (e) { toast('✗ ' + e.message, 'err'); });

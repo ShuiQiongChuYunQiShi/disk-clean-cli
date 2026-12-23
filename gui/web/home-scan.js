@@ -224,7 +224,7 @@
       var cancelledScan = !!(j.report && j.report.summary && j.report.summary.status === 'cancelled');
       announceScan(cancelledScan ? 'cancelled' : 'finish', cancelledScan ? t('msg.scanCancelled') : t('scan.finish'));
       if (cancelledScan) toast(t('msg.scanCancelled'), '');
-      renderReport(j.report, j.provenance);
+      renderReport(j.report, j.provenance, { execSummary: j.execSummary });
     });
   }
 
@@ -233,7 +233,7 @@
     // 载入历史报告时进入“只读历史模式”：界面展示的是归档，而清理/整理/硬链接
     // 仍会作用于当前 report.json。不标出来，用户看到的路径与真正执行的对象可能不同。
     historicalReportName = opts.historicalName || null;
-    lastReportData = { rep: rep, prov: prov };
+    lastReportData = { rep: rep, prov: prov, opts: opts };
     $('homeReport').classList.remove('hidden');
     var s = rep.summary || {};
     var rangeTxt = (s.roots || []).join('、') || '—';
@@ -306,6 +306,32 @@
       $('rtab-overview').appendChild(card);
     })();
 
+    // 可执行摘要：服务端用 lib/report.js 统一派生（与 CLI/Markdown/HTML 同一函数）。
+    // 历史归档响应不带该字段，此时不显示（不从前端重新推导，避免两套口径）。
+    (function renderExecSummary() {
+      var old = $('execSummaryCard');
+      if (old) old.remove();
+      var list = opts.execSummary || [];
+      if (!list.length) return;
+      var card = el('div', 'card');
+      card.id = 'execSummaryCard';
+      card.appendChild(el('div', 'card-title', t('rep.execSummary')));
+      var ACTION_KEY = {
+        'clean': 'rep.action.clean', 'empty-recycle-bin': 'rep.action.empty-recycle-bin',
+        'organize': 'rep.action.organize', 'review': 'rep.action.review',
+      };
+      var tbl = el('table');
+      tbl.innerHTML = '<tr><th>' + esc(t('rep.execColItem')) + '</th><th>' + esc(t('rep.execColSize')) + '</th><th>' + esc(t('rep.execColAction')) + '</th></tr>';
+      list.forEach(function (x) {
+        var tr = el('tr');
+        tr.innerHTML = '<td>' + esc(x.title) + '</td><td>' + (x.estBytes != null ? fmtBytes(x.estBytes) : '—') + '</td><td>' +
+          esc(t(ACTION_KEY[x.action] || 'rep.action.review')) + '</td>';
+        tbl.appendChild(tr);
+      });
+      card.appendChild(tbl);
+      $('rtab-overview').appendChild(card);
+    })();
+
     switchReportTab(currentRepTab);
     DC.homeReport.renderCleanCenter(rep);
     DC.homeReport.renderDupesPane(rep);
@@ -315,7 +341,8 @@
   // 语言切换后按当前语言重绘已显示的报告（不重新扫描；没有已加载报告时再取最近报告）
   function reloadReport() {
     if (lastReportData) {
-      renderReport(lastReportData.rep, lastReportData.prov);
+      // 复用原始 opts（含历史模式标记），否则切换语言会把只读视图悄悄变回可执行。
+      renderReport(lastReportData.rep, lastReportData.prov, lastReportData.opts);
       return;
     }
     api('/api/report').then(function (j) {
