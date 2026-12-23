@@ -39,6 +39,28 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     n++;
   }
 
+  // 1b. 移盘预览：把每组的副本集中到“文件最多的盘”，按目标盘汇总
+  {
+    const groups = [
+      // C: 2 个、D: 1 个 → 目标 C:，移动 1 个，可合并 100*2
+      { size: 100, files: [{ path: 'C:\\a\\x.bin' }, { path: 'C:\\b\\y.bin' }, { path: 'D:\\c\\z.bin' }] },
+      // D: 2 个、C: 1 个 → 目标 D:，移动 1 个，可合并 200*2
+      { size: 200, files: [{ path: 'D:\\a\\p.bin' }, { path: 'D:\\b\\q.bin' }, { path: 'C:\\c\\r.bin' }] },
+      // 同卷组：不进入移盘计划
+      { size: 300, files: [{ path: 'C:\\a\\m.bin' }, { path: 'C:\\b\\n.bin' }] },
+    ];
+    const plan = dedup.crossVolumePlan(groups);
+    assert(plan.length === 2, '应按目标盘生成 2 条：' + JSON.stringify(plan));
+    const c = plan.find((x) => x.target === 'C:\\');
+    const d = plan.find((x) => x.target === 'D:\\');
+    assert(c && c.groups === 1 && c.mergeableBytes === 200 && c.moves === 1,
+      'C: 计划应合并 1 组 / 200 字节 / 移动 1 个：' + JSON.stringify(c));
+    assert(d && d.groups === 1 && d.mergeableBytes === 400 && d.moves === 1,
+      'D: 计划应合并 1 组 / 400 字节 / 移动 1 个：' + JSON.stringify(d));
+    assert(dedup.crossVolumePlan([]).length === 0, '空输入应返回空计划');
+    n++;
+  }
+
   // 2. 真实 scan：同卷组带 crossVolume:false 与汇总字段
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-xvol-'));

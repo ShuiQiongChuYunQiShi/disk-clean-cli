@@ -67,6 +67,9 @@
         if (j.crossVolumeBytes) {
           resultBox.appendChild(el('div', 'notice', esc(t('dedup.crossVolumeNote', { bytes: fmtBytes(j.crossVolumeBytes), n: j.crossVolumeGroups || 0 }))));
         }
+        (j.crossVolumePlan || []).forEach(function (x) {
+          resultBox.appendChild(el('div', 'muted', esc(t('dedup.movePlan', { drive: x.target, n: x.groups, bytes: fmtBytes(x.mergeableBytes), moves: x.moves }))));
+        });
         if (dedupGroups.length > 50) resultBox.appendChild(el('div', 'notice', esc(t('dedup.groupsTruncated', { n: dedupGroups.length }))));
         var tbl = el('table');
         tbl.innerHTML = '<tr><th>' + esc(t('dedup.colSize')) + '</th><th>' + esc(t('dedup.colFiles')) + '</th><th>' + esc(t('dedup.colFilesTop3')) + '</th></tr>';

@@ -652,6 +652,10 @@ async function cmdDedup(o) {
   console.log('  ' + L('重复组: {n}', { n: r.groups.length }) + '  ' + L('重复占用: ') + fmtBytes(r.totalDupBytes) + '  ' + L('可释放: ') + col(C.green, fmtBytes(r.totalSaveBytes)));
   if (r.crossVolumeGroups > 0) {
     console.log(col(C.yellow, L('  ⚠ 跨卷重复组 {n} 个（{bytes}）：硬链接只能同卷，仅报告；可人工移盘后再合并。同卷可硬链接释放 {same}', { n: r.crossVolumeGroups, bytes: fmtBytes(r.crossVolumeBytes), same: fmtBytes(r.sameVolumeSaveBytes) })));
+    // 移盘预览（只读）：把每组的副本集中到文件最多的盘，之后即可同卷硬链接。
+    for (const x of dedupLib.crossVolumePlan(r.groups || [])) {
+      console.log(col(C.gray, '    ' + L('移到 {drive} 后可合并 {n} 组 / 约 {bytes}（需移动 {moves} 个副本）', { drive: x.target, n: x.groups, bytes: fmtBytes(x.mergeableBytes), moves: x.moves })));
+    }
   }
   if (r.groups.length === 0) { console.log(L('（未发现重复文件）')); return 0; }
   console.log('');
