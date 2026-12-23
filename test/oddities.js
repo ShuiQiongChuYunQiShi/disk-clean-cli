@@ -94,4 +94,27 @@ let n = 0;
   n++;
 }
 
-console.log('PASS oddities.js（' + n + ' 组断言：空文件/占位排除/不可读/失效链接/age/上限截断/缺失根/受保护跳过/源码契约）');
+// 4. scan --oddities 把体检写进报告；不带时默认没有该字段
+{
+  const { spawnSync } = require('child_process');
+  const cli = path.join(__dirname, '..', 'bin', 'disk-clean.js');
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-od-scan-'));
+  try {
+    fs.writeFileSync(path.join(tree, 'empty.txt'), '');
+    const repWith = path.join(tree, 'with.json');
+    const repWithout = path.join(tree, 'without.json');
+    const env = Object.assign({}, process.env);
+    const a = spawnSync(process.execPath, [cli, 'scan', tree, '--oddities', '--report', repWith], { encoding: 'utf8', env: env, windowsHide: true });
+    assert(a.status === 0, 'scan --oddities 应成功：' + (a.stdout || '') + (a.stderr || ''));
+    const r1 = JSON.parse(fs.readFileSync(repWith, 'utf8'));
+    assert(r1.oddities && r1.oddities.counts.emptyFiles >= 1,
+      '--oddities 应把体检写进报告：' + JSON.stringify(r1.oddities));
+    const b = spawnSync(process.execPath, [cli, 'scan', tree, '--report', repWithout], { encoding: 'utf8', env: env, windowsHide: true });
+    assert(b.status === 0, 'scan 应成功：' + (b.stdout || '') + (b.stderr || ''));
+    const r2 = JSON.parse(fs.readFileSync(repWithout, 'utf8'));
+    assert(!r2.oddities, '默认扫描不应附带 oddities（额外 IO 必须显式开启）');
+  } finally { fs.rmSync(tree, { recursive: true, force: true }); }
+  n++;
+}
+
+console.log('PASS oddities.js（' + n + ' 组断言：空文件/占位排除/不可读/失效链接/age/上限截断/缺失根/受保护跳过/源码契约/scan --oddities）');

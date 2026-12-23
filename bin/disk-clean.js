@@ -154,6 +154,8 @@ async function cmdScan(o) {
   if (o.flags['no-mft']) argv.push('--no-mft');
   // --refresh：MFT 概览忽略增量缓存，强制全量重读（walk 本来就不读缓存）。
   if (o.flags.refresh) argv.push('--refresh');
+  // --oddities：扫描后附带一次只读“问题文件”体检，结果写进报告（默认关闭）。
+  if (o.flags.oddities) argv.push('--oddities');
   argv.push('--report', reportPath, '--progress', progressPath);
   // ---- E6：扫描前把"将要扫描什么"说清楚 ----
   // 扫描是只读的，但**范围搞错**的代价很实在：以为在扫 D 盘、实际把 C 盘也遍历了一遍
@@ -918,11 +920,11 @@ async function cmdSchedule(o) {
   const sub = o._[0] || 'list';
   if (sub === 'add') {
     const name = o._[1];
-    if (!name) return fail(L('用法: disk-clean schedule add <name> --when once|daily|weekly --time HH:MM --roots "C:\\;D:\\" [--day SUN] [--config <file>]'));
+    if (!name) return fail(L('用法: disk-clean schedule add <name> --when once|daily|weekly --time HH:MM --roots "C:\\;D:\\" [--day SUN] [--config <file>] [--oddities]'));
     const roots = (o.values.roots || '').split(';').filter(Boolean);
     const r = scheduleLib.add({
       name: name, when: o.values.when, day: o.values.day, time: o.values.time,
-      roots: roots, config: o.values.config
+      roots: roots, config: o.values.config, oddities: o.flags.oddities
     }, IS_SEA);
     if (!r.ok) return fail(r.error);
     console.log(col(C.green, '✔ ' + r.note));

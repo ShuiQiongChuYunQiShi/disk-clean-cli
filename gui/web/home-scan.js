@@ -146,7 +146,7 @@
     lastRate = null;
     setProgress(0, '…');
     announceScan('start', t('scan.scanning'));
-    api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
+    api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, oddities: !!($('odditiesToggle') && $('odditiesToggle').checked), lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
       S.currentJobId = j.jobId;
       return pollScan(j.jobId);
     }).catch(function (e) {

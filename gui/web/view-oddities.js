@@ -70,6 +70,15 @@
     out.id = 'odditiesOut';
     box.appendChild(out);
 
+    // 最近报告若带 oddities 摘要（扫描时勾选“顺带检查问题文件”），直接展示。
+    // 没有摘要时保持空白，由用户手动运行；不从报告之外重推导。
+    api('/api/report').then(function (j) {
+      var od = j && j.report && j.report.oddities;
+      if (!od || !od.counts) return;
+      out.appendChild(el('div', 'muted', esc(t('od.fromReport'))));
+      renderResult(out, od);
+    }).catch(function () { /* 无报告：保持空白 */ });
+
     btn.onclick = function () {
       if (btn.disabled) return;
       var roots = rootsIn.value.split(';').map(function (s) { return s.trim(); }).filter(Boolean);
