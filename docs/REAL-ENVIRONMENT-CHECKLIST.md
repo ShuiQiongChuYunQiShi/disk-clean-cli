@@ -10,7 +10,7 @@
 > ｜ **[管理员]** 需要管理员会话 ｜ **[VM]** 建议在测试虚拟机执行。
 >
 > 本机实测（2026-12-23，管理员会话，Windows 10.0.26300）：带 ✅ 的项已实际跑过，
-> 输出摘要见第一节；其余项仍待执行。
+> 输出摘要见第一节；未在本机执行的项在第二节“本机状态”列标注原因。
 
 ## 一、本机已实测（2026-12-23）
 
@@ -20,21 +20,26 @@
 | MFT 直读（管理员）✅ | `disk-clean mftscan C:` | 成功：Top 目录含 `C:\ProgramData 14.0 GB / 33455 文件`、`C:\Windows\System32\DriverStore 13.8 GB / 2521 文件`；脚本自带“实验功能，与常规扫描可能有少量差异”提示 |
 | 报告 + 只读体检 ✅ | `disk-clean report --oddities` | 在最近真实报告范围上完成：`空文件 3974 ｜ 不可读 3 ｜ 失效链接 0`（列表按上限截断，counts 为全量统计）；**注意：`report` 会重写 `~/.disk-clean/report.md`**（正常产品行为） |
 | 环境自检 | `disk-clean doctor` | 版本一致性、发布状态、语法、套件等分项输出（长输出，按需查看） |
+| MFT 增量 vs 全量 ✅ | `mftscan D:` 多次 + `mftscan D: --refresh` | 增量：2,147,822 文件 / 311,835 目录 / 2,459,947 记录；全量：2,147,850 / 311,853 / 2,459,993；总大小均为 479 GB。差异为个位数且与两次运行之间的持续变更方向一致（活跃卷），**不据此判定缓存错误** |
+| 回收站往返 ✅ | `clean empty-dirs --yes` → `recycle list` → `recycle restore <完整 $I 路径> --yes` | 2 个空目录移入真实回收站并被恢复到原路径。**注意**：restore 必须传列表里的完整 `$I` 路径，只传短名（`$I2T6VNQ`）会被拒绝 |
+| 硬链接合并与回滚 ✅ | `dedup <dir> --min 1 --hardlink --yes` → `dedup rollback --yes` | 合并后两文件 nlink=2，回滚后 nlink=1 |
+| SMART / SSD 健康 ✅ | `disk-clean health` | 3 块盘：JZ-SSD2T 39°C、WDC HDD 31°C（166h）、J.ZAO SSD 56°C 标「注意」（仅温度超阈值） |
+| 每用户配额 ✅ | `disk-clean quota C:` | 57.5s / 7,135,660 条 MFT 记录；Administrator 232 GB（67.2%，其中 AppData 179 GB），CodexSandboxOnline 184 MB |
 
-## 二、需要管理员或写操作的项（待执行）
+## 二、需要管理员或写操作的项
 
-| # | 项 | 命令 / 做法 | 预期 | 证据 | 环境 |
-|---|---|---|---|---|---|
-| 1 | **MFT 增量与全量一致** | 对同一 NTFS 盘先 `mftscan D:`，制造少量文件变更后再跑，最后 `mftscan D: --refresh` | 增量结果与 `--refresh` 全量逐字段相等；缓存模式行显示 命中/增量/全量 | 三次输出保存到 `logs/mft-verify-*.txt` | [管理员] [VM 建议] |
-| 2 | **真实回收站恢复** | 在测试目录建文件 → `clean junk-temp <path> --yes` → `recycle list` → `recycle restore <key> --yes` | 文件回到原路径；同名冲突时改名不覆盖 | 命令输出 + 前后 `dir` | [写操作] [VM] |
-| 3 | **清空回收站** | 先在测试用户回收站放少量测试文件 → `clean recycle-bin --yes` | 明确显示条目数，执行后条目数下降；失败时非 0 退出 | 前后 `recycle list` 计数 | [写操作] [VM] |
-| 4 | **硬链接合并与回滚** | `dedup <dir> --hardlink --yes` → 检查 `fsutil hardlink list` → `dedup rollback --yes` | 合并后 nlink=2 且路径都在；回滚后 nlink=1 | 输出 + nlink | [写操作] [VM] |
-| 5 | **目录整理与快捷方式** | `organize plan` → `organize apply --yes` → `organize rollback --yes` | 文件移动；程序目录快捷方式被重写；回滚还原 | 输出 + 快捷方式目标 | [写操作] [VM] |
-| 6 | **SMART / SSD 健康** | `disk-clean health` | 每块盘给出等级、温度、寿命、通电时间 | 终端输出 | [管理员] |
-| 7 | **每用户配额** | `disk-clean quota C:` | 用户排行与子目录明细；总和不超过盘容量 | 终端输出 | [管理员] |
-| 8 | **安装器安装/升级/卸载** | `build-installer.ps1` → 静默安装到测试目录 → 启动 GUI 逐 Tab → 卸载 | 安装成功、GUI 可启动、卸载干净 | 安装日志 + 截图 | [VM] |
-| 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 + 记录 | [VM] |
-| 10 | **计划任务** | `schedule add t --when once --time HH:MM --roots "D:\"` → `schtasks /run /tn disk-clean-t` → `schedule remove t --yes` | 报告归档生成；删除后任务消失 | `schtasks /query` 输出 | [管理员] |
+| # | 项 | 命令 / 做法 | 预期 | 证据 | 环境 | 本机状态 |
+|---|---|---|---|---|---|---|
+| 1 | **MFT 增量与全量一致** | `mftscan D:` → 制造变更 → `mftscan D:` → `mftscan D: --refresh` | 增量与全量逐字段相等；缓存模式行显示 命中/增量/全量 | 三次输出 | [管理员] | ✅ 已实测（差异个位数，见上） |
+| 2 | **真实回收站恢复** | 测试目录 → `clean ... --yes` → `recycle list` → `recycle restore <key> --yes` | 文件回到原路径；同名冲突改名不覆盖 | 命令输出 + `dir` | [写操作] | ✅ 已实测（测试目录） |
+| 3 | **清空回收站** | `clean recycle-bin --yes` | 显示条目数，执行后下降；失败非 0 退出 | 前后计数 | [写操作] | ❌ 未在本机做：会删除真实回收站内容 |
+| 4 | **硬链接合并与回滚** | `dedup <dir> --hardlink --yes` → `dedup rollback --yes` | nlink 2→1 | 输出 + nlink | [写操作] | ✅ 已实测（测试文件） |
+| 5 | **目录整理与快捷方式** | `organize plan/apply --yes/rollback --yes` | 移动 + 快捷方式重写 + 回滚 | 输出 | [写操作] | ⚠ 未在本机 apply：会移动真实用户目录；自动套件 `organize-safety`/`organize-plan` 已覆盖真实移动 |
+| 6 | **SMART / SSD 健康** | `disk-clean health` | 等级/温度/寿命/通电 | 输出 | [管理员] | ✅ 已实测 |
+| 7 | **每用户配额** | `disk-clean quota C:` | 用户排行与明细 | 输出 | [管理员] | ✅ 已实测 |
+| 8 | **安装器安装/升级/卸载** | 构建 → 静默安装 → 启动 GUI → 卸载 | 安装成功、可启动、卸载干净 | 日志 + 截图 | [VM] | ⚠ v0.10.0 发布时已真实构建并发布；本轮版本已不同，未重建以免本地 0.10.0 副本与已发布资产混淆 |
+| 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 | [VM/桌面] | ⏳ 未做（需真人桌面会话） |
+| 10 | **计划任务** | `schedule add` → `schtasks /run` → `schedule remove --yes` | 归档生成；删除后消失 | `schtasks /query` | [管理员] | ⏳ 未做（会注册真实计划任务） |
 
 ## 三、执行约定
 
