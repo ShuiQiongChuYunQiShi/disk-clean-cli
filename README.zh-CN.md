@@ -6,6 +6,19 @@
 
 ---
 
+## v0.10.0 更新内容
+
+**v0.9.0 之后的全面复盘与加固。** 复盘拆成七个版本：修掉 MCP 硬链接路径的 P0、让写任务的执行隔离真正成立、收紧发布链、加强测试门禁、对齐文档、重做 GUI 报告流程、统一 CLI/MCP/GUI 契约。
+
+- **P0 修复**：`disk_dedup cmd=hardlink confirm:true` 以前会在硬链接建立后抛错；现在返回真实结果，并有成功路径测试。
+- **执行隔离**：serve 关闭与 GUI 关窗会等待在途的清理/整理/硬链接任务，而不是直接杀掉。
+- **发布链**：已发布版本禁止重发、校验安装器内嵌引擎哈希、发布后回写 `RELEASE-STATUS.json`。
+- **GUI**：历史报告只读、清理确认列出真实路径、进度不再伪造百分比、去重区分同卷与跨卷。
+- **契约**：CLI 部分成功返回非 0、清空回收站不再要求先扫描、`disk_scan` 可取消、`oddities` 有上限且可后台执行。
+- **17 个 MCP 工具**：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`。
+
+> 从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 **v0.10.0**（tag `v0.10.0`，2026-12-23 发布）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.10.0.md](docs/RELEASE_NOTES-v0.10.0.md)。
+
 ## v0.9.0 更新内容
 
 **MCP 从“命令封装”升级为可审计的两阶段代理协议，并补上相似图片检测。**
@@ -143,7 +156,7 @@ disk-clean scan D:\
 `disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 17 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测、`disk_oddities` 问题文件检测与 `disk_job` 后台只读任务）。不需要额外的 SDK。
 
 > **npm 提示**：npm 上的包仍是 **0.7.1**，早于两阶段 token 与相似图片工具。
-> 需要 15 工具 + 两阶段 token 契约请用 v0.9.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
+> 需要当前工具集请用 v0.10.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
 > （`node bin/disk-clean-mcp.js`）；下面的 `npx` 写法只对应旧的 npm 包。
 
 ```jsonc

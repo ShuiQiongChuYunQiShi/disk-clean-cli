@@ -539,7 +539,8 @@ Write-Output ""
 # docs-consistency. Nothing wrote it before, so a successful release left it stale.
 Write-Output "==> release status write-back..."
 $upd = RunNative $nodeExe @('scripts\update-release-status.js',
-  '--version', $ver, '--commit', $buildCommit, '--released-at', (Get-Date -Format 'yyyy-MM-dd'),
+  # Use the full 40-hex tag commit: $buildCommit is the short hash written into checksums.txt.
+  '--version', $ver, '--commit', $tagCommit, '--released-at', (Get-Date -Format 'yyyy-MM-dd'),
   '--engine-name', $engineName, '--engine-sha', $engineSha,
   '--installer-name', $setupName, '--installer-sha', $setupSha)
 if ($upd.out) { Write-Output $upd.out.Trim() }

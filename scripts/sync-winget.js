@@ -62,6 +62,15 @@ function guideIsPending(version) {
   } catch (e) { return false; }
 }
 
+// WinGet 渠道尚未跟上（分发暂停 / 清单待提 PR）时，清单版本落后于 VERSION 是已知状态。
+function wingetNotPublished() {
+  try {
+    const st = releaseStatus.load();
+    const wg = st && st.channels && st.channels.winget;
+    return !!(wg && wg.status !== 'published');
+  } catch (e) { return false; }
+}
+
 function validDate(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
   const d = new Date(s + 'T00:00:00Z');
@@ -94,7 +103,7 @@ function evaluateTexts(texts, opts) {
 
   let pendingSkip = false;
   if (ver && ver !== current) {
-    if (o.allowPending && guideIsPending(current)) pendingSkip = true;
+    if (o.allowPending && (guideIsPending(current) || wingetNotPublished())) pendingSkip = true;
     else problems.push('清单版本 ' + ver + ' 与当前 VERSION ' + current +
       ' 不一致（发布后运行 sync-winget.js；发布前可用 --allow-pending 仅做内部一致性检查）');
   }

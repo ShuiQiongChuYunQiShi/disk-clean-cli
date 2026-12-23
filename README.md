@@ -6,9 +6,22 @@
 
 > ⚠️ Safety first: every destructive command is **dry-run by default**. Nothing is moved or deleted unless you pass `--yes`. Moves are logged and rollback-able.
 
-> 🌐 **Language notice.** On **main (unreleased)** the CLI's own messages, help and errors are bilingual: Chinese by default, English with `--lang en`. The **v0.9.0 Release** still prints Chinese only there (`--lang en|zh` in that build switches just the report's structural labels). Two boundaries remain on main: category names and messages produced inside `lib/*` (engine/clean/organize/dedup notes) are still Chinese, and suggestion titles come from `lib/rules.js`. `test/cli-i18n.js` guards the CLI shell's dictionary so new messages cannot bypass it.
+> 🌐 **Language notice.** The CLI's own messages, help and errors are bilingual: Chinese by default, English with `--lang en`. Category names and messages produced inside `lib/*` (engine/clean/organize/dedup notes) are still Chinese, and suggestion titles come from `lib/rules.js`. `test/cli-i18n.js` guards the CLI shell's dictionary so new messages cannot bypass it.
 
 ---
+
+## What's new in v0.10.0
+
+**Post-v0.9.0 review and hardening.** A full review turned into seven focused versions: a P0 fix in the MCP hardlink path, honest mutating-task isolation, a tighter release chain, stronger test gates, aligned docs, a reworked GUI report flow and unified CLI/MCP/GUI contracts.
+
+- **P0 fixed:** `disk_dedup cmd=hardlink confirm:true` used to throw after the links were created; it now returns the real result, with a success-path test.
+- **Isolation:** serve shutdown and GUI close wait for in-flight clean/organize/hardlink tasks instead of killing them.
+- **Release chain:** publishing an already released version is refused, the installer's embedded engine hash is checked, and `RELEASE-STATUS.json` is written back after a release.
+- **GUI:** archived reports are read-only, the clean confirmation lists the actual paths, progress no longer fakes a percentage, and dedup separates same-volume from cross-volume savings.
+- **Contracts:** partial CLI results exit non-zero, emptying the recycle bin no longer needs a scan report, `disk_scan` is cancellable, and `oddities` is bounded and can run in the background.
+- **17 MCP tools**: `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`.
+
+> Download **v0.10.0** (tag `v0.10.0`, released 2026-12-23) from the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page; the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.10.0.md](docs/RELEASE_NOTES-v0.10.0.md).
 
 ## What's new in v0.9.0
 
@@ -142,7 +155,7 @@ disk-clean scan D:\
 `disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 17 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
 
 > **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
-> For the 15-tool two-phase-token contract use the v0.9.0 Release exe (`disk-clean-win-x64.exe mcp`)
+> For the current tool set use the v0.10.0 Release exe (`disk-clean-win-x64.exe mcp`)
 > or this repository (`node bin/disk-clean-mcp.js`); the `npx` snippet below only gives the legacy npm build.
 
 ```jsonc

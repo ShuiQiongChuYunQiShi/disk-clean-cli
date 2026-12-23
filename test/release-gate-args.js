@@ -55,6 +55,13 @@ assert(/if \(\$Rerelease -and \$buildCommit -ne \$tagCommit\)/.test(src),
   '重发模式必须要求构建 commit == tag commit（不能把 HEAD 的新构建挂到旧 tag）');
 assert(/update-release-status\.js/.test(src),
   '发布成功后必须回写 docs/RELEASE-STATUS.json');
+// 回写必须用完整 40 位 tag commit：$buildCommit 是 checksums.txt 里的短 hash，
+// lib/release-status.js 会拒绝（2026-12-23 v0.10.0 实际发布时因此回写失败）。
+{
+  const commitArg = lines.find((l) => /'--commit'/.test(l));
+  assert(commitArg && commitArg.indexOf('$tagCommit') >= 0,
+    "回写 RELEASE-STATUS 的 --commit 必须使用 \$tagCommit（完整 hash），实际行：" + commitArg);
+}
 
 // ---- 2. behaviour: the gate really receives check/--version/--wharf-approval ----
 const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';

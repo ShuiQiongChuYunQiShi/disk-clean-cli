@@ -46,12 +46,16 @@ function copyDir(src, dst) {
   assert(r.ok, '当前 WinGet 清单内部不一致：' + r.problems.join('; '));
   assert(r.id === 'ShuiQiongChuYunQiShi.disk-clean', 'PackageIdentifier 异常：' + r.id);
   const strict = SYNC.check({ dir: LIVE_DIR, allowPending: false });
-  if (pending && r.version !== VERSION) {
-    assert(r.pendingSkip === true, '待发布期间 --allow-pending 应标记 pendingSkip');
+  if (r.version !== VERSION) {
+    // 清单落后：WinGet 未同步时 --allow-pending 应标记 pendingSkip；
+    // 严格模式必须失败并说明版本落后（若 pendingSkip 为 false，说明 WinGet 已 published，
+    // 这时应该真的去同步清单，而不是放宽测试）。
+    assert(r.pendingSkip === true,
+      'WinGet 清单落后但 --allow-pending 未标记 pendingSkip（winget 已 published？请运行 sync-winget）');
     assert(!strict.ok && /PackageVersion|清单版本/.test(strict.problems.join('; ')),
-      '发布前严格检查应提示清单版本落后（清单=' + r.version + ' 当前=' + VERSION + '）');
+      '清单落后时严格检查应提示版本不一致（清单=' + r.version + ' 当前=' + VERSION + '）');
   } else {
-    assert(strict.ok, '已发布/版本一致时严格检查应通过：' + strict.problems.join('; '));
+    assert(strict.ok, '版本一致时严格检查应通过：' + strict.problems.join('; '));
   }
 }
 
@@ -63,17 +67,25 @@ function copyDir(src, dst) {
   const live = SYNC.check({ dir: LIVE_DIR, allowPending: true });
   assert(live.version === st.channels.winget.version,
     'WinGet 清单版本 ' + live.version + ' 与 RELEASE-STATUS.winget.version ' + st.channels.winget.version + ' 不一致');
-  if (st.channels.github.status === 'released') {
+  // 只有 WinGet 清单已跟上 GitHub 版本时才逐字节比对；分发暂停期间清单故意落后
+  // （RELEASE-STATUS.winget.status = pending-pr），此时比对会误报“不一致”。
+  if (st.channels.github.status === 'released' && st.channels.winget.version === st.channels.github.version) {
     const a = st.channels.github.assets.installer;
     assert(live.sha256.toLowerCase() === String(a.sha256).toLowerCase() && live.url.indexOf(a.name) >= 0,
       'RELEASE-STATUS.github 资产哈希/名称与 WinGet 清单不一致');
+  } else if (st.channels.github.status === 'released') {
+    assert(st.channels.winget.status !== 'published',
+      'WinGet 清单落后于 GitHub 版本时不得标为 published（应为 pending-pr/pending）');
   }
 }
 
-// 1b. 指南已发布时：清单 SHA/URL 必须与发布指南头部记录一致（发布后同步不能漏）
+// 1b. 指南已发布且 WinGet 已同步到当前版本时：清单 SHA/URL 必须与发布指南头部记录一致
+//     （分发暂停期间清单故意落后，此时不能拿新版本的资产去比对旧清单）
 {
   const guidePath = path.join(ROOT, 'docs', 'release-guide-v' + VERSION + '.md');
-  if (fs.existsSync(guidePath) && !guidePending()) {
+  let wingetVersion = null;
+  try { wingetVersion = releaseStatus.load().channels.winget.version; } catch (e) { wingetVersion = null; }
+  if (fs.existsSync(guidePath) && !guidePending() && wingetVersion === VERSION) {
     const head = fs.readFileSync(guidePath, 'utf8').split(/\r?\n/).slice(0, 25).join('\n');
     const m = /安装器 sha256 `([0-9a-fA-F]{64})`/.exec(head);
     assert(m, '已发布指南头部缺少安装器 sha256 记录');
