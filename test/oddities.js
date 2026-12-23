@@ -54,6 +54,11 @@ let n = 0;
     assert(rCap.emptyFiles.length === 1 && rCap.truncated === true && rCap.counts.emptyFiles >= 3,
       'maxItems 应截断列表但 counts 仍真实：' + JSON.stringify({ len: rCap.emptyFiles.length, tr: rCap.truncated, c: rCap.counts }));
 
+    // 3b. maxFiles 是遍历上限，不只是检查数：达到上限后必须停止，scanned.files 不得继续增长
+    const rFiles = oddities.scan([root], { maxFiles: 2 });
+    assert(rFiles.truncated === true && rFiles.scanned.files <= 2,
+      'maxFiles 应停止遍历而不是继续走完整棵树：' + JSON.stringify({ files: rFiles.scanned.files, tr: rFiles.truncated }));
+
     // 4. 不存在的根 → 明确失败（不返回空清单冒充“没问题”）
     const rBad = oddities.scan([path.join(root, '__nope__')]);
     assert(rBad.ok === false && /不可访问/.test(rBad.error || ''), '不存在的根应失败：' + JSON.stringify(rBad));

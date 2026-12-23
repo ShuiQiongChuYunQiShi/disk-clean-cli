@@ -313,6 +313,30 @@ async function cmdReport(o) {
   }
   const rep = audit.readJson(p);
   if (!rep) return fail(L('无法读取报告: {path}（请先运行 scan；历史报告用 report --history 查看文件名）', { path: p }));
+  // 顺手体检（--oddities）：在 HTML 导出之前执行，保证终端/Markdown/HTML 三种输出都能带上结果。
+  // 只读检测、不写回 JSON 报告、不动任何文件。
+  if (o.flags.oddities) {
+    const roots = (rep.summary && rep.summary.roots) || [];
+    if (!roots.length) {
+      console.log(col(C.yellow, '! ' + L('报告没有扫描范围，跳过问题文件检测')));
+    } else {
+      const od = require('../lib/oddities.js').scan(roots, { maxItems: 50 });
+      if (!od.ok) {
+        console.log(col(C.yellow, '! ' + od.error));
+      } else {
+        rep.oddities = {
+          counts: od.counts, scanned: od.scanned, truncated: od.truncated,
+          emptyFiles: od.emptyFiles.slice(0, 5), unreadable: od.unreadable.slice(0, 5),
+          brokenLinks: od.brokenLinks.slice(0, 5),
+        };
+        console.log(col(C.cyan, L('── 问题文件（只读）──')));
+        console.log('  ' + L('空文件 {a} ｜ 不可读 {b} ｜ 失效链接 {c}{trunc}', {
+          a: od.counts.emptyFiles, b: od.counts.unreadable, c: od.counts.brokenLinks,
+          trunc: od.truncated ? L('（已达上限）') : '',
+        }));
+      }
+    }
+  }
   // E16：单文件 HTML 导出（可分享、可存档）。样式内联、不引用外部资源，
   // 双击能开、发给别人也能开。数据全部来自这份报告，不重新扫描。
   if (o.flags.html) {
@@ -413,6 +437,8 @@ async function cmdOrganize(o) {
       for (const d of (r.duplicated || [])) console.log(col(C.yellow, '      ' + d.src + '\n      ' + d.dst));
       console.log(col(C.gray, '    ' + L('本工具未自行删除任何一份（以免误删）。确认无误后请手动删除其一。')));
     }
+    // 部分完成：有失败项就不能用成功退出码。
+    if (r.failed && r.failed.length) return 2;
     return 0;
   }
   if (sub === 'rollback') {
@@ -478,7 +504,8 @@ async function cmdClean(o) {
   }
   const reportFile = o.values.report || audit.reportFile();
   const rep = audit.readJson(reportFile);
-  if (!rep) return fail(L('未找到扫描报告（请先运行 scan）'));
+  // 清空回收站不依赖扫描报告（clean.validate 也不依赖），新用户不该被迫先扫盘。
+  if (!rep && type !== 'recycle-bin') return fail(L('未找到扫描报告（请先运行 scan）'));
   let paths = [];
   if (type === 'recycle-bin') {
     paths = [];
@@ -519,6 +546,11 @@ async function cmdClean(o) {
     }
     console.log(col(C.gray, '  ' + L('确认执行请加 --yes')));
     return 0;
+  }
+  if (r.partial) {
+    // 部分成功必须以非 0 退出码上报：脚本和用户都不该把它当成全部完成。
+    console.log(col(C.yellow, '⚠ ' + r.note));
+    return 2;
   }
   console.log(col(C.green, '✔ ' + r.note));
   return 0;
@@ -659,6 +691,8 @@ async function cmdDedup(o) {
     console.log(col(C.green, '✔ ' + L('硬链接合并完成: 成功 {ok}，失败 {fail}，被拒绝 {refused}，释放约 {bytes}', { ok: ok, fail: failN, refused: refusedN, bytes: fmtBytes(r.totalSaveBytes) })));
     if (refusedN > 5) console.log(col(C.gray, L('  （以上仅显示前 5 条拒绝明细，共 {n} 条）', { n: refusedN })));
     if (ok > 0) console.log(col(C.gray, '  ' + L('回滚: disk-clean dedup rollback --yes')));
+    // 部分完成：有失败/拒绝项时不能返回成功退出码。
+    if (failN || refusedN) return 2;
   }
   return 0;
 }

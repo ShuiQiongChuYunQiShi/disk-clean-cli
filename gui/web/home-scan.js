@@ -404,6 +404,25 @@
     return (rep.suggestions || []).find(function (s) { return s.type === type; }) || null;
   }
 
+  // 首页“按症状入口”：用户通常不知道功能名，只知道问题（盘满/重复多/目录乱）。
+  (function renderHomeTasks() {
+    var box = $('homeTasks');
+    if (!box) return;
+    var tasks = [
+      { key: 'home.taskScan', action: function () {
+        try { $('driveGrid').scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
+        var b = $('scanBtn'); if (b) b.focus();
+      } },
+      { key: 'home.taskDupes', action: function () { DC.switchView('dedup'); } },
+      { key: 'home.taskOrganize', action: function () { DC.switchView('organize'); } },
+    ];
+    tasks.forEach(function (tdef) {
+      var b = el('button', 'btn small', t(tdef.key));
+      b.onclick = tdef.action;
+      box.appendChild(b);
+    });
+  })();
+
   DC.home = {
     loadDrives: loadDrives,
     renderReport: renderReport,

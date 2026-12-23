@@ -45,8 +45,8 @@ async function main() {
       const kinds = workerTasks.listKinds().sort();
       const readOnly = kinds.filter(function (k) { return workerTasks.isReadOnly(k); }).sort();
       const mutating = kinds.filter(function (k) { return !workerTasks.isReadOnly(k); }).sort();
-      assert(JSON.stringify(readOnly) === JSON.stringify(['dedupScan', 'healthCheck', 'mftscan', 'quota', 'similar']),
-        '只读任务应为 5 个，实际 ' + readOnly.join(','));
+      assert(JSON.stringify(readOnly) === JSON.stringify(['dedupScan', 'healthCheck', 'mftscan', 'oddities', 'quota', 'similar']),
+        '只读任务应为 6 个，实际 ' + readOnly.join(','));
       assert(JSON.stringify(mutating) === JSON.stringify(['clean', 'dedupHardlink', 'dedupRollback', 'organizeApply', 'organizeRollback']),
         'mutating 任务应为 5 个，实际 ' + mutating.join(','));
       assert(workerTasks.getTask('__proto__') === null && workerTasks.getTask('constructor') === null,

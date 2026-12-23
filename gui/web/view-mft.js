@@ -46,6 +46,14 @@
         box.innerHTML = '';
         box.appendChild(row);
         var s = j.summary || {};
+        // 缓存模式可见：命中/增量/全量 + 上次快照时间，让“为什么这么快”可感知。
+        if (j.cache) {
+          var modeLabel = j.cache.mode === 'hit' ? t('mft.cacheHit')
+            : j.cache.mode === 'incremental' ? t('mft.cacheIncremental') : t('mft.cacheFull');
+          box.appendChild(el('div', 'muted', t('mft.cacheLine', {
+            mode: modeLabel, dirty: j.cache.dirtyRecords || 0, at: j.cache.snapshotAt || '—',
+          })));
+        }
         box.appendChild(el('div', 'stat-card', '<div class="stat-num">' + fmtBytes(s.totalBytes) + '</div><div class="stat-label">' +
           esc(t('mft.totalLabel', { drive: driveSel.value, files: s.totalFiles || 0 })) + '</div>'));
         var tbl = el('table');
