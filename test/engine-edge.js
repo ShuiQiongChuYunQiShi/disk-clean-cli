@@ -117,28 +117,27 @@ async function main() {
       assert(sk && sk.missing === 0 && sk.permission === 0, '正常目录不应有 missing/permission：' + JSON.stringify(sk));
     }
 
-    // ---- R2：同一进程并发 run 必须串行，各自结果不得串号 ----
+    // ---- R2：同一进程并发 run 互不污染（每棵树不同，任何共享状态都会串号）----
     {
-      const treeA = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-conc-a-'));
-      const treeB = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-conc-b-'));
+      const specs = [300, 5, 50];
+      const trees = specs.map(function (n, i) {
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-conc-' + i + '-'));
+        for (let k = 0; k < n; k++) fs.writeFileSync(path.join(d, 'f' + k + '.txt'), 'x');
+        return d;
+      });
       try {
-        for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(treeA, 'a' + i + '.txt'), 'a');
-        for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(treeB, 'b' + i + '.txt'), 'b');
-        const [ra, rb] = await Promise.all([
-          engine.run(['--roots', treeA, '--suggest']),
-          engine.run(['--roots', treeB, '--suggest']),
-        ]);
-        const rootsA = (ra.data.summary.roots || []).map(function (x) { return path.resolve(x); });
-        const rootsB = (rb.data.summary.roots || []).map(function (x) { return path.resolve(x); });
-        assert(rootsA.length === 1 && rootsA[0] === path.resolve(treeA),
-          '并发 run A 的 roots 串号：' + JSON.stringify(rootsA) + ' 期望 ' + treeA);
-        assert(rootsB.length === 1 && rootsB[0] === path.resolve(treeB),
-          '并发 run B 的 roots 串号：' + JSON.stringify(rootsB) + ' 期望 ' + treeB);
-        assert(ra.data.summary.totalFiles === 300 && rb.data.summary.totalFiles === 5,
-          '并发 run 文件数串号：A=' + ra.data.summary.totalFiles + ' B=' + rb.data.summary.totalFiles);
+        const results = await Promise.all(trees.map(function (d) {
+          return engine.run(['--roots', d, '--suggest']);
+        }));
+        results.forEach(function (r, i) {
+          const roots = (r.data.summary.roots || []).map(function (x) { return path.resolve(x); });
+          assert(roots.length === 1 && roots[0] === path.resolve(trees[i]),
+            '并发 run ' + i + ' 的 roots 串号：' + JSON.stringify(roots) + ' 期望 ' + trees[i]);
+          assert(r.data.summary.totalFiles === specs[i],
+            '并发 run ' + i + ' 文件数串号：' + r.data.summary.totalFiles + ' 期望 ' + specs[i]);
+        });
       } finally {
-        try { fs.rmSync(treeA, { recursive: true, force: true }); } catch (e) { /* ignore */ }
-        try { fs.rmSync(treeB, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        trees.forEach(function (d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } });
       }
     }
   } finally {
