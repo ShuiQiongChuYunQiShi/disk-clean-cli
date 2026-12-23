@@ -687,11 +687,27 @@ const releaseDocs = require('../scripts/release-docs.js');
   assert(rsLib.validate(stBase).ok, 'RELEASE-STATUS.json 当前文件应合法');
   const stBadVer = JSON.parse(JSON.stringify(stBase)); stBadVer.currentVersion = '9.9.9';
   assert(!rsLib.validate(stBadVer).ok, 'RELEASE-STATUS currentVersion 不匹配 VERSION 必须被拒绝');
-  const stBadSha = JSON.parse(JSON.stringify(stBase)); stBadSha.channels.github.assets.installer.sha256 = 'zz';
+  // 资产 SHA 校验只对 released 状态生效：构造一份 released 形状再篡改，
+  // 这样发布准备期（pending）也能验证该校验存在。
+  const stBadSha = JSON.parse(JSON.stringify(stBase));
+  stBadSha.channels.github = Object.assign({}, stBadSha.channels.github, {
+    status: 'released', version: stBadSha.currentVersion, tag: 'v' + stBadSha.currentVersion,
+    commit: 'a'.repeat(40), releasedAt: '2026-12-23',
+    url: 'https://github.com/x/y/releases/tag/v' + stBadSha.currentVersion,
+    assets: {
+      engine: { name: 'engine.exe', sha256: 'b'.repeat(64) },
+      installer: { name: 'setup-' + stBadSha.currentVersion + '.exe', sha256: 'c'.repeat(64) },
+    },
+  });
+  assert(rsLib.validate(stBadSha).ok, '构造的 released 样本本身应合法（否则下面的篡改断言无意义）');
+  stBadSha.channels.github.assets.installer.sha256 = 'zz';
   assert(!rsLib.validate(stBadSha).ok, 'RELEASE-STATUS 资产 SHA 非 64 位 hex 必须被拒绝');
   const stBadRelease = JSON.parse(JSON.stringify(stBase)); stBadRelease.channels.github.status = 'released'; delete stBadRelease.channels.github.commit;
   assert(!rsLib.validate(stBadRelease).ok, 'RELEASE-STATUS released 缺 commit 必须被拒绝');
-  assert(rsLib.guidePending('0.9.0') === false, '已发布版本 guidePending 应为 false');
+  // guidePending 跟随当前状态，不硬编码：pending 时为 true，released 时为 false。
+  assert(rsLib.guidePending() === (stBase.channels.github.status !== 'released'),
+    'guidePending 应与 RELEASE-STATUS 当前状态一致');
+  assert(rsLib.guidePending('0.0.1') === null, '非当前版本 guidePending 应返回 null');
 }
 
 // I3. 真实仓库的 CHANGELOG 覆盖门禁（需要 git 全历史；默认 fail-closed，

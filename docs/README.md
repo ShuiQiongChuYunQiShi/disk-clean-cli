@@ -50,7 +50,7 @@
 
 现有版本快照：
 
-- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)
-- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)
+- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)、[v0.10.0](RELEASE_NOTES-v0.10.0.md)
+- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)、[v0.10.0](release-guide-v0.10.0.md)
 
 > v0.8.0 未单独发布（内容并入 v0.8.1）；v0.9.0 已于 2026-12-21 发布 GitHub Release（tag `v0.9.0`），npm 渠道仍为 0.7.1。
