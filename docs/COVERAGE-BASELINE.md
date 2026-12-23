@@ -38,6 +38,7 @@
 | 2026-12-22 功能版本 | 跨卷重复报告、问题文件、分类小修、CLI 英文输出后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 77.45% >= threshold 75% (lines)`（8122/10487 行；41 套件 / 43 项检查；`lib/i18n.js` 98.56%、`lib/oddities.js` 93.55%、`bin/disk-clean.js` 57.44%） | 本机全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 L | MFT 增量缓存（`lib/usn.js`、`lib/mftcache.js`、`mftscan` 重构、合成 NTFS 镜像套件）后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.41% >= threshold 76% (lines)`；每文件 ≥25%，关键模块达标（`lib/mftcache.js` 99.57%、`lib/mftscan.js` 93.22%、`lib/usn.js` 88.78%） | 本机 42 套件 / 44 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 V3 | 关键模块纳入 `token`/`dedup`/`recyclebin`/`restore`/`audit`/`bin/disk-clean` 后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.95% >= threshold 76% (lines); every measured file >= 25% (key modules >= their own threshold)` | 本机全量通过；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-22 版本 V13 | 新增**函数覆盖率**指标（V8 `functions[].ranges[0].count > 0`，按函数去重；不改变行覆盖阈值）后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.80% >= threshold 76% (lines); functions 80.04% (762/952); every measured file >= 25% (key modules >= their own threshold)` | 本机全量通过；`coverage/coverage-summary.json` 的 `total.functions` / `functions` 为原始汇总 |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。

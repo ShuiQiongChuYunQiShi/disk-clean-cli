@@ -212,7 +212,7 @@ function main() {
   }
 
   // 合并所有进程的覆盖率：同一文件取已执行区间的并集
-  const perFile = new Map();   // absPath -> { spans: [], src: string }
+  const perFile = new Map();   // absPath -> { spans: [], funcMap: Map<key, hit> }
   const files = fs.readdirSync(outDir).filter(function (f) { return /\.json$/.test(f); });
   for (const f of files) {
     let d;
@@ -221,25 +221,39 @@ function main() {
       if (!isProjectFile(res.url)) continue;
       const p = decodeURIComponent(res.url.replace(/^file:\/\//, ''))
         .replace(/^\//, '').replace(/\//g, path.sep);
-      if (!perFile.has(p)) perFile.set(p, { spans: [] });
-      for (const s of executedRanges(res.functions)) perFile.get(p).spans.push(s);
+      if (!perFile.has(p)) perFile.set(p, { spans: [], funcMap: new Map() });
+      const entry = perFile.get(p);
+      for (const s of executedRanges(res.functions)) entry.spans.push(s);
+      // 函数覆盖率：每个函数取其根 range（ranges[0]）。同一函数会在多个进程的覆盖率里
+      // 重复出现，按 start:end 去重，任一进程执行过即算覆盖。
+      for (const fn of (res.functions || [])) {
+        const root = fn && fn.ranges && fn.ranges[0];
+        if (!root) continue;
+        const k = root.startOffset + ':' + root.endOffset;
+        entry.funcMap.set(k, entry.funcMap.get(k) === true || root.count > 0);
+      }
     }
   }
 
-  // 算每文件行覆盖率
+  // 算每文件行覆盖率与函数覆盖率
   const rows = [];
-  let totalLines = 0, totalHit = 0;
+  let totalLines = 0, totalHit = 0, totalFuncs = 0, hitFuncs = 0;
   for (const [p, v] of perFile) {
     let src;
     try { src = fs.readFileSync(p, 'utf8'); } catch (e) { continue; }
     const c = lineCoverage(src, v.spans);
     if (c.total === 0) continue;
+    const fTotal = v.funcMap.size;
+    const fHit = Array.from(v.funcMap.values()).filter(Boolean).length;
     totalLines += c.total; totalHit += c.hit;
-    rows.push({ file: path.relative(repo, p).replace(/\\/g, '/'), total: c.total, hit: c.hit, pct: c.hit / c.total * 100 });
+    totalFuncs += fTotal; hitFuncs += fHit;
+    rows.push({ file: path.relative(repo, p).replace(/\\/g, '/'), total: c.total, hit: c.hit, pct: c.hit / c.total * 100,
+      funcs: { total: fTotal, hit: fHit, pct: fTotal ? Number((fHit / fTotal * 100).toFixed(2)) : 0 } });
   }
   rows.sort(function (a, b) { return a.pct - b.pct; });
 
   const pct = totalLines ? (totalHit / totalLines * 100) : 0;
+  const funcPct = totalFuncs ? (hitFuncs / totalFuncs * 100) : 0;
 
   // ---- 覆盖缺口披露 ----
   // 被 proc.kill() 强制终止的子进程写不出覆盖率：Windows 上 Node 的 SIGTERM 实际走
@@ -327,13 +341,15 @@ function main() {
   const baseline = path.join(covDir, 'coverage-summary.json');
   const emptyMetric = { total: 0, covered: 0, skipped: 0, pct: 0 };
   const linesMetric = { total: totalLines, covered: totalHit, skipped: 0, pct: Number(pct.toFixed(2)) };
+  // 函数覆盖率：V8 的 functions[].ranges[0].count > 0 的比例（与行覆盖率同一次运行）。
+  const funcMetric = { total: totalFuncs, covered: hitFuncs, skipped: 0, pct: Number(funcPct.toFixed(2)) };
   const summary = {
     // ---- istanbul 兼容段（棱镜/CI 消费者读这里）----
     total: {
       lines: linesMetric,
       statements: Object.assign({}, linesMetric),
       branches: Object.assign({}, emptyMetric, { note: '未统计分支覆盖率：V8 range 无法直接映射到分支' }),
-      functions: Object.assign({}, emptyMetric, { note: '未统计函数覆盖率：见 files[] 里的逐文件行覆盖' }),
+      functions: funcMetric,
     },
     // ---- 本工具自有段 ----
     generatedAt: new Date().toISOString(),
@@ -341,6 +357,7 @@ function main() {
     note: '行覆盖率的近似值：按 V8 range 映射到行，跳过空行与纯注释行。只统计 lib/ bin/ scripts/。',
     tests: { evaluated: evaluated, blockers: blockers, elapsedMs: elapsed },
     lines: { total: totalLines, covered: totalHit, pct: Number(pct.toFixed(2)) },
+    functions: funcMetric,
     files: rows.slice().sort(function (a, b) { return a.file < b.file ? -1 : 1 }),
     // 仓库里存在、但本次没有覆盖率数据的文件（多为被 kill 掉的长驻子进程）。
     // 不记入分母、不记 0 分 —— 让「没测量」与「测量了但没覆盖」可以区分。
@@ -384,7 +401,8 @@ function main() {
       }
       if (failed) return 1;
       console.log('PASS coverage: ' + pct.toFixed(2) + '% >= threshold ' + MIN_LINES_PCT +
-        '% (lines); every measured file >= ' + MIN_FILE_PCT + '% (key modules >= their own threshold)');
+        '% (lines); functions ' + funcPct.toFixed(2) + '% (' + hitFuncs + '/' + totalFuncs +
+        '); every measured file >= ' + MIN_FILE_PCT + '% (key modules >= their own threshold)');
     }
 
     if (!quiet) {
