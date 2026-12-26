@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 D3 服务与任务生命周期（`84952c5`）
+
+#### Fixed
+- **并发扫描与报告串号**（`84952c5`，P2-4）：`/api/scan` 改为单飞（已有未完成任务时返回 409 + `runningJobId`）；每个扫描任务在启动前记录目标报告指纹、完成时校验报告确实被本次扫描更新且 `summary.roots` 与任务一致；`report.json` 被后续扫描覆盖后，旧任务的 status 返回 `report:null` / `reportOverwritten:true`，绝不再返回别的任务的报告；失败或取消（无部分报告）时 status 返回 `report:null`，不回落旧报告、不覆盖磁盘上的上一次报告。GUI 在无报告时不再渲染空对象，恢复此前展示的报告区域。
+- **`/api/oddities` 同步阻塞**（`84952c5`，P1-13）：改走 `taskRunner.runTask('oddities')` 子进程（可取消、可超时），`maxFiles` 等参数校验后透传；GUI 截断文案明确“可在 CLI / MCP 调大”，不再承诺界面调不了的参数。
+- **子进程生命周期**（`84952c5`，P2-3）：`task-runner` 在取消/超时/kill 后若进程不响应终止，由兜底 timer 强制 settle（默认 2s，可配 `killSettleMs`）并清理句柄；`runTask` 在任务结束或启动失败时移除 `AbortSignal` 监听器；模块加载时清理超过 1 小时的 `dsk-task-*` 残留；`TaskRegistry` 增加结果 TTL（默认 30 分钟），过期结果自动清理。
+- **扫描临时文件**（`84952c5`，P3-2）：扫描完成即删除进度与取消标记文件（最终进度保存在内存供 status 读取）；serve 启动时清理超过 1 小时的 `dsk-gui-progress-*` / `dsk-gui-cancel-*` 残留；清理失败记录 `cleanupWarnings` 并输出日志，不再静默。
+
+> 注入验证：去掉扫描单飞分支 → `serve-integration` 并发扫描断言变红（第二次返回 200）；把 status 改回无条件读报告 → “失败扫描不得回落到旧报告”变红；跳过完成时清理 → “进度临时文件应立即删除”变红；去掉 `maxFiles` 透传 → oddities 上限断言变红；改坏 worker 接线 → 静态锁定变红；禁用过期清理 → 过期清理断言变红；去掉 kill 兜底 → “兜底 settle 应返回 cancelled”变红（返回 `ok:true`）；不移除 abort 监听 → 残留 1 个监听器变红；禁用 `_prune` → TTL 过期断言变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-26 D2 锁与临界区（`9989809`）
 
 #### Fixed
