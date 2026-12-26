@@ -139,6 +139,38 @@ async function main() {
       n++;
     }
 
+    // 3b. 异步锁同进程可重入 + 心跳不刷新/不删除别人的锁（评审 P2-1）
+    {
+      const f = path.join(tmp, 'async-lock.json');
+      let inner = null, syncInside = null;
+      const outer = await statefile.withLock(f, async function () {
+        inner = await statefile.withLock(f, async function () { return 'inner-ok'; }, { timeoutMs: 200 });
+        syncInside = statefile.withLockSync(f, function () { return 'sync-ok'; }, { timeoutMs: 200 });
+        return 'outer-ok';
+      }, { timeoutMs: 500 });
+      assert(outer === 'outer-ok' && inner === 'inner-ok' && syncInside === 'sync-ok',
+        '嵌套 withLock 应可重入（旧实现会超时）：' + JSON.stringify({ outer, inner, syncInside }));
+      assert(!fs.existsSync(f + '.lock'), '异步重入释放后不应残留锁文件');
+
+      // 锁被别的持有者替换后：心跳不得刷新新锁 mtime，finally 也不得删除新锁
+      const lockFile = f + '.lock';
+      let fakeMtimePreserved = false;
+      await statefile.withLock(f, async function () {
+        const fake = JSON.stringify({ pid: process.pid, host: os.hostname(), nonce: 'other-owner', createdAt: new Date().toISOString() });
+        fs.writeFileSync(lockFile, fake, 'utf8');
+        const old = new Date(Date.now() - 5000);
+        try { fs.utimesSync(lockFile, old, old); } catch (e) { /* ignore */ }
+        await new Promise(function (r) { setTimeout(r, 140); }); // 至少跨过两次 50ms 心跳
+        const st = fs.statSync(lockFile);
+        fakeMtimePreserved = (Date.now() - st.mtimeMs) >= 4000;
+      }, { timeoutMs: 500, heartbeatMs: 50, staleMs: 30000 });
+      assert(fakeMtimePreserved, '锁被替换后心跳不得刷新别人的锁 mtime');
+      assert(fs.existsSync(lockFile) && /other-owner/.test(fs.readFileSync(lockFile, 'utf8')),
+        '释放时不得删除非本进程 nonce 的锁文件');
+      try { fs.unlinkSync(lockFile); } catch (e) { /* ignore */ }
+      n++;
+    }
+
     // 4. 跨进程丢更新回归：4 进程 × 15 次事务（mutator 内 busy-wait 放大竞态）
     {
       const f = path.join(tmp, 'counter.json');

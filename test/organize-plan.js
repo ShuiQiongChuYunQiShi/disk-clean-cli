@@ -115,6 +115,35 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       assert(!mapAfter2 || mapAfter2.length === 0, '全部回滚后 map 应为空：' + JSON.stringify(mapAfter2));
     }
 
+    // ---- 6. 回滚全程持锁（评审 P2-5）：快捷方式恢复（PowerShell）期间锁必须被持有 ----
+    {
+      const cp = require('child_process');
+      const audit3 = require('../lib/audit.js');
+      const mapF3 = audit3.mapFile();
+      const moved = path.join(tmp, 'rb-lock-moved.txt');
+      const orig = path.join(tmp, 'rb-lock-orig.txt');
+      fs.writeFileSync(moved, 'payload');
+      fs.writeFileSync(mapF3, JSON.stringify([{
+        ts: '2026-01-01T00:00:00Z',
+        items: [{ src: orig, dst: moved }],
+        shortcuts: [{ lnk: path.join(tmp, 'no-such.lnk'), oldTarget: 'C:\\x', newTarget: 'C:\\y' }],
+      }]));
+      const rbP = organize.rollback({ dryRun: false });
+      const probe = new Promise(function (resolve) {
+        const child = cp.spawn(process.execPath, [path.join(__dirname, '_statefile-worker.js'), 'lock-timeout', mapF3, '100'], {
+          cwd: path.join(__dirname, '..'), env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let out = '';
+        child.stdout.on('data', function (d) { out += d.toString('utf8'); });
+        child.on('close', function () { resolve(out.trim()); });
+      });
+      const out = await probe;
+      const rb = await rbP;
+      assert(out === 'LOCK_TIMEOUT', '回滚执行期间应持有 organize-map 锁（子进程应超时），实际 ' + JSON.stringify(out));
+      assert(rb && rb.ok === true, '回滚本身应成功：' + JSON.stringify(rb && rb.error));
+      assert(fs.existsSync(orig) && !fs.existsSync(moved), '回滚应把文件移回原位');
+    }
+
     console.log('PASS organize-plan.js');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }
