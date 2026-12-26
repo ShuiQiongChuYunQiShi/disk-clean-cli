@@ -8,6 +8,10 @@
 | `ShuiQiongChuYunQiShi.disk-clean.installer.yaml` | 安装包 URL / SHA256 / 安装方式 |
 | `ShuiQiongChuYunQiShi.disk-clean.locale.en-US.yaml` | 英文展示信息 |
 
+> 分发恢复前的完整人工 checklist（预览哈希、更新 RELEASE-STATUS、校验、提交、合并后回填）见
+> [docs/DISTRIBUTION.md](../../docs/DISTRIBUTION.md)；PR 正文模板见 [PR-CHECKLIST.md](PR-CHECKLIST.md)。
+> 当前清单仍是已知的暂停状态（v0.9.0 pending-pr），升级前必须由维护者明确决定，不自动提交 PR。
+
 ## 提交前必须核对（当前清单已同步到 v0.9.0，2026-12-21；PR 尚未提交）
 
 1. **InstallerUrl 必须是已发布的 Release 资产地址**。当前三份 manifest 指向 v0.9.0
@@ -26,6 +30,7 @@
         node scripts/sync-winget.js --version <ver> --sha-file gui/dist/disk-clean-setup-<ver>.exe.sha256 --date <YYYY-MM-DD>
         ```
      4. 校验：`node scripts/sync-winget.js --check`（发布前清单可加 `--allow-pending` 只查内部一致）；
+        正式写入前可加 `--dry-run` 只预览（完整校验、不写盘）；
      5. 临时目录 `winget validate`（目录只放 YAML）；提交 PR 前确认 Release 资产 URL 可下载。
    - 发布前不要预填新版本的占位 SHA；`test/winget-manifest.js` 会检查清单内部自洽，并要求“待发布”时期清单版本与 release-guide 状态一致。
 3. **PackageIdentifier 的 publisher 段**（`ShuiQiongChuYunQiShi`）需要与 GitHub 账号一致，

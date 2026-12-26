@@ -18,6 +18,8 @@
 | [BRANCH-MATRIX.md](BRANCH-MATRIX.md) | 关键模块分支矩阵（决策分支 → 触发测试 → 注入验证记录） | `docs-consistency` N 校验关键模块与测试路径存在 |
 | [BENCHMARKS.md](BENCHMARKS.md) | 性能基准库：合成数据集/真实盘/MFT 对照方法与参考数据（不是 CI 计时门禁；竞品需人工批准） | `test/bench-scan.js` 守计数一致性；结果追加留档 |
 | [MAINTENANCE.md](MAINTENANCE.md) | 维护清单：周期检查（渠道状态、CI、依赖、issue 回访、规则缺口、基准、安全叙事）与反馈处理口径 | 每次周期检查后追加维护记录；`docs-consistency` 守门 |
+| [DISTRIBUTION.md](DISTRIBUTION.md) | 分发渠道状态与恢复清单（GitHub/npm/WinGet/签名的人工闸门、预览、校验、回填与停止条件） | 分发状态变化时更新；权威状态见 `RELEASE-STATUS.json` |
+| [CODE-SIGNING.md](CODE-SIGNING.md) | 代码签名方案对比（Azure Trusted Signing / OV / EV / 不签名）、成本量级、接入与验证流程 | 采购或接入签名后更新；未采购前只做评估 |
 | [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md) | 真实 Windows 环境验证清单（本机已实测项 + 待管理员/VM 项） | 每次发布前执行并保留证据 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 

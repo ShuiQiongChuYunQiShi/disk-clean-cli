@@ -126,6 +126,35 @@ try {
   assert(after.ok && after.sha256 === 'DEADBEEF'.repeat(8) && after.date === '2026-12-22',
     'CLI --sha-file 后清单应更新：' + JSON.stringify({ ok: after.ok, sha: after.sha256, date: after.date, problems: after.problems }));
 
+  // 2b. --dry-run：完整校验但不写盘（R8 分发恢复前的预览）
+  {
+    const tDry = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-winget-dry-'));
+    try {
+      copyDir(LIVE_DIR, tDry);
+      const before = {};
+      for (const f of Object.values(SYNC.FILES)) before[f] = fs.readFileSync(path.join(tDry, f), 'utf8');
+      const drySha = 'ab'.repeat(32);
+      const dry = SYNC.syncManifests({ dir: tDry, version: VERSION, sha256: drySha, date: '2026-12-26', dryRun: true });
+      assert(dry.ok && dry.dryRun === true && dry.version === VERSION && dry.sha256 === drySha.toUpperCase(),
+        'dry-run 应返回校验结果并标 dryRun：' + JSON.stringify(dry));
+      assert(dry.url === SYNC.expectedUrl(VERSION), 'dry-run 应给出预期 InstallerUrl');
+      for (const f of Object.values(SYNC.FILES)) {
+        assert(fs.readFileSync(path.join(tDry, f), 'utf8') === before[f], 'dry-run 不得改动清单文件：' + f);
+      }
+      const cliDry = spawnSync(process.execPath, [SCRIPT, '--version', VERSION, '--sha256', drySha, '--date', '2026-12-26', '--dry-run', '--dir', tDry], {
+        cwd: ROOT, encoding: 'utf8', windowsHide: true,
+      });
+      assert(cliDry.status === 0 && /dry-run/.test(cliDry.stdout) && /未写入/.test(cliDry.stdout),
+        'CLI --dry-run 应成功并说明未写入：' + cliDry.status + ' ' + cliDry.stdout + cliDry.stderr);
+      for (const f of Object.values(SYNC.FILES)) {
+        assert(fs.readFileSync(path.join(tDry, f), 'utf8') === before[f], 'CLI dry-run 不得改动清单文件：' + f);
+      }
+      const dryBad = SYNC.syncManifests({ dir: tDry, version: VERSION, sha256: 'nothex', date: '2026-12-26', dryRun: true });
+      assert(!dryBad.ok && dryBad.problems.length > 0, 'dry-run 也必须校验非法 SHA');
+      assert(SYNC.check({ dir: tDry, allowPending: true }).ok, 'dry-run 后清单仍应内部一致（未被改写）');
+    } finally { try { fs.rmSync(tDry, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+  }
+
   // 3. 负例/篡改：任何一项漂移必须被 check 发现
   const original = fs.readFileSync(path.join(tmp, SYNC.FILES.version), 'utf8');
   fs.writeFileSync(path.join(tmp, SYNC.FILES.version), original.replace(/^PackageVersion:.*$/m, 'PackageVersion: 1.2.3'), 'utf8');

@@ -150,6 +150,13 @@ function syncManifests(opts) {
   // 先在内存里按 check() 同一套规则校验三份新文本，任何不一致都不落盘。
   const pre = evaluateTexts(newTexts, { current: version, allowPending: true });
   if (!pre.ok) return { ok: false, problems: pre.problems };
+  // R8：--dry-run 做完整的字段改写与同一套校验，但不写任何文件，用于分发恢复前预览。
+  if (o.dryRun) {
+    return {
+      ok: true, dryRun: true, problems: [], version: version, url: url,
+      sha256: sha256.toUpperCase(), date: date, files: Object.values(FILES),
+    };
+  }
   const writeFn = typeof o.atomicWrite === 'function' ? o.atomicWrite : statefile.atomicWriteFileSync;
   const written = [];
   try {
@@ -197,7 +204,7 @@ function argOf(argv, name) {
 function usage() {
   console.error('Usage:');
   console.error('  node scripts/sync-winget.js --check [--allow-pending] [--dir installer/winget]');
-  console.error('  node scripts/sync-winget.js --version <x.y.z> --sha256 <hex>|--sha-file <path> --date <YYYY-MM-DD> [--dir installer/winget]');
+  console.error('  node scripts/sync-winget.js --version <x.y.z> --sha256 <hex>|--sha-file <path> --date <YYYY-MM-DD> [--dry-run] [--dir installer/winget]');
 }
 
 function main(argv) {
@@ -221,8 +228,13 @@ function main(argv) {
     sha256 = readShaFile(shaFile);
     if (!sha256) { console.error('FAIL: 无法从 ' + shaFile + ' 读取 SHA-256'); return 1; }
   }
-  const r = syncManifests({ dir: dir, version: version, sha256: sha256, date: date });
+  const dryRun = argv.indexOf('--dry-run') >= 0;
+  const r = syncManifests({ dir: dir, version: version, sha256: sha256, date: date, dryRun: dryRun });
   if (!r.ok) { console.error('FAIL winget sync: ' + r.problems.join('; ')); return 1; }
+  if (r.dryRun) {
+    console.log('OK: WinGet manifest dry-run v' + r.version + '（未写入任何文件；URL=' + r.url + '）');
+    return 0;
+  }
   console.log('OK: WinGet manifests synced to v' + r.version + '（' + r.files.length + ' 个文件）');
   return 0;
 }

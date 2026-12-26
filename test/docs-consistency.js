@@ -897,6 +897,39 @@ const releaseDocs = require('../scripts/release-docs.js');
     'CONTRIBUTING.md 必须包含反馈入口、私下安全渠道与维护清单链接');
 }
 
+// ---------------------------------------------------------------- P. 分发恢复准备（R8 / L1）
+// 分发恢复文档必须写清人工闸门与实际可执行的预览/校验命令；代码签名只评估不采购；
+// WinGet 提交包和 README 必须指向同一套流程，避免恢复时靠记忆操作。
+{
+  const dist = read('docs/DISTRIBUTION.md');
+  for (const heading of ['## 恢复前统一准备', '## npm 恢复清单', '## WinGet 恢复清单', '## 停止条件']) {
+    assert(dist.indexOf(heading) >= 0, 'docs/DISTRIBUTION.md 缺少必需章节：' + heading);
+  }
+  for (const needle of ['人工确认', '--dry-run', 'RELEASE-STATUS.json', 'npm publish --dry-run',
+    'winget validate', 'PR-CHECKLIST.md', 'CODE-SIGNING.md', '不自动提交']) {
+    assert(dist.indexOf(needle) >= 0, 'docs/DISTRIBUTION.md 应覆盖分发恢复要点：' + needle);
+  }
+  const sign = read('docs/CODE-SIGNING.md');
+  for (const heading of ['## 方案对比', '## 接入流程', '## 不做什么']) {
+    assert(sign.indexOf(heading) >= 0, 'docs/CODE-SIGNING.md 缺少必需章节：' + heading);
+  }
+  for (const needle of ['Azure Trusted Signing', 'OV', 'EV', 'signtool', '时间戳', '以官方', '未采购']) {
+    assert(sign.indexOf(needle) >= 0, 'docs/CODE-SIGNING.md 应覆盖签名选项/流程/口径：' + needle);
+  }
+  const wr = read('installer/winget/README.md');
+  assert(wr.indexOf('--dry-run') >= 0 && wr.indexOf('PR-CHECKLIST.md') >= 0 && wr.indexOf('DISTRIBUTION.md') >= 0,
+    'installer/winget/README.md 必须记录 --dry-run、PR-CHECKLIST.md 与 DISTRIBUTION.md');
+  const pr = read('installer/winget/PR-CHECKLIST.md');
+  for (const needle of ['--dry-run', '--check', 'winget validate', 'InstallerSha256', '人工', '不自动']) {
+    assert(pr.indexOf(needle) >= 0, 'installer/winget/PR-CHECKLIST.md 缺少必需核对项：' + needle);
+  }
+  const idx = read('docs/README.md');
+  assert(idx.indexOf('DISTRIBUTION.md') >= 0 && idx.indexOf('CODE-SIGNING.md') >= 0,
+    'docs/README.md 必须登记 DISTRIBUTION.md 与 CODE-SIGNING.md');
+  assert(read('AGENTS.md').indexOf('DISTRIBUTION.md') >= 0 && read('AGENTS.md').indexOf('CODE-SIGNING.md') >= 0,
+    'AGENTS.md 的现行依据应包含 DISTRIBUTION.md 与 CODE-SIGNING.md');
+}
+
 // ---------------------------------------------------------------- 结果
 console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注册；' +
   toolNames.length + ' 个 MCP 工具、' + segs.length + ' 个受保护段、' +
