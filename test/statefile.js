@@ -341,11 +341,32 @@ async function main() {
       configLib.reset();
       n++;
     }
+
+    // 13. audit 轮转检查缓存（P2-6）：连续追加不逐次 stat audit.jsonl
+    {
+      configLib.reset();
+      const af = auditLib.auditFile();
+      try { fs.unlinkSync(af); } catch (e) { /* ignore */ }
+      const origStat = fs.statSync;
+      let auditStats = 0;
+      fs.statSync = function (p) {
+        if (String(p).toLowerCase() === af.toLowerCase()) auditStats++;
+        return origStat.apply(fs, arguments);
+      };
+      try {
+        for (let i = 0; i < 20; i++) auditLib.appendAudit({ ts: new Date().toISOString(), type: 'test', action: 'statcache', id: 'sc-' + i });
+      } finally { fs.statSync = origStat; }
+      const lines = auditLib.readAudit();
+      const mine = lines.filter(function (x) { return x && x.id && String(x.id).indexOf('sc-') === 0; });
+      assert(mine.length === 20, '20 条审计应全部追加，实际 ' + mine.length);
+      assert(auditStats <= 3, '连续追加 20 条不应逐次 stat audit.jsonl（应 ≤3 次，实际 ' + auditStats + '）');
+      n++;
+    }
   } finally {
     rmQuiet(tmp);
   }
 
-  console.log('PASS statefile.js（' + n + ' 组断言：原子写/CAS/重入/超时/过期锁/跨进程自增/并发配置/损坏保护与警告/低阈值审计轮转/并发 dedup+audit+health+归档）');
+  console.log('PASS statefile.js（' + n + ' 组断言：原子写/CAS/重入/超时/过期锁/跨进程自增/并发配置/损坏保护与警告/低阈值审计轮转/审计 stat 缓存/并发 dedup+audit+health+归档）');
   // 避免未使用告警
   void waitSync;
 }

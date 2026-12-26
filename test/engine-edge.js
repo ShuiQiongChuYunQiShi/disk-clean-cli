@@ -171,6 +171,52 @@ async function main() {
         trees.forEach(function (d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } });
       }
     }
+
+    // ---- D5：全局并发上界（不再按深度嵌套 pool）+ TopN 最小堆 ----
+    {
+      const fsp = fs.promises;
+      const origStat = fsp.stat;
+      const concRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-edge-conc-'));
+      let inFlight = 0, maxInFlight = 0;
+      try {
+        // 6 个子目录 × 30 个文件：旧实现每个子目录各开一组 pool(files)，可并发 180 个 stat；
+        // 新实现全局信号量 CONCURRENCY=64 → 峰值必须 ≤64。
+        for (let a = 0; a < 6; a++) {
+          const d = path.join(concRoot, 'd' + a);
+          fs.mkdirSync(d, { recursive: true });
+          for (let k = 0; k < 30; k++) fs.writeFileSync(path.join(d, 'f' + k + '.txt'), 'x');
+        }
+        fsp.stat = async function () {
+          inFlight++;
+          if (inFlight > maxInFlight) maxInFlight = inFlight;
+          try { return await origStat.apply(fsp, arguments); } finally { inFlight--; }
+        };
+        const rc = await engine.run(['--roots', concRoot, '--no-mft']);
+        assert(rc.exitCode === 0 && rc.data.summary.totalFiles === 180, '并发上界用例扫描应成功：' + JSON.stringify(rc.error));
+        assert(maxInFlight <= 64, 'engine 在途 fsp.stat 必须 ≤ CONCURRENCY(64)，实际峰值 ' + maxInFlight);
+        assert(maxInFlight >= 2, 'engine 并发不应退化为完全串行（峰值 ' + maxInFlight + '）');
+      } finally {
+        fsp.stat = origStat;
+        try { fs.rmSync(concRoot, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+
+      // TopN：150 个不同大小文件 → 报告（compact 前 30）必须是最大的 30 个且降序
+      const topRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-edge-topn-'));
+      try {
+        for (let i = 1; i <= 150; i++) {
+          const name = 'f' + String(i).padStart(3, '0') + '.bin';
+          fs.writeFileSync(path.join(topRoot, name), Buffer.alloc(i, 0x62));
+        }
+        const rt = await engine.run(['--roots', topRoot, '--no-mft']);
+        assert(rt.exitCode === 0, 'TopN 用例扫描应成功：' + JSON.stringify(rt.error));
+        const tf = rt.data.topFiles;
+        assert(Array.isArray(tf) && tf.length === 30, 'compact topFiles 应为 30 条，实际 ' + (tf && tf.length));
+        assert(tf.every(function (x, i) { return i === 0 || tf[i - 1].bytes >= x.bytes; }), 'topFiles 必须按字节降序：' + JSON.stringify(tf.slice(0, 3)));
+        assert(tf[0].bytes === 150 && tf[29].bytes === 121, 'topFiles 应保留最大的 30 个（150..121）：' + JSON.stringify([tf[0].bytes, tf[29].bytes]));
+      } finally {
+        try { fs.rmSync(topRoot, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
   } finally {
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch (e) {}
   }

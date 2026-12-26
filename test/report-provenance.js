@@ -150,5 +150,34 @@ const DAY = 24 * HOUR;
   assert(/prov\.generatedLocal/.test(app), 'GUI 前端没有渲染报告生成时间');
 }
 
+// ---------------------------------------------------------------- 5) 报告指纹缓存（评审 P2-6）
+{
+  const tools = require('../lib/mcp/tools.js');
+  const audit = require('../lib/audit.js');
+  const rf = audit.reportFile();
+  fs.mkdirSync(path.dirname(rf), { recursive: true });
+  fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { roots: ['D:\\'] }, marker: 'fp-1' }));
+  const origRead = fs.readFileSync;
+  let reads = 0;
+  fs.readFileSync = function (p) {
+    if (String(p).toLowerCase() === rf.toLowerCase()) reads++;
+    return origRead.apply(fs, arguments);
+  };
+  try {
+    tools.resetReportFingerprintCache();
+    const fp1 = tools.reportFingerprint();
+    const fp2 = tools.reportFingerprint();
+    assert(typeof fp1 === 'string' && fp1 === fp2, '相同报告指纹应一致：' + fp1 + ' / ' + fp2);
+    assert(reads === 1, '报告未变化时指纹应命中缓存（只读 1 次），实际 ' + reads);
+    // 改写内容 → 指纹必须失效重算
+    fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { roots: ['D:\\'] }, marker: 'fp-2-changed' }));
+    const fp3 = tools.reportFingerprint();
+    assert(fp3 && fp3 !== fp1 && reads === 2, '报告变化后指纹必须重算：fp=' + fp3 + ' reads=' + reads);
+  } finally {
+    fs.readFileSync = origRead;
+    tools.resetReportFingerprintCache();
+  }
+}
+
 console.log('PASS report-provenance: 溯源判定（含 24h 边界、旧报告回落、时钟回拨）+ 真实扫描带溯源' +
-  ' + CLI 过期提示 + 三处输出点同源，均通过');
+  ' + CLI 过期提示 + 三处输出点同源 + 指纹缓存，均通过');

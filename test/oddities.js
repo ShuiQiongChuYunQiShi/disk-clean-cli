@@ -117,4 +117,29 @@ let n = 0;
   n++;
 }
 
-console.log('PASS oddities.js（' + n + ' 组断言：空文件/占位排除/不可读/失效链接/age/上限截断/缺失根/受保护跳过/源码契约/scan --oddities）');
+// 7. 目录级 guard 校验（评审 P2-6）：目录/根/链接走完整 checkDestructivePath；
+//    目录内普通文件只做词法级受保护/云同步检查（不再每文件 realpath），行为不变
+{
+  const guard = require('../lib/guard.js');
+  const orig = guard.checkDestructivePath;
+  let calls = 0;
+  guard.checkDestructivePath = function () { calls++; return orig.apply(guard, arguments); };
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-odd-guard-level-'));
+  try {
+    fs.mkdirSync(path.join(root, 'sub'), { recursive: true });
+    for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(root, 'e' + i + '.txt'), '');
+    for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(root, 'sub', 's' + i + '.txt'), '');
+    // 受保护后缀名（windows）：旧实现逐文件 checkDestructivePath 会拒绝，新实现词法检查同样拒绝
+    fs.writeFileSync(path.join(root, 'windows'), '');
+    const r = oddities.scan([root]);
+    assert(r.ok === true && r.counts.emptyFiles === 35, '35 个普通空文件应被发现（windows 名被保护规则跳过）：' + JSON.stringify(r.counts));
+    assert(!r.emptyFiles.some(function (x) { return path.basename(x.path).toLowerCase() === 'windows'; }), '受保护文件名 windows 仍必须被跳过');
+    assert(calls <= 5, '目录级 guard 校验：普通文件不应逐文件调用 checkDestructivePath，实际调用 ' + calls + ' 次');
+  } finally {
+    guard.checkDestructivePath = orig;
+    try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+  n++;
+}
+
+console.log('PASS oddities.js（' + n + ' 组断言：空文件/占位排除/不可读/失效链接/age/上限截断/缺失根/受保护跳过/目录级 guard/源码契约/scan --oddities）');

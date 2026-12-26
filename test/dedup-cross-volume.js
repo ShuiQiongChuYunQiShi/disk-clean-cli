@@ -131,7 +131,37 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     n++;
   }
 
-  console.log('PASS dedup-cross-volume.js（' + n + ' 组断言：合成跨卷统计、真实同卷 scan 字段、跨卷硬链接拒绝、非目录根拒绝、PS 回退注入安全）');
+  // 6. D5/P2-6：目录遍历并发由全局信号量限制（不再按目录深度嵌套 pool）
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-xvol-conc-'));
+    const fsp = fs.promises;
+    const origStat = fsp.stat;
+    let inFlight = 0, maxInFlight = 0;
+    try {
+      // 4 个子目录 × 20 个文件：旧实现每层目录各开一组 pool，子目录的文件 stat
+      // 可并发到 4×16=64；全局信号量应把在途 fsp.stat 压回 ≤16。
+      for (let a = 0; a < 4; a++) {
+        const d = path.join(dir, 'd' + a);
+        fs.mkdirSync(d, { recursive: true });
+        for (let k = 0; k < 20; k++) fs.writeFileSync(path.join(d, 'f' + k + '.dat'), 'x');
+      }
+      fsp.stat = async function () {
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        try { return await origStat.apply(fsp, arguments); } finally { inFlight--; }
+      };
+      const r = await dedup.scan([dir], { minBytes: 1000000 });
+      assert(r.ok === true, '并发限制用例扫描应成功：' + JSON.stringify(r).slice(0, 160));
+      assert(maxInFlight <= 16, 'dedup 在途 fsp.stat 必须 ≤ CONCURRENCY(16)，实际峰值 ' + maxInFlight);
+      assert(maxInFlight >= 2, '并发限制不应退化为完全串行（峰值 ' + maxInFlight + '）');
+    } finally {
+      fsp.stat = origStat;
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+    n++;
+  }
+
+  console.log('PASS dedup-cross-volume.js（' + n + ' 组断言：合成跨卷统计、真实同卷 scan 字段、跨卷硬链接拒绝、非目录根拒绝、PS 回退注入安全、并发信号量上界）');
 })().catch(function (e) {
   console.error(e && e.stack ? e.stack : String(e));
   process.exitCode = 1;

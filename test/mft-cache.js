@@ -664,6 +664,20 @@ try {
     n++;
   }
 
+  // ================= 10. TopN 最小堆（P2-6）：deriveResult 保留最大的 100 个且降序 =================
+  {
+    const recs = new Map();
+    for (let i = 1; i <= 250; i++) {
+      recs.set(i, { recNo: i, isDir: false, sysfile: false, name: 'f' + i + '.bin', parentRef: 5, size: i, haveSize: true });
+    }
+    const out = mft.deriveResult(recs, 'D:', { bin: '其他' });
+    assert(out.topFiles.length === 100, 'topFiles 应保留 100 条，实际 ' + out.topFiles.length);
+    assert(out.topFiles.every(function (x, i, arr) { return i === 0 || arr[i - 1].bytes >= x.bytes; }), 'topFiles 必须按字节降序');
+    assert(out.topFiles[0].bytes === 250 && out.topFiles[99].bytes === 151,
+      'topFiles 应是最大的 100 个（250..151）：' + JSON.stringify([out.topFiles[0].bytes, out.topFiles[99].bytes]));
+    n++;
+  }
+
   console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警）');
 } finally {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* ignore */ }
