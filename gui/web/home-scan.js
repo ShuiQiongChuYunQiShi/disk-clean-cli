@@ -221,6 +221,15 @@
       $('cancelScanBtn').classList.add('hidden');
       S.currentJobId = null;
       setProgress(100, t('scan.finish'));
+      if (!j.report) {
+        // 取消/终止但没拿到属于本次的部分报告（例如兜底 kill 或报告校验失败）：
+        // 绝不把上一次的报告当成这次结果渲染；恢复此前展示的报告区域。
+        announceScan('cancelled', t('msg.scanCancelled'));
+        toast(t('msg.scanCancelled'), '');
+        setProgress(0, t('msg.scanCancelled'));
+        if (lastReportData) $('homeReport').classList.remove('hidden');
+        return;
+      }
       var cancelledScan = !!(j.report && j.report.summary && j.report.summary.status === 'cancelled');
       announceScan(cancelledScan ? 'cancelled' : 'finish', cancelledScan ? t('msg.scanCancelled') : t('scan.finish'));
       if (cancelledScan) toast(t('msg.scanCancelled'), '');

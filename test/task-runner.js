@@ -213,11 +213,129 @@ async function main() {
       assert(orgRb && orgRb.ok === false && /没有可回滚/.test(orgRb.error || ''), 'organizeRollback 无记录应明确失败：' + JSON.stringify(orgRb));
       n++;
     }
+
+    // 10. 启动清理：过期 dsk-task-* 残留被清理，新文件/无关文件保留（评审 P2-3）
+    {
+      const sdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-task-sweep-')); dirs.push(sdir);
+      const stale = path.join(sdir, 'dsk-task-stale.prog.json');
+      const staleCancel = path.join(sdir, 'dsk-task-stale.cancel.flag');
+      const fresh = path.join(sdir, 'dsk-task-fresh.prog.json');
+      const other = path.join(sdir, 'other.json');
+      fs.writeFileSync(stale, '{}');
+      fs.writeFileSync(staleCancel, 'x');
+      fs.writeFileSync(fresh, '{}');
+      fs.writeFileSync(other, '{}');
+      const oldT = new Date(Date.now() - 2 * 3600 * 1000);
+      fs.utimesSync(stale, oldT, oldT);
+      fs.utimesSync(staleCancel, oldT, oldT);
+      fs.utimesSync(other, oldT, oldT);
+      const sw = taskRunner.sweepStaleTaskTemp(sdir, 3600 * 1000);
+      assert(sw.ok === true && sw.removed.indexOf('dsk-task-stale.prog.json') >= 0 && sw.removed.indexOf('dsk-task-stale.cancel.flag') >= 0,
+        '过期 dsk-task-* 应被清理：' + JSON.stringify(sw));
+      assert(!fs.existsSync(stale) && !fs.existsSync(staleCancel), '过期任务临时文件应已删除');
+      assert(fs.existsSync(fresh) && fs.existsSync(other), '新鲜文件与非 dsk-task 文件必须保留');
+      n++;
+    }
+
+    // 11. kill 失败/进程不响应终止时兜底 settle（评审 P2-3）
+    {
+      const cp = require('child_process');
+      const origKill = cp.ChildProcess.prototype.kill;
+      // 300 张图片：第 200 张时 similar 会写出 progress（phase=similar），证明任务已真正
+      // 进入扫描循环；此时还剩约 1/3 未处理，取消后兜底 80ms 必定先于子进程自然结束。
+      // （早于启动取消会被 worker 启动前的 isCancelled 检查挡掉，测不到兜底。）
+      const heavy = tmpPngs(300, 512, 512); dirs.push(heavy);
+      let h = null;
+      let patched = false;
+      try {
+        // 模拟 kill 完全无效（返回 false 且不终止子进程）：旧实现会等子进程自然结束甚至永久挂起
+        cp.ChildProcess.prototype.kill = function () { return false; };
+        patched = true;
+        h = taskRunner.startTask('similar', { roots: [heavy], threshold: 5, minBytes: 0 }, { cancelGraceMs: 10, killSettleMs: 80 });
+        let started = null;
+        const w0 = Date.now();
+        while (Date.now() - w0 < 15000) {
+          const p = h.progress();
+          if (p && p.phase === 'similar') { started = p; break; }
+          await sleep(20);
+        }
+        assert(started, 'similar 任务应进入扫描阶段（progress phase=similar）后再取消测试兜底');
+        assert(h.cancel(0) === true, '取消应被接受');
+        const r = await Promise.race([
+          h.promise,
+          sleep(4000).then(function () { return { __timeout: true }; }),
+        ]);
+        assert(!r.__timeout, 'kill 无响应时 promise 必须由兜底 timer settle（旧实现挂到子进程自然结束或永不返回）');
+        const brief = { ok: r && r.ok, cancelled: r && r.cancelled, error: r && r.error };
+        assert(r && r.ok === false && r.cancelled === true && /未在终止宽限期|取消/.test(r.error || ''),
+          '兜底 settle 应返回 cancelled：' + JSON.stringify(brief));
+        assert(taskRunner.activeCount() === 0, '兜底 settle 后活动句柄应清零');
+      } finally {
+        if (patched) cp.ChildProcess.prototype.kill = origKill;
+        if (h && h.proc && h.proc.exitCode === null) {
+          try { h.proc.kill(); } catch (e) { /* ignore */ }
+          await new Promise(function (resolve) {
+            const t = setTimeout(resolve, 2000);
+            h.proc.once('close', function () { clearTimeout(t); resolve(); });
+          });
+        }
+        if (h) {
+          for (const p of Object.values(h.paths)) { try { fs.unlinkSync(p); } catch (e) { /* ignore */ } }
+        }
+      }
+      n++;
+    }
+
+    // 12. AbortSignal 监听器在任务结束时移除（评审 P2-3）
+    {
+      function fakeSignal(aborted) {
+        const listeners = new Set();
+        return {
+          aborted: !!aborted,
+          listeners: listeners,
+          addEventListener: function (ev, fn) { if (ev === 'abort') listeners.add(fn); },
+          removeEventListener: function (ev, fn) { if (ev === 'abort') listeners.delete(fn); },
+        };
+      }
+      const dir = tmpPngs(1, 16, 16); dirs.push(dir);
+      const sig = fakeSignal(false);
+      const r = await taskRunner.runTask('similar', { roots: [dir], threshold: 5, minBytes: 0 }, { signal: sig });
+      assert(r && r.ok === true, '带 signal 的 similar 任务应成功：' + JSON.stringify(r));
+      assert(sig.listeners.size === 0, '任务完成后应移除 AbortSignal 监听器，残留 ' + sig.listeners.size + ' 个');
+      const big = tmpPngs(12, 64, 64); dirs.push(big);
+      const abortedSig = fakeSignal(true);
+      const r2 = await taskRunner.runTask('similar', { roots: [big], threshold: 5, minBytes: 0 }, { signal: abortedSig });
+      assert(r2 && r2.ok === false && r2.cancelled === true, '已中止 signal 应立即取消任务：' + JSON.stringify(r2));
+      assert(abortedSig.listeners.size === 0, '已中止 signal 不应添加监听器');
+      n++;
+    }
+
+    // 13. TaskRegistry 结果 TTL：过期结果自动清理（评审 P2-3）
+    {
+      const regTtl = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5, resultTtlMs: 250 });
+      const dir = tmpPngs(1, 16, 16); dirs.push(dir);
+      const h = regTtl.start('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      assert(h.ok === true, 'TTL registry 应能启动任务：' + JSON.stringify(h));
+      let done = null;
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const s = regTtl.status(h.jobId);
+        assert(s.ok === true, 'TTL 内 status 应可读：' + JSON.stringify(s));
+        if (s.done) { done = s; break; }
+        await sleep(30);
+      }
+      assert(done && done.state === 'done', 'TTL 任务应完成：' + JSON.stringify(done));
+      await sleep(450);
+      const after = regTtl.status(h.jobId);
+      assert(after.ok === false && /未知任务/.test(after.error || ''), '超过 resultTtlMs 后结果应被清理：' + JSON.stringify(after));
+      assert(regTtl.list().length === 0, 'TTL 过期后 list 应为空：' + JSON.stringify(regTtl.list()));
+      n++;
+    }
   } finally {
     for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
     try { taskRunner.killReadOnlySync(); } catch (e) { /* ignore */ }
   }
-  console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行）');
+  console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行/kill兜底/监听器移除/TTL）');
 }
 
 main().catch(function (e) {

@@ -26,6 +26,8 @@ const repo = path.join(__dirname, '..');
   for (const k of ['clean', 'dedupHardlink', 'organizeApply', 'organizeRollback']) {
     assert(new RegExp("runTask\\('" + k + "'").test(serveSrc), 'serve 的 mutating 任务必须走子进程：' + k);
   }
+  // P1-13：oddities 是同步遍历长任务，也必须经 worker 执行（旧实现直接同步调用 odditiesLib.scan）
+  assert(/runTask\('oddities'/.test(serveSrc), 'serve /api/oddities 必须走子进程 worker');
   // shutdown 只读任务可硬杀、mutating 必须等待：必须调用 killReadOnlySync 而非无条件
   // killActiveSync，并且要在退出前观察 activeMutatingCount。行为测试难触发信号路径，
   // 这里锁住接线，语义由 test/task-runner.js 的 killReadOnlySync 行为断言兜底。
@@ -475,6 +477,119 @@ function rawHttp(port, requestText) {
         assert(rbRes.status === 200 && rj.ok && rj.restored === 9, '回滚子进程任务应还原 9 个：' + rbRes.body.slice(0, 200));
       } finally {
         try { fs.rmSync(mdir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7n. P1-13：/api/oddities 走 worker（maxFiles 透传、参数校验）+ P3-2 陈旧临时文件清理
+    {
+      fs.rmSync(auditLib.reportFile(), { force: true }); // 前面用例的报告目录已清理；无报告才能测"未指定范围"
+      r = await postJson('/api/oddities', {});
+      assert(r.status === 400 && /未指定扫描范围/.test(r.body), 'oddities 无 roots/report 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+      const odDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-od-http-'));
+      try {
+        fs.writeFileSync(path.join(odDir, 'empty.txt'), '');
+        fs.writeFileSync(path.join(odDir, 'data.txt'), 'hello');
+        r = await postJson('/api/oddities', { roots: [odDir], maxFiles: 100 });
+        let j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok === true && j.counts && j.counts.emptyFiles >= 1 && j.scanned && j.scanned.files >= 2,
+          '/api/oddities worker 应返回与旧接口一致的字段：' + r.status + ' ' + r.body.slice(0, 200));
+        // maxFiles 必须透传到 worker：只允许检查 1 个文件时应被截断并停止
+        r = await postJson('/api/oddities', { roots: [odDir], maxFiles: 1 });
+        j = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && j.ok === true && j.scanned.files <= 1 && j.truncated === true,
+          '/api/oddities 必须透传 maxFiles 并在到达上限时停止：' + r.status + ' ' + r.body.slice(0, 200));
+        r = await postJson('/api/oddities', { roots: [odDir], maxFiles: 0 });
+        assert(r.status === 400 && /maxFiles/.test(r.body), '非法 maxFiles 应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      } finally {
+        try { fs.rmSync(odDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+      // 启动清理：只删过期的 dsk-gui-progress-* / dsk-gui-cancel-*
+      const sdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-sweep-http-'));
+      try {
+        const oldF = path.join(sdir, 'dsk-gui-progress-old.json');
+        const oldC = path.join(sdir, 'dsk-gui-cancel-old.flag');
+        const freshF = path.join(sdir, 'dsk-gui-progress-fresh.json');
+        const otherF = path.join(sdir, 'other.json');
+        for (const f of [oldF, oldC, freshF, otherF]) fs.writeFileSync(f, '{}');
+        const oldT = new Date(Date.now() - 2 * 3600 * 1000);
+        fs.utimesSync(oldF, oldT, oldT); fs.utimesSync(oldC, oldT, oldT); fs.utimesSync(otherF, oldT, oldT);
+        const sw = serve.sweepStaleServeTemp(sdir, 3600 * 1000);
+        assert(sw.ok === true && sw.removed.indexOf('dsk-gui-progress-old.json') >= 0 && sw.removed.indexOf('dsk-gui-cancel-old.flag') >= 0,
+          '过期 serve 临时文件应被清理：' + JSON.stringify(sw));
+        assert(!fs.existsSync(oldF) && !fs.existsSync(oldC), '过期 serve 临时文件应已删除');
+        assert(fs.existsSync(freshF) && fs.existsSync(otherF), '新鲜文件与非 serve 临时文件必须保留');
+      } finally {
+        try { fs.rmSync(sdir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7o. P2-4：/api/scan 单飞 + 报告归属校验 + 失败不返回旧报告 + 进度文件完成即删
+    {
+      const auth = { Authorization: 'Bearer ' + token };
+      const startScan = async function (body) {
+        const res = await postJson('/api/scan', body);
+        let j = {};
+        try { j = JSON.parse(res.body || '{}'); } catch (e) { j = {}; }
+        return { status: res.status, body: j };
+      };
+      const waitScan = async function (jobId, timeoutMs) {
+        const deadline = Date.now() + (timeoutMs || 30000);
+        while (Date.now() < deadline) {
+          const st = await req(port, '/api/scan/status?job=' + encodeURIComponent(jobId), { headers: auth });
+          const sj = JSON.parse(st.body || '{}');
+          if (sj.done) return sj;
+          await new Promise(function (resolve) { setTimeout(resolve, 150); });
+        }
+        return null;
+      };
+      const hasRoot = function (rep, dir) {
+        const key = String(dir).replace(/[\\/]+$/, '').toLowerCase();
+        const roots = rep && rep.summary && Array.isArray(rep.summary.roots) ? rep.summary.roots : [];
+        return roots.some(function (x) { return String(x).replace(/[\\/]+$/, '').toLowerCase() === key; });
+      };
+      const dirA = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-scan-sf-a-'));
+      const dirB = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-scan-sf-b-'));
+      const missing = path.join(os.tmpdir(), 'dsk-no-such-scan-root-' + Date.now());
+      try {
+        fs.writeFileSync(path.join(dirA, 'a.txt'), 'aaaa');
+        fs.writeFileSync(path.join(dirB, 'b.txt'), 'bbbbbb');
+        // 单飞：第一次扫描刚启动，第二次必须 409 并带运行中的 jobId
+        const s1 = await startScan({ roots: [dirA], mft: false });
+        assert(s1.status === 200 && s1.body.ok && s1.body.jobId, '首次扫描应启动：' + s1.status + ' ' + JSON.stringify(s1.body).slice(0, 160));
+        const s2 = await startScan({ roots: [dirB], mft: false });
+        assert(s2.status === 409 && /已有扫描任务进行中/.test(s2.body.error || '') && s2.body.runningJobId === s1.body.jobId,
+          '并发扫描必须 409 并指向运行中的任务：' + s2.status + ' ' + JSON.stringify(s2.body));
+        const d1 = await waitScan(s1.body.jobId);
+        assert(d1 && d1.error == null && d1.report && hasRoot(d1.report, dirA),
+          'job1 应返回 dirA 的报告：' + JSON.stringify(d1 && d1.error) + ' roots=' + JSON.stringify(d1 && d1.report && d1.report.summary && d1.report.summary.roots));
+        assert(d1.provenance && d1.reportFresh === true, 'job1 成功状态应带 provenance/reportFresh');
+        // 进度/取消临时文件完成即删（P3-2）
+        assert(!fs.existsSync(path.join(os.tmpdir(), 'dsk-gui-progress-' + s1.body.jobId + '.json')), '扫描完成后进度临时文件应立即删除');
+        assert(!fs.existsSync(path.join(os.tmpdir(), 'dsk-gui-cancel-' + s1.body.jobId + '.flag')), '扫描完成后取消标记应删除');
+
+        // 失败扫描：不返回旧报告；磁盘上的旧报告保持原样
+        const sf = await startScan({ roots: [missing], mft: false });
+        assert(sf.status === 200 && sf.body.jobId, '失败扫描也应启动任务：' + sf.status + ' ' + JSON.stringify(sf.body));
+        const df = await waitScan(sf.body.jobId);
+        assert(df && df.error && df.report === null && df.provenance === null,
+          '失败扫描 status 不得回落到旧报告：' + JSON.stringify({ error: df && df.error, report: df && !!df.report }));
+        const cur = await req(port, '/api/report', { headers: auth });
+        const curJ = JSON.parse(cur.body || '{}');
+        assert(cur.status === 200 && curJ.report && hasRoot(curJ.report, dirA),
+          '失败扫描不应覆盖磁盘上的上一次报告：' + cur.status + ' ' + cur.body.slice(0, 160));
+
+        // 后续成功扫描覆盖报告后：旧 job 的 status 绝不能返回新任务（dirB）的报告
+        const sb = await startScan({ roots: [dirB], mft: false });
+        const db = await waitScan(sb.body.jobId);
+        assert(db && db.error == null && db.report && hasRoot(db.report, dirB),
+          'job2 应返回 dirB 的报告：' + JSON.stringify(db && db.error));
+        const again = await req(port, '/api/scan/status?job=' + encodeURIComponent(s1.body.jobId), { headers: auth });
+        const againJ = JSON.parse(again.body || '{}');
+        assert(again.status === 200 && againJ.done === true && againJ.report === null && againJ.reportOverwritten === true,
+          '已被后续扫描覆盖的旧任务不得返回新报告：' + JSON.stringify({ report: !!againJ.report, overwritten: againJ.reportOverwritten }));
+      } finally {
+        try { fs.rmSync(dirA, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        try { fs.rmSync(dirB, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
     }
 
