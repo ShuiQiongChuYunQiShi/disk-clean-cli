@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 D4 MFT 缓存正确性（`a463bac`）
+
+#### Fixed
+- **MFT 缓存命中语义与校验**（`a463bac`，P2-2）：
+  - 命中路径不再谎报 `saved:true`（未写盘），改为 `saved:false`；
+  - 命中结果先与 meta 交叉校验（`mftcache.crossCheckHit`：盘符、`mftRecords === meta.recordCount`、`totalFiles + totalDirs + sysFiles === mftRecords`），不一致或损坏则回退全量并重建快照；
+  - `inflateRecords` 的 `maxOutputLength` 从固定 4GB 改为按 `meta.recordCount` 估算（4 + N × 单条最大 2067 字节），压缩炸弹不再能撑爆内存；
+  - 新增 `mftscan.parseRunsInfo` 检测 `$MFT` 基础记录中的 `ATTRIBUTE_LIST`(0x20)、起始 VCN 非 0 或 lastVCN 与簇数不符：命中时在结果中给出 `runlistTruncated:true` 与 `warnings`（含原因），并随快照 meta/结果持久化，全量/增量/命中与配额路径都保留告警；CLI `mftscan`/`quota`、MCP `disk_mftscan`/`disk_quota`、serve `/api/mftscan`/`/api/quota` 与扫描概览均透出告警（不静默返回偏小结果）。
+
+> 注入验证：把解压上限改回 4GB → 压缩炸弹断言变红（变成“记录数异常”）；命中改回 `saved:true` → `saved` 断言变红；`crossCheckHit` 恒返回 null → 盘符/结果数断言变红；关掉 ATTRIBUTE_LIST 检测 → 截断告警断言变红；去掉告警持久化（result+meta）→ 命中保留告警断言变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-26 D3 服务与任务生命周期（`84952c5`）
 
 #### Fixed
