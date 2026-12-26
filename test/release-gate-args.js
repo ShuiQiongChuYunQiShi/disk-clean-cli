@@ -63,6 +63,14 @@ assert(/update-release-status\.js/.test(src),
     "回写 RELEASE-STATUS 的 --commit 必须使用 \$tagCommit（完整 hash），实际行：" + commitArg);
 }
 
+// ---- 1d. P1-7：安装器绑定必须 fail-closed（缺 .engine.sha256 不得只 WARN 继续发） ----
+assert(!/WARN \$instEngineFp missing/.test(src),
+  'publish-release.ps1 不得对缺失的安装器引擎哈希只告警；缺文件必须 Fail 阻断发布');
+assert(/if \(-not \(Test-Path \$instEngineFp\)\)[\s\S]{0,220}Fail \(/.test(src),
+  'publish-release.ps1 必须在 $instEngineFp 缺失时调用 Fail（P1-7 fail-closed）');
+assert(/\$instSha -ne \$engineSha\)[\s\S]{0,200}Fail \(/.test(src),
+  'publish-release.ps1 必须在安装器内嵌引擎哈希不一致时 Fail');
+
 // ---- 2. behaviour: the gate really receives check/--version/--wharf-approval ----
 const SYSTEM_ROOT = process.env.SystemRoot || 'C:\\Windows';
 const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');

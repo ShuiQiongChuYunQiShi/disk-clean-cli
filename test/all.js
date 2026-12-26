@@ -5,60 +5,19 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 const homeGuard = require('./_home-guard.js');
 
-// 固定清单（不做“文件存在就跳过”的隐式降级：评审指出静默 SKIP 会让 CI 假绿）
-// test/docs-consistency.js 会反向断言本清单与 test/*.js 完全一致——
-// 写了测试却忘记注册，会让它在本地与 CI 都永远不跑，那是最隐蔽的一种假绿。
-const suites = [
-  'engine-smoke.js',
-  'engine-edge.js',
-  'clean-safety.js',
-  'organize-safety.js',
-  'organize-plan.js',
-  'junction-guard.js',
-  'mft-twophase.js',
-  'mft-cache.js',
-  'safety-gates.js',
-  'statefile.js',
-  'task-runner.js',
-  'dedup-cross-volume.js',
-  'oddities.js',
-  'recyclebin.js',
-  'restore.js',
-  'cli-and-config.js',
-  'serve-integration.js',
-  'serve-routes-golden.js',
-  'gui-smoke.js',
-  'gui-i18n.js',
-  'gui-e2e.js',
-  'cli-i18n.js',
-  'mcp-protocol.js',
-  'dsh-config.js',
-  'rules-integrity.js',
-  'version-consistency.js',
-  'ci-workflow.js',
-  'repo-refs.js',
-  'docs-consistency.js',
-  'build-fingerprint.js',
-  'approval-gate.js',
-  'release-env.js',
-  'release-gate-args.js',
-  'report-provenance.js',
-  'report-history.js',
-  'category-coverage.js',
-  'capability-matrix.js',
-  'wharf-doc-consistency.js',
-  'similar-images.js',
-  'e2e-cleanup.js',
-  'ps1-ascii.js',
-  'winget-manifest.js',
-  'update-release-status.js',
-  'exec-summary.js',
-];
+// 固定清单（不做“文件存在就跳过”的隐式降级：评审指出静默 SKIP 会让 CI 假绿）。
+// P1-14：清单来自 _suites.js 的求值数组（docs-consistency 也比对它），不再用正则
+// 从源码文本提取——数组内注释/拼接都不能伪造"已注册"。
+const suites = require('./_suites.js');
+if (!Array.isArray(suites) || suites.some(function (x) { return typeof x !== 'string' || !x; })) {
+  console.error('FAIL test/_suites.js 必须导出非空字符串数组');
+  process.exit(1);
+}
 
 let failed = 0;
 const results = [];
-// 两个 T1 自检也计入总数，避免摘要里的分母与实际情况脱节
-const TOTAL = suites.length + 2;
+// 三个 T1 自检（静态 + 运行期探针 + 真实状态目录哈希）也计入总数，避免分母脱节
+const TOTAL = suites.length + 3;
 
 // ---- T1 前置自检 A：每个套件都必须隔离状态目录 ----
 // 曾经 15 个套件里有 12 个直接读写**用户真实的** ~/.disk-clean/：报告被覆盖成测试树的结果、
@@ -89,10 +48,33 @@ const OWN_ISOLATION = /require\(['"]\.\/_isolate\.js['"]\)|process\.env\.USERPRO
 // 例如某个库在加载时就把文件写到真实 HOME，或者某套件绕过了 os.homedir() 自己拼路径。
 const guardBefore = homeGuard.snapshot();
 
+// ---- T1 运行期隔离探针（P1-14）----
+// 上面的静态正则只是快速预检；真正的保证来自运行期：_isolate.js / 自带隔离的套件在
+// 设置临时 HOME 后向 DSK_T1_PROBE 指向的文件追加一条 {suite, home} 记录（test/_probe.js）。
+// 子进程退出后核对：该套件确有记录，且记录的 home 不是真实 HOME。
+const os = require('os');
+const PROBE = path.join(os.tmpdir(), 'dsk-t1-probe-' + process.pid + '-' + Date.now() + '.jsonl');
+try { fs.writeFileSync(PROBE, ''); } catch (e) { /* 写不了下面会报缺记录 */ }
+function normPath(p) { return path.resolve(String(p || '')).replace(/[\\/]+$/, '').toLowerCase(); }
+const realHomeNorm = normPath(os.homedir());
+function probeRecords(suiteName) {
+  let lines = [];
+  try { lines = fs.readFileSync(PROBE, 'utf8').split('\n').filter(Boolean); } catch (e) { lines = []; }
+  const recs = [];
+  for (const l of lines) {
+    try { const r = JSON.parse(l); if (r && r.suite === suiteName) recs.push(r); } catch (e) { /* ignore */ }
+  }
+  return recs;
+}
+const probeBad = [];
+
 for (const s of suites) {
   try {
     // process.execPath 而不是裸 'node'：wharf job 等受限 PATH 下没有 node 也能跑。
-    const out = execFileSync(process.execPath, [path.join(__dirname, s)], { encoding: 'utf8', timeout: 300000, windowsHide: true });
+    const out = execFileSync(process.execPath, [path.join(__dirname, s)], {
+      encoding: 'utf8', timeout: 300000, windowsHide: true,
+      env: Object.assign({}, process.env, { DSK_T1_PROBE: PROBE }),
+    });
     results.push({ name: s, ok: true, out: out.trim() });
     console.log('PASS ' + s);
   } catch (e) {
@@ -101,7 +83,21 @@ for (const s of suites) {
     results.push({ name: s, ok: false, out: msg });
     console.log('FAIL ' + s + '\n' + msg);
   }
+  const recs = probeRecords(s);
+  const isolatedOk = recs.some(function (r) {
+    const h = normPath(r.home);
+    return h && h !== realHomeNorm && h.indexOf(realHomeNorm + path.sep) !== 0;
+  });
+  if (!isolatedOk) probeBad.push(s);
 }
+if (probeBad.length) {
+  failed++;
+  console.log('FAIL T1 运行期隔离探针：这些套件没有记录隔离 HOME（或记录的是真实 HOME）：' + probeBad.join(', ') +
+    '。修法：在套件顶部 require(\'./_isolate.js\')；自带隔离的套件在设置临时 HOME 后调用 require(\'./_probe.js\')(home)。');
+} else {
+  console.log('PASS T1 运行期隔离探针（' + suites.length + ' 个套件均在临时 HOME 下运行）');
+}
+try { fs.unlinkSync(PROBE); } catch (e) { /* ignore */ }
 // ---- T1 后置自检：真实状态目录必须与跑测试之前一模一样 ----
 {
   const d = homeGuard.diff(guardBefore, homeGuard.snapshot());

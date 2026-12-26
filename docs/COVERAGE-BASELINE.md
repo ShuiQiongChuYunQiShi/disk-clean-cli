@@ -1,10 +1,10 @@
 # 覆盖率基线
 
-> 文档状态：现行 ｜ 最后校验 2026-12-22
+> 文档状态：现行 ｜ 最后校验 2026-12-26
 
 > 阈值不只是一个数字：它必须能追溯到具体运行。本文记录全局阈值、每文件底线与关键模块阈值的依据。
 
-## 当前阈值（2026-12-22 版本 L 后重校准）
+## 当前阈值（2026-12-22 版本 L 后重校准；2026-12-26 仍沿用，实测已升至 80%+）
 
 | 门禁 | 阈值 | 位置 |
 |---|---|---|
@@ -25,6 +25,20 @@
 修正：按最内层 V8 range 的 count 判定执行（同跨度取较小 count，保守）；行起点按 UTF-16
 字符与真实换行计算。新增 `test/safety-gates.js` G5 对算法做单测（含中文 + CRLF 样例）。
 
+## 分支覆盖率评估（P3-5，2026-12-26）
+
+`coverage/coverage-summary.json` 的 `total.branches` 仍是 0 并带 note「V8 range 无法直接映射到分支」。
+本轮评估结论如下（保留为事实依据，避免以后重复踩坑）：
+
+| 方案 | 评估 | 结论 |
+|---|---|---|
+| 从 V8 `functions[].ranges` 近似"块覆盖" | V8 只给出带 count 的嵌套偏移范围，不标注 if/else/三元/短路分支，也没有分支总数；把嵌套 range 数当"分支覆盖率"会得到一个口径不稳定的数字（小重构就大幅波动），无法作为可靠门禁 | 不采用为门禁指标（避免"看起来严谨的假指标"） |
+| 引入 c8 / nyc（Istanbul 分支统计） | 会给唯一需要构建工具的 devDependency 白名单再加依赖；且子进程 `NODE_V8_COVERAGE` 合并仍需自研映射 | 暂不引入，保持依赖克制 |
+| 定向分支矩阵 + 注入验证 | 对安全关键模块（guard/mftcache/serve 并发/clean/recyclebin）列"分支 → 触发测试 → 注入点"，逐条核对；已有注入验证文化证明的正是关键分支会被测试打红 | **采用**：由 R1 的 `docs/SAFETY.md` 维护矩阵；D1–D6 每版的注入验证记录作为矩阵的第一批证据 |
+
+> 结论：不把不稳定的近似分支数字塞进门禁；用"关键分支有名字、有测试、可注入"的定向矩阵替代，
+> 行覆盖/函数覆盖/每文件与关键模块阈值继续作为自动门禁。
+
 ## 校准记录
 
 | 日期 | 运行 | 结果 | 证据 |
@@ -39,6 +53,10 @@
 | 2026-12-22 版本 L | MFT 增量缓存（`lib/usn.js`、`lib/mftcache.js`、`mftscan` 重构、合成 NTFS 镜像套件）后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.41% >= threshold 76% (lines)`；每文件 ≥25%，关键模块达标（`lib/mftcache.js` 99.57%、`lib/mftscan.js` 93.22%、`lib/usn.js` 88.78%） | 本机 42 套件 / 44 项检查全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 V3 | 关键模块纳入 `token`/`dedup`/`recyclebin`/`restore`/`audit`/`bin/disk-clean` 后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.95% >= threshold 76% (lines); every measured file >= 25% (key modules >= their own threshold)` | 本机全量通过；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-22 版本 V13 | 新增**函数覆盖率**指标（V8 `functions[].ranges[0].count > 0`，按函数去重；不改变行覆盖阈值）后 `node scripts/coverage.js --check --quiet` | `PASS coverage: 78.80% >= threshold 76% (lines); functions 80.04% (762/952); every measured file >= 25% (key modules >= their own threshold)` | 本机全量通过；`coverage/coverage-summary.json` 的 `total.functions` / `functions` 为原始汇总 |
+| 2026-12-26 D3 | 服务与任务生命周期（扫描单飞/报告归属、oddities worker、task-runner 兜底与 TTL、临时文件清理）后 `npm run coverage:check` | `PASS coverage: 80.28% >= threshold 76% (lines); functions 82.02% (794/968); every measured file >= 25% (key modules >= their own threshold)` | 本机 46 套件全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-26 D4 | MFT 缓存正确性（限长/交叉校验/ATTRIBUTE_LIST 告警）后 `npm run coverage:check` | `PASS coverage: 80.32% >= threshold 76% (lines); functions 82.00% (797/972); every measured file >= 25% (key modules >= their own threshold)` | 本机 46 套件全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-26 D5 | 性能与资源纪律（全局信号量/工作队列、TopN 堆、目录级 guard、轮转与指纹缓存；新增 `lib/topn.js` `lib/limiter.js`）后 `npm run coverage:check` | `PASS coverage: 80.60% >= threshold 76% (lines); functions 82.34% (825/1002); every measured file >= 25% (key modules >= their own threshold)` | 本机 46 套件全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-26 D6 | 门禁/契约/文档收口（套件求值清单 + T1 运行期探针、行为化安全断言、CI 单次覆盖率/真实回收站/安装器构建 attest、GUI 真实 dry-run 与运行时 i18n）后 `npm run coverage:check` | `PASS coverage: 80.66% >= threshold 76% (lines); functions 82.44% (826/1002); every measured file >= 25% (key modules >= their own threshold)`（`evaluated: 47` = 44 套件 + 3 项 T1/状态目录自检） | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。
@@ -70,5 +88,5 @@
 ## 未解决
 
 - 旧统计器下 2026-12-10 三次校准运行的原始输出已不可恢复，且数值作废；已用修正后的 69.09%（12-21）与 73.84%（12-22）重校准。
-- GUI 前端 JS（`gui/web/*.js`）仍不在运行时覆盖率统计范围（V8 只跑 Node 进程）；其正确性由 `test/gui-smoke.js`（资源/API/关键元素/静态锁）与 `test/gui-i18n.js`（双语键一致与硬编码中文门禁）守门，真实浏览器 E2E 仍待下一轮。
-- `lib/health.js` 49.7%：`check()` 依赖真实 PowerShell/管理员环境，自动套件只覆盖 `grade`/历史并发与守卫分支。
+- GUI 前端 JS（`gui/web/*.js`）仍不在 Node 运行时覆盖率统计范围（V8 只跑 Node 进程）；其正确性由 `test/gui-smoke.js`（资源/API/关键元素/静态锁）、`test/gui-i18n.js`（双语键一致、硬编码中文门禁与运行时抽样）与 `test/gui-e2e.js`（真实 Edge/Chrome headless、真实 serve API、高 DPI/AX/键盘/模态框）守门。
+- 真实 SMART 路径仍需管理员环境；`lib/health.js` 的解析/失败/清理分支已用可注入执行器覆盖（关键模块阈值外的文件只需 ≥25% 底线）。

@@ -117,4 +117,16 @@ assert(unused.length === 0, 'CLI_EN 有未被引用的死条目：' + unused.map
   assert(/本地盘容量/.test(zhDrives), '默认 drives 仍应为中文（不改变既有行为）');
 }
 
-console.log('PASS cli-i18n.js（L() 引用 ' + used.size + ' 条全部有英文、无重复/死条目/空值；bin 无未包装中文；help/drives 中英实测）');
+// 5) P2-12：--lang en 的边界必须在 README 中英里明确写出（不是"全英文"的假承诺）
+{
+  const enReadme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const zhReadme = fs.readFileSync(path.join(ROOT, 'README.zh-CN.md'), 'utf8');
+  for (const term of ['lib/*', '整理区', 'Chinese', '--lang en']) {
+    assert(enReadme.indexOf(term) >= 0, 'README.md 缺少 --lang en 边界说明关键词：' + term);
+  }
+  for (const term of ['lib/*', '整理区', '中文', '--lang en']) {
+    assert(zhReadme.indexOf(term) >= 0, 'README.zh-CN.md 缺少 --lang en 边界说明关键词：' + term);
+  }
+}
+
+console.log('PASS cli-i18n.js（L() 引用 ' + used.size + ' 条全部有英文、无重复/死条目/空值；bin 无未包装中文；help/drives 中英实测；--lang en 边界已写入中英 README）');

@@ -278,66 +278,86 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     n++;
 
     // ============ B6：畸形 URL 转义不得打崩请求处理 ============
+    // 行为断言在 serve-integration（HTTP GET /%zz → 400，不崩进程）；这里只保留
+    // 前提验证：Node 的 decodeURIComponent 确实会抛 URIError（证明 serve 必须兜底）。
     {
-      const serveSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'serve.js'), 'utf8');
-      assert(/catch[\s\S]{0,80}malformed URL escape/.test(serveSrc), 'B6 decodeURIComponent 应有 try/catch 兜底');
-      // 直接验证 Node 行为确实会抛（证明确有必要）
       let threw = false;
       try { decodeURIComponent('/%zz'); } catch (e) { threw = true; }
       assert(threw, 'B6 前提：decodeURIComponent("/%zz") 确实会抛 URIError');
     }
     n++;
 
-    // ============ B4：部分成功必须显式标记 partial ============
+    // ============ B4：部分成功必须显式标记 partial（P2-8 行为断言） ============
     {
-      const cleanSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'clean.js'), 'utf8');
-      assert(/const partial = succeeded && executed < v\.paths\.length/.test(cleanSrc), 'B4 clean.js 应计算 partial');
-      assert(/ok: true, partial: partial/.test(cleanSrc), 'B4 返回值应带 partial 字段');
-      const toolsSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mcp', 'tools.js'), 'utf8');
-      assert(/if \(r\.partial\)/.test(toolsSrc), 'B4 MCP 层应对 partial 单独处理');
-      assert(/ok: false, partial: true/.test(toolsSrc), 'B4 partial 应以普通结果对象 ok:false 返回');
-      const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mcp', 'server.js'), 'utf8');
-      assert(/value\.ok === false[\s\S]{0,80}res\.isError = true/.test(serverSrc), 'B4 server 必须把 ok:false 映射为 isError（让模型看到）');
+      const clean = require('../lib/clean.js');
+      const dir = path.join(tmp, 'partial'); fs.mkdirSync(dir, { recursive: true });
+      const f1 = path.join(dir, 'a.bin'), f2 = path.join(dir, 'b.bin');
+      fs.writeFileSync(f1, Buffer.alloc(1234, 1));
+      fs.writeFileSync(f2, Buffer.alloc(5678, 2));
+      const rep = {
+        summary: { roots: [tmp] }, emptyDirSample: [], junk: [],
+        suggestions: [{ type: 'stale-large', estBytes: 6912, items: [{ path: f1, bytes: 1234 }, { path: f2, bytes: 5678 }] }],
+      };
+      // 注入执行器：从脚本解析路径清单临时文件，只"移走"第一项并回报 OK 1（1/2 成功）
+      const fakeRunPS = function (script) {
+        const m = /ReadAllText\('([^']+)'/.exec(script);
+        if (!m) throw new Error('fake runPS 无法解析路径清单：' + String(script).slice(0, 120));
+        const list = JSON.parse(fs.readFileSync(m[1], 'utf8'));
+        try { fs.unlinkSync(list[0]); } catch (e) { /* ignore */ }
+        return { ok: true, out: 'OK 1\n', err: '' };
+      };
+      const r = await clean.execute('stale-large', [f1, f2], rep, false, { runPS: fakeRunPS });
+      assert(r.ok === true && r.partial === true && r.executed === 1 && r.total === 2,
+        'B4 1/2 成功必须返回 partial:true：' + JSON.stringify({ ok: r.ok, partial: r.partial, executed: r.executed, total: r.total }));
+      assert(r.freedBytes === 1234, 'B4 freedBytes 只应累计确实移走的项（1234），实际 ' + r.freedBytes);
+
+      // MCP 层行为：worker 返回 partial 结果时必须以 ok:false + partial:true 透出
+      // （server 再把 ok:false 映射为 isError；该映射由 mcp-protocol 的错误用例覆盖）。
+      const toolsMod = require('../lib/mcp/tools.js');
+      const tr = require('../lib/task-runner.js');
+      const auditLib = require('../lib/audit.js');
+      const origRunTask = tr.runTask;
+      const prevReport = auditLib.readJson(auditLib.reportFile());
+      const cleanTool = toolsMod.tools().find(function (t) { return t.name === 'disk_clean'; });
+      try {
+        auditLib.writeJson(auditLib.reportFile(), rep);
+        tr.runTask = async function (name) {
+          if (name !== 'clean') throw new Error('unexpected task ' + name);
+          return { ok: false, partial: true, executed: 1, total: 2, error: '仅 1/2 成功' };
+        };
+        const out = await cleanTool.handler({ type: 'stale-large', paths: [f1, f2], confirm: false }, { session: { id: 'b4', tokens: new Map() } });
+        assert(out && out.ok === false && out.partial === true && out.executed === 1 && out.total === 2,
+          'B4 MCP 层必须把 partial 结果以 ok:false + partial:true 返回：' + JSON.stringify(out).slice(0, 200));
+      } finally {
+        tr.runTask = origRunTask;
+        if (prevReport) auditLib.writeJson(auditLib.reportFile(), prevReport);
+        else { try { fs.unlinkSync(auditLib.reportFile()); } catch (e) { /* ignore */ } }
+      }
     }
     n++;
 
-    // ============ B3：回滚映射必须原子写 ============
+    // ============ B3：回滚/审计写盘必须是完整 JSON 且无临时残留（行为断言） ============
     {
-      const engSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'engine-core.js'), 'utf8');
-      assert(/function writeFileAtomic/.test(engSrc), 'B3 应有 writeFileAtomic 助手');
-      assert(!/fs\.writeFileSync\(mapFile, JSON\.stringify/.test(engSrc), 'B3 organize map 不应再用裸 writeFileSync');
-      // 行为验证：原子写不会留下临时文件，且内容是完整 JSON
-      const t = path.join(tmp, 'atomic.json');
-      const eng = require('../lib/engine.js');
-      assert(typeof eng === 'object', 'engine 可加载');
-      fs.writeFileSync(t, JSON.stringify([{ a: 1 }]), 'utf8');
-      const parsed = JSON.parse(fs.readFileSync(t, 'utf8'));
-      assert(Array.isArray(parsed) && parsed[0].a === 1, 'B3 映射文件应可正常解析');
-      // 同一类问题：audit.writeJson 也被 dedup-map 使用（现在每组硬链接后都落盘）。
-      // 半截 JSON 会让 readJson 静默返回 null，之前的回滚记录全部丢失。
-      const auditSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'audit.js'), 'utf8');
-      const sfSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'statefile.js'), 'utf8');
-      assert(/function writeJson[\s\S]{0,200}statefile\.atomicWriteJson/.test(auditSrc),
-        'B3 audit.writeJson 必须走 statefile 原子写；dedup-map 逐组落盘，半截 JSON 会丢全部回滚记录');
-      assert(/function renameWithRetrySync/.test(sfSrc) && /function atomicWriteFileSync[\s\S]{0,1800}renameWithRetrySync/.test(sfSrc),
-        'B3 statefile 原子写必须是临时文件 + 重命名（Windows 重试）');
+      const auditLib = require('../lib/audit.js');
       const t2 = path.join(tmp, 'atomic2.json');
-      assert(audit.writeJson(t2, { ok: true }) === true, 'B3 audit.writeJson 应成功');
+      assert(auditLib.writeJson(t2, { ok: true }) === true, 'B3 audit.writeJson 应成功');
       assert(JSON.parse(fs.readFileSync(t2, 'utf8')).ok === true, 'B3 audit.writeJson 应写出完整 JSON');
       assert(!fs.readdirSync(tmp).some(function (f) { return f.indexOf('atomic2.json.tmp-') === 0; }),
         'B3 原子写不应残留临时文件');
+      // 覆盖已有文件：内容被整体替换为合法 JSON（不是追加/半截）
+      assert(auditLib.writeJson(t2, { ok: true, replaced: 1 }) === true, 'B3 覆盖写应成功');
+      const parsed = JSON.parse(fs.readFileSync(t2, 'utf8'));
+      assert(parsed.ok === true && parsed.replaced === 1, 'B3 覆盖写后应得到完整新内容：' + JSON.stringify(parsed));
     }
     n++;
 
-    // ============ G7：配置写入原子（tmp+rename，无残留） ============
+    // ============ G7：配置写入原子（行为：有效 JSON + 无临时残留） ============
     {
       const cfg = require('../lib/config.js');
       const cfgFile = path.join(tmp, 'config-atomic.json');
       const r = cfg.save({ thresholds: { staleMinDays: 10 } }, cfgFile);
       assert(r.ok === true && JSON.parse(fs.readFileSync(cfgFile, 'utf8')).thresholds.staleMinDays === 10, 'G7 config.save 应写出有效 JSON');
       assert(!fs.readdirSync(tmp).some(function (f) { return f.indexOf('config-atomic.json.tmp-') === 0; }), 'G7 不应残留临时文件');
-      const cfgSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'config.js'), 'utf8');
-      assert(/function save[\s\S]{0,400}statefile\.atomicWriteJson/.test(cfgSrc), 'G7 config.save 必须走 statefile 原子写');
     }
     n++;
 

@@ -172,7 +172,7 @@ v0.7.0 在 MCP 工具描述里承诺了三个从未被读取的配置项，而�
 │   └── mcp/        # MCP：server.js（协议核心）+ tools.js（工具定义）
 ├── scripts/        # build-sea.ps1（**全 ASCII**，SEA 打包）/ bump-version.js / publish-release.ps1
 ├── test/           # CI 测试套件（**仓库内相对路径，禁止本机绝对路径**）
-├── docs/           # RELEASE-PLAYBOOK.md / OPTIMIZATION-PLAN.md / GUI-PLAN.md
+├── docs/           # RELEASE-PLAYBOOK.md / RELEASE-STATUS.json（发布状态机读单源）/ RELEASE_NOTES-v*.md
 ├── skills/         # 可复用技能（SKILL.md）：release-sop / gui-development
 ├── gui/            # GUI 桌面端：shell/（C# 壳）+ web/（前端）+ stage|publish|dist（构建产物）
 ├── installer/      # Inno Setup 安装器脚本（disk-clean-ui.iss）
@@ -485,12 +485,16 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
   等于 HEAD、且构建时树是干净的。它拦住的是"先构建、再改代码、再发布"——
   那种情况下版本号一致、哈希自洽、下载回验也通过，但用户拿到的 exe 里没有最后那次修改。
 - **CI 构建证明（attestation）**：`build.yml` 在 tag push / workflow_dispatch 上对 CI 构建的
-  `dist/disk-clean-win-x64.exe` 生成 `actions/attest-build-provenance`（pin 到 v4.2.2 的 commit SHA，
-  job 级权限 `id-token: write` + `attestations: write`）。验证命令：
+  `dist/disk-clean-win-x64.exe` 与安装器 `gui/dist/disk-clean-setup-*.exe` 分别生成
+  `actions/attest-build-provenance`（pin 到 v4.2.2 的 commit SHA，job 级权限 `id-token: write` +
+  `attestations: write`）。验证命令：
   `gh attestation verify disk-clean-win-x64.exe --repo ShuiQiongChuYunQiShi/disk-clean-cli`。
+  CI 用 `scripts/build-installer.ps1`（windows runner 自带 Inno Setup 6）同时构建安装器，并在 attest
+  之前断言 `gui/dist/disk-clean-setup-*.exe.engine.sha256 == dist 引擎 sha256`（P1-7）。
   **范围限制（必须如实告诉用户）**：Release 资产由本机 `publish-release.ps1` 上传，字节与 CI 构建不同
   （`builtAt`/环境不同），所以该 attestation **只覆盖 CI 产物**，不覆盖已发布的 Release 资产；
   要对 Release 资产也 attest，需要让发布链改用 CI 产物或对发布资产单独 attest（尚未做）。
+  发布侧的安装器绑定已 fail-closed：`publish-release.ps1` 在 `.engine.sha256` 缺失或不一致时直接拒绝发布。
 - 上传一律后台任务 + `--clobber` 覆盖；**上传期间不要重建源文件**（会破坏半传文件），
   需重传先 kill 上传 job 再重建再传。
 - Release 必须**非 draft**；CI workflow 手动验证（`gh workflow run` 在 CI 修复后重新触发，不删 tag 重推）。
@@ -509,6 +513,14 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
   发布只能由 `scripts/publish-release.ps1` 完成。
 - `npm ci` 排在测试**之前**：产品测试是零依赖的，但 `test/build-fingerprint.js` 必须真的打包一次
   才能证明指纹注入生效（只断言"脚本里写了 --define"抓不到写错的 flag 名）。
+- **全量测试只跑一次（P3-3）**：`npm run coverage:check` 内部以 `NODE_V8_COVERAGE` 跑
+  `test/all.js`（任一测试失败即中止并 exit 1）并同时执行阈值判定；workflow 不再单独加
+  `node test/all.js` 步骤（旧配置每轮全量跑两遍，~2 分钟/遍）。
+- **真实回收站往返（P2-9）**：CI 在一次性 Windows runner 上以 `DSK_TEST_REAL_DELETE=1` 跑
+  `test/clean-safety.js`，覆盖 PowerShell Shell API 的真实移入回收站；本地默认跳过该分支。
+- **测试清单与隔离（P1-14）**：套件清单来自 `test/_suites.js` 的求值数组（all.js 与 docs-consistency
+  共用），不再正则解析源码；每个套件子进程必须写入运行期隔离探针（`test/_probe.js`），all.js 核对
+  其 HOME 是临时目录而非真实 HOME。
 
 ### 4.5 发布检查清单
 
@@ -534,6 +546,8 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
       （缺任一个，`publish-release.ps1` 会直接拒绝）
 - [ ] 两侧产物已构建：`build-sea.ps1` → `build-installer.ps1`（顺序不可颠倒）
 - [ ] `node scripts/fingerprint.js check --require-clean-worktree` 通过
+- [ ] `docs/RELEASE-STATUS.json` 是发布状态的**单一机读源**（`currentVersion`、各渠道版本/状态、已发布资产 sha256；doctor/release-docs/winget-manifest/docs-consistency 都读它）；`publish-release.ps1` 成功后自动回写 GitHub 渠道并打印要求提交的提示，发布后必须把该回写与指南回填一起提交
+- [ ] 安装器绑定检查不得跳过：`build-installer.ps1` 在安装器旁写出 `.engine.sha256`，`publish-release.ps1` 在缺失该文件或哈希不一致时**直接拒绝发布**（fail-closed，P1-7）
 - [ ] **人已批准**（命令行 `approval.js confirm` 或码头看板审批；看板 provider 只执行
       `publish-release.ps1 <ver> -ApprovalFile ...`，当前不带 `-PublishNpm`）
 - [ ] `publish-release.ps1 <ver>` 跑完且末尾打印 `Publish verified`；npm 渠道是否发布是独立决策

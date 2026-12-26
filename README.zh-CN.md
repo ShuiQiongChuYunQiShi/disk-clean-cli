@@ -8,6 +8,8 @@
 
 > 截图为真实 GUI 渲染，数据来自演示报告（不是你本机的磁盘）；可用 `node scripts/capture-demo.js` 重新生成。
 
+> 🌐 **语言边界说明（P2-12）**：`--lang en` 覆盖 CLI 壳层文案、帮助与错误；引擎与 `lib/*` 内部提示（clean/organize/oddities note）、分类名、`整理区` 目录名、Markdown/HTML 报告模板与 `lib/report.js` 的相对时间仍为中文——这是明确的边界而非遗漏。`test/cli-i18n.js` 守卫壳层字典与此边界说明。
+
 ---
 
 ## v0.11.0 更新内容

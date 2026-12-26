@@ -389,19 +389,19 @@ Write-Output ("fingerprint OK: v$($fpJson.info.version) commit=$($fpJson.info.co
 $engineSha = (Get-FileHash $engineExe -Algorithm SHA256).Hash.ToLower()
 $setupSha = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLower()
 # The installer embeds an engine copy. build-installer.ps1 records that engine's hash
-# next to the installer; if it differs from the engine being published, the installer
-# contains a stale engine and the two release assets disagree.
+# next to the installer; a missing or mismatched record must block the release
+# (P1-7 fail-closed): without it there is no proof the two assets came from one engine.
 $instEngineFp = "$setupExe.engine.sha256"
-if (Test-Path $instEngineFp) {
-  $instSha = (Get-Content $instEngineFp -Raw).Trim().ToLower()
-  if ($instSha -ne $engineSha) {
-    Fail ("installer embeds engine $instSha but dist engine is $engineSha`n" +
-          "  Rebuild the installer (scripts\build-installer.ps1) so both assets come from the same engine.")
-  }
-  Write-Output "installer engine hash matches the published engine"
-} else {
-  Write-Output "WARN $instEngineFp missing: cannot prove the installer embeds this engine (rebuild the installer to generate it)"
+if (-not (Test-Path $instEngineFp)) {
+  Fail ("$instEngineFp missing: cannot prove the installer embeds this engine (P1-7 fail-closed).`n" +
+        "  Rebuild the installer (scripts\build-installer.ps1) so it records the embedded engine hash.")
 }
+$instSha = (Get-Content $instEngineFp -Raw).Trim().ToLower()
+if ($instSha -ne $engineSha) {
+  Fail ("installer embeds engine $instSha but dist engine is $engineSha`n" +
+        "  Rebuild the installer (scripts\build-installer.ps1) so both assets come from the same engine.")
+}
+Write-Output "installer engine hash matches the published engine"
 $buildCommit = $fpJson.info.commit
 # A rerelease must upload the build of the tag's own commit, never a newer HEAD build.
 if ($Rerelease -and $buildCommit -ne $tagCommit) {

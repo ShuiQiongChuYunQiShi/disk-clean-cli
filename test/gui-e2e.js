@@ -107,12 +107,13 @@ async function main() {
       }
       if (p === '/api/clean' && m === 'POST') {
         const b = JSON.parse(req.postData || '{}');
+        // P2-9：junk-temp 的 dry-run 预览走**真实** /api/clean（读隔离报告、白名单校验、
+        // 子进程执行器、返回真实路径清单）；只有执行（dryRun:false，避免真实删除）与
+        // 回收站（读取本机真实回收站规模）继续用 stub。
+        if (b.dryRun !== false && b.type !== 'recycle-bin') return null;
         state.cleanBodies.push(b);
         if (b.dryRun !== false) {
-          if (b.type === 'recycle-bin') {
-            return { status: 200, body: { ok: true, dryRun: true, note: '将永久清空回收站全部 3 项（约 4 KB）', estBytes: 4096, itemCount: 3, irreversible: true, result: { note: '预览' } } };
-          }
-          return { status: 200, body: { ok: true, dryRun: true, note: '预览清理 ' + b.type, estBytes: 1000, result: { note: '预览清理 ' + b.type, estBytes: 1000 } } };
+          return { status: 200, body: { ok: true, dryRun: true, note: '将永久清空回收站全部 3 项（约 4 KB）', estBytes: 4096, itemCount: 3, irreversible: true, result: { note: '预览' } } };
         }
         return { status: 200, body: { ok: true, dryRun: false, note: '清理完成', partial: false, executed: 1, total: 1, result: { partial: false } } };
       }
@@ -163,12 +164,17 @@ async function main() {
     assert(await page.text('#rtabBtn-clean') === 'Clean Center', '语言切换后报告 Tab 应为英文');
     assert(await page.attr('#langBtn', 'aria-label') === 'Switch language', '语言按钮 aria-label 应切换');
     assert(await page.evaluate('localStorage.getItem("dc_lang")') === 'en', '语言选择应写入 localStorage');
+    // 运行时 i18n 抽样（P2-9）：不仅静态 key 对齐，浏览器里 DC.t 确实按语言返回字典值
+    assert(await page.evaluate('window.DC.t("nav.home") === "Home" && window.DC.t("od.emptyFiles") === "Empty files" && window.DC.t("common.retry") === "Retry"'),
+      '运行时英文 i18n 抽样失败（DC.t 未返回英文）');
     await page.reload('!document.getElementById("homeReport").classList.contains("hidden") && document.getElementById("statFiles").textContent === "42"');
     assert(await page.evaluate('document.documentElement.lang') === 'en', '刷新后应保持英文');
     assert((await page.text('h1')).indexOf('Disk Cleanup') >= 0, '刷新后标题仍为英文');
     await page.click('#langBtn');
     await page.waitFor('document.documentElement.lang === "zh" && document.querySelector("h1").textContent === "磁盘清理与分析"', 5000, 'switch back to zh');
     await page.waitFor('document.getElementById("scanRange").textContent.indexOf("扫描范围") >= 0', 5000, 'report re-rendered in zh');
+    assert(await page.evaluate('window.DC.t("nav.home") === "主页" && window.DC.t("od.emptyFiles") === "空文件"'),
+      '运行时中文 i18n 抽样失败（DC.t 未返回中文）');
     assert(page.errors.length === 0 && page.consoleErrors.length === 0, '语言切换不应产生错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
 
     // ---- 3. 盘符键盘操作 + 扫描确认弹窗 ----
@@ -222,6 +228,10 @@ async function main() {
     await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'junk preview modal');
     await page.click('#modalOk');
     await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'junk execute confirm modal');
+    // 真实 /api/clean dry-run 返回的路径必须出现在确认弹窗（预览=执行对象同一份计划）
+    const junkModalBody = await page.text('#modalBody');
+    assert(junkModalBody.indexOf(junkPath) >= 0,
+      'junk-temp 确认弹窗应列出真实 /api/clean dry-run 返回的路径：' + junkModalBody.slice(0, 180));
     assert(await page.exists('#rpCheck'), '普通清理确认弹窗应有 restorePoint 勾选');
     assert(await page.evaluate('document.getElementById("rpCheck").checked') === true, 'restorePoint 默认应勾选');
     await page.click('#modalOk');

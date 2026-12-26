@@ -53,19 +53,19 @@ const testDir = path.join(ROOT, 'test');
 // `_` 开头的是测试辅助模块（_isolate / _home-guard），不是套件，不参与注册清单
 const testFiles = fs.readdirSync(testDir)
   .filter((f) => f.endsWith('.js') && f !== 'all.js' && f.charAt(0) !== '_').sort();
-// 先剥注释再提取：旧实现用正则抓 suites 数组里的所有 '...'，把数组内注释掉的套件
-// 也算作"已注册"，恰好绕过了本段声称防住的"最隐蔽假绿"。
-const allSrc = require('./_source.js').stripJsComments(read('test/all.js'));
-const suitesBlock = /const suites = \[([\s\S]*?)\]/.exec(allSrc);
-assert(suitesBlock, 'test/all.js 里找不到 suites 数组');
-const registered = Array.from(suitesBlock[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+// P1-14：清单来自 _suites.js 的**求值**结果（all.js 用的同一个数组），不再从源码文本
+// 正则提取——数组内注释掉一个套件、或用拼接字符串，都不能让门禁误以为它已注册。
+const registered = require('./_suites.js');
+assert(Array.isArray(registered) && registered.length > 0, 'test/_suites.js 必须导出非空数组');
+const dupSuites = registered.filter((x, i) => registered.indexOf(x) !== i);
+assert(dupSuites.length === 0, 'test/_suites.js 存在重复条目：' + dupSuites.join(', '));
 
 const unregistered = testFiles.filter((f) => registered.indexOf(f) < 0);
 const missing = registered.filter((f) => testFiles.indexOf(f) < 0);
 assert(unregistered.length === 0,
-  '这些测试文件没有注册进 test/all.js，因此本地与 CI 都不会运行它们：' + unregistered.join(', '));
+  '这些测试文件没有注册进 test/_suites.js（all.js 的求值清单），因此本地与 CI 都不会运行它们：' + unregistered.join(', '));
 assert(missing.length === 0,
-  'test/all.js 注册了不存在的测试文件：' + missing.join(', '));
+  'test/_suites.js 注册了不存在的测试文件：' + missing.join(', '));
 assert(registered.length === testFiles.length,
   '套件数量不一致：磁盘 ' + testFiles.length + ' 个，注册 ' + registered.length + ' 个');
 

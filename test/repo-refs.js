@@ -18,7 +18,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const problems = [];
 
-const BUILD_OUTPUT = /^(?:dist|coverage|gui\/(?:stage|publish|shell\/(?:bin|obj)))\//;
+const BUILD_OUTPUT = /^(?:dist|coverage|gui\/(?:stage|publish|dist|shell\/(?:bin|obj)))\//;
 const PLACEHOLDER = /[$%{}*]/;
 
 function norm(p) { return p.replace(/\\/g, '/').replace(/^\.\//, ''); }

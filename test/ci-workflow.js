@@ -131,24 +131,30 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
     'build.yml 的 attestation 需要 job 级 id-token: write 与 attestations: write');
   assert(/subject-path:\s*dist\/disk-clean-win-x64\.exe/.test(buildCode),
     'attestation 的 subject-path 应为 CI 构建的 dist/disk-clean-win-x64.exe');
+  assert(/name:\s*Attest CI-built installer provenance[\s\S]{0,500}uses:\s*actions\/attest-build-provenance@[0-9a-f]{40}[\s\S]{0,220}subject-path:\s*gui\/dist\/disk-clean-setup-\*\.exe/.test(buildCode),
+    'build.yml 缺少针对 CI 构建安装器的 attestation 步骤（P1-7）');
   // 必需步骤：只断言结构合法不够，删掉测试/MCP E2E/覆盖率/构建步骤时 workflow 依然"合法"。
-  // 这里覆盖 build.yml 的全部关键步骤：装依赖、审计、依赖白名单、语法、测试、MCP E2E、
-  // 覆盖率、SEA 构建、指纹断言、attestation、artifact 上传。
+  // 这里覆盖 build.yml 的全部关键步骤：装依赖、审计、依赖白名单、语法、MCP E2E、单次
+  // 测试+覆盖率、真实回收站往返、引擎+安装器构建、指纹断言、安装器引擎绑定、attestation、artifact 上传。
   for (const step of [
     [/run:\s*npm ci/, 'npm ci'],
     [/run:\s*npm audit --audit-level=high/, 'npm audit'],
     [/name:\s*Assert runtime dependencies stay on the whitelist/, 'runtime dependency whitelist'],
     [/run:\s*node scripts\/check-syntax\.js/, 'check-syntax'],
-    [/run:\s*node test\/all\.js/, 'test/all.js'],
     [/run:\s*node scripts\/mcp-e2e\.js/, 'mcp-e2e.js'],
-    [/run:\s*npm run coverage:check/, 'coverage:check'],
-    [/run:\s*powershell[^\n]*build-sea\.ps1/, 'build-sea.ps1'],
+    [/name:\s*Test suite \+ coverage gate \(single run\)[\s\S]{0,900}run:\s*npm run coverage:check/, 'single test+coverage run'],
+    [/name:\s*Real recycle-bin round trip \(Windows shell\)[\s\S]{0,400}DSK_TEST_REAL_DELETE:\s*'1'[\s\S]{0,120}run:\s*node test\/clean-safety\.js/, 'real recycle-bin round trip'],
+    [/run:\s*powershell[^\n]*build-installer\.ps1/, 'build-installer.ps1'],
     [/run:\s*node scripts\/fingerprint\.js check/, 'fingerprint check'],
-    [/name:\s*Attest CI-built engine provenance/, 'attestation'],
+    [/name:\s*Assert installer embeds the engine[\s\S]{0,900}\.engine\.sha256/, 'installer embeds engine assertion'],
+    [/name:\s*Attest CI-built engine provenance/, 'engine attestation'],
     [/name:\s*Upload artifact/, 'artifact upload'],
   ]) {
     assert(step[0].test(buildCode), 'build.yml 缺少必需步骤：' + step[1]);
   }
+  // P3-3：不允许再单独跑一遍 test/all.js（coverage:check 内部已经跑全量并判定失败）。
+  assert(!/run:\s*node test\/all\.js/.test(buildCode),
+    'build.yml 不应单独跑 test/all.js（coverage:check 已运行全量测试并带阈值判定，重复运行浪费 CI 时间）');
 }
 
 // 所有第三方 actions 必须 pin 到完整 40 位 commit SHA（tag 可被移动）

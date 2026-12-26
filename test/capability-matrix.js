@@ -59,10 +59,9 @@ for (const m of cliSrc.matchAll(/\n\s*case '([^']+)'/g)) cliCases.add(m[1]);
 // MCP：注册的工具名
 const mcpTools = new Set(require('../lib/mcp/tools.js').tools().map((t) => t.name));
 
-// GUI：lib/serve.js 里的 /api/ 路径
-const serveSrc = fs.readFileSync(path.join(ROOT, 'lib', 'serve.js'), 'utf8');
-const guiEndpoints = new Set();
-for (const m of serveSrc.matchAll(/'(\/api\/[a-z0-9/_-]+)'/gi)) guiEndpoints.add(m[1]);
+// GUI：lib/serve.js 导出的真实 ROUTES 清单（P3-4：旧实现从源码文本匹配任意
+// '/api/...' 字符串，文案/注释里出现路径也会被当成已实现端点）。
+const guiEndpoints = new Set(require('../lib/serve.js').ROUTES.map(function (r) { return r.path; }));
 
 // ---------------------------------------------------------------- ① 声明 ⊇ 实现？
 // 矩阵里的入口必须真实存在——防"文档承诺了不存在的入口"
@@ -166,6 +165,7 @@ assert(declared.cli.has('report') && declared.mcp.has('disk_report'),
 //   ② 真正需要管理员的三个端点明确说出"需要管理员 + 怎么解决"。
 {
   const manifest = fs.readFileSync(path.join(ROOT, 'gui', 'shell', 'app.manifest'), 'utf8');
+  const serveSrc = fs.readFileSync(path.join(ROOT, 'lib', 'serve.js'), 'utf8');
   assert(/level="asInvoker"/.test(manifest), 'T11：GUI 应以 asInvoker 启动（按需提权）');
   assert(!/level="requireAdministrator"/.test(manifest), 'T11：不应再要求恒定管理员权限');
   assert(/ADMIN_HINT/.test(serveSrc), 'serve 层应定义"需要管理员"的明确提示');

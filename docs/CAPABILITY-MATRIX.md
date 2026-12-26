@@ -1,6 +1,6 @@
 # 能力矩阵（CAPABILITY-MATRIX）
 
-> 文档状态：现行 ｜ 最后校验 2026-12-22
+> 文档状态：现行 ｜ 最后校验 2026-12-26
 
 > 本文件回答一个具体问题：**同一件事，在三个面上能不能做？**
 > 由 `test/capability-matrix.js` 守门——矩阵里写的入口必须真实存在，
@@ -31,7 +31,7 @@
 | 能力 | CLI | MCP | GUI |
 |---|---|---|---|
 | 磁盘扫描（分类/大文件/垃圾/空目录） | `scan` | `disk_scan` | `/api/scan` |
-| 扫描进度反馈 | 状态行轮询 | — | `/api/scan/status`、`/api/scan/cancel` |
+| 扫描进度反馈 | 状态行轮询 | `disk_scan`（progress 通知）、`disk_job`（进度查询） | `/api/scan/status`、`/api/scan/cancel` |
 | 扫描范围确认（防误扫） | `scan`（多根时需加 --yes） | — | 前端弹窗（无独立端点） |
 | 报告渲染与读取 | `report` | `disk_report` | `/api/report` |
 | 报告溯源（生成时间与范围） | `report`、`scan` | `disk_report` | `/api/report` |
@@ -45,8 +45,6 @@
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
 | 每用户配额分析 | `quota` | `disk_quota` | `/api/quota` |
 | MFT 直读快速扫描 | `mftscan`、`scan`（单盘符根默认概览，可 --no-mft） | `disk_mftscan`、`disk_scan`（mft 默认 true） | `/api/mftscan`、`/api/scan`（mft 默认 true） |
-
-> MFT 派生扫描（mftscan / quota / scan 的概览）默认使用 USN 日志驱动的增量缓存，`--refresh`（MCP `refresh:true`、GUI「忽略缓存」勾选）强制全量重读；缓存不参与 walk 与任何清理决策。
 | 相似图片检测（感知哈希，只读） | `similar` | `disk_similar_images` | `/api/similar` |
 | 问题文件检测（空/不可读/失效链接，只读） | `oddities` | `disk_oddities` | `/api/oddities` |
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
@@ -62,18 +60,20 @@
 | 引擎在途任务计数（GUI 关窗前等待） | — | — | `/api/tasks/active` |
 | GUI 引擎 HTTP 服务 | `serve` | — | 由 C# 壳启动 |
 
+> MFT 派生扫描（mftscan / quota / scan 的概览）默认使用 USN 日志驱动的增量缓存，`--refresh`（MCP `refresh:true`、GUI「忽略缓存」勾选）强制全量重读；缓存不参与 walk 与任何清理决策。
+
 ## 2. 为什么有些格子是空的（有理由的差异，不是欠债）
 
 | 差异 | 理由 |
 |---|---|
 | MCP 没有定时扫描（`schedule`）、快捷方式修复（`fix-shortcuts`）、系统还原点（`--restore-point`） | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。 |
-| MCP 没有扫描进度反馈与扫描范围确认 | `tools/call` 是**同步**的，协议本身没有流式进度；扫描范围由单次调用的 roots 给定并在结果中回显，交互式确认属于客户端职责。 |
+| MCP 没有交互式扫描范围确认 | MCP 的扫描/任务进度已通过 `notifications/progress`（`disk_scan` 轮询进度文件、只读工具经 `taskOpts` 转发）与 `disk_job` 的 `status.progress` 提供；但**交互式确认**不在协议内：扫描范围由单次调用的 roots 显式给出并在结果中回显，确认弹窗属于客户端职责（P2-10 已更正旧版“无扫描进度”的过时表述）。 |
 | MCP 破坏性工具需要两阶段确认 | `confirm:true` 之外还必须有 dry-run 签发的 `confirmToken`（一次性、10 分钟过期、绑定 type/paths/报告指纹与会话）。它证明“执行的就是预览过的内容”，是有意的调用契约，不是兼容性缺陷。 |
 | CLI 的扫描范围确认 | 多根目录扫描（如 `scan C:\ D:\`）会先打印将扫描的范围与各盘容量，必须加 --yes 才执行（bin/disk-clean.js 的多根检查）；单根扫描不需要。GUI 之所以用弹窗，是因为它默认勾选盘符、可能一键全盘。 |
-| CLI 与 GUI 没有占用解释与可释放量、路径安全自检 | 这两个是决策级只读工具（`disk_explain_usage` / `disk_safety_check`），面向 AI 代理在删除前调用；GUI 的报告与确认链已表达同类信息，CLI 没有单独入口。 |
+| CLI 与 GUI 没有占用解释与可释放量、路径安全自检 | **明确口径（2026-12-26，P2-10）**：这两个是 MCP 专属的决策级只读工具（`disk_explain_usage` / `disk_safety_check`），面向 AI 代理在删除前调用；CLI 用户用 `clean` / `organize` 的默认 dry-run 预览查看判定与候选，GUI 的清理确认弹窗列出实际路径、不可逆提示并复用同一 `lib/guard.js` 过滤受保护/云同步路径。不新增独立 CLI/GUI 入口，避免再维护第四份判定展示。 |
 | GUI 没有独立的快捷方式修复入口 | 整理移动程序目录时自动重写快捷方式（`organize.apply` 的 `fixShortcuts`，GUI 与 CLI 共用实现）；CLI 的 `fix-shortcuts` 是给 `pairs.json` 单独修复用的诊断命令。 |
 | `build-info`（构建自述）、`doctor`（环境自检与首次引导）、`mcp`（MCP 服务本身）、`serve`（GUI 引擎 HTTP 服务）只在 CLI | 它们是**入口本身**，不是能力：`mcp` 与 `serve` 是启动另外两个面的进程，`build-info` 与 `doctor` 是给用户核对下载物/首次引导的诊断命令。 |
-| 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan`）。 |
+| 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan/oddities`）。 |
 | 引擎在途任务计数只在 GUI 有独立入口 | `/api/tasks/active` 是 GUI 关闭流程的一部分：关窗前判断是否还有不可硬杀的 mutating 任务（clean/organize/hardlink），等它们完成后才终止引擎进程树。CLI 随进程退出、MCP 在 stdin 关闭时已等待队列，两者都不需要这个端点。 |
 
 ## 3. 已登记的不一致

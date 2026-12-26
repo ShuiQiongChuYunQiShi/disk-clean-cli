@@ -96,12 +96,6 @@ jobs:
           }
           Write-Host "OK: 运行期依赖均在白名单内（$($runtime -join ', ')）"
 
-      - name: Test suite
-        # The authoritative list is test/all.js, not this comment; the
-        # docs-consistency suite fails the build if a test file is not registered
-        # there (an unregistered test never runs, locally or in CI).
-        run: node test/all.js
-
       - name: MCP E2E (source form)
         # Not part of test/all.js: it starts the real stdio server and walks the
         # two-phase confirmToken contract end to end. v0.9.0 changed that contract
@@ -110,12 +104,22 @@ jobs:
         # drift silently again.
         run: node scripts/mcp-e2e.js
 
-      - name: Coverage gate
+      - name: Test suite + coverage gate (single run)
+        # P3-3：coverage.js 本身以 NODE_V8_COVERAGE 跑 test/all.js（失败即中止），
+        # 因此不再单独跑一遍 Test suite（旧配置全量测试跑两遍，每遍 ~2 分钟）。
+        # The authoritative list is _suites.js (used by both test/all.js and
+        # docs-consistency), not this comment; unregistered tests fail the build.
         # The global threshold is blind to a single untested branch, so coverage.js
         # also enforces a per-file floor and higher thresholds for key modules.
-        # This reruns the suite (~60s): a recorded percentage that nothing judges
-        # did not catch the organize-plan P0 that shipped in three versions.
         run: npm run coverage:check
+
+      - name: Real recycle-bin round trip (Windows shell)
+        # P2-9：普通测试默认不碰真实回收站（只测 dry-run / 0 项失败）；CI 在一次性
+        # Windows runner 上显式开启 DSK_TEST_REAL_DELETE=1，用隔离临时目录证明
+        # PowerShell Shell API 真的能把目录移入回收站（clean-safety 的真实删除分支）。
+        env:
+          DSK_TEST_REAL_DELETE: '1'
+        run: node test/clean-safety.js
 
       - name: Upload coverage summary
         # 阈值校准的原始输出曾丢失（docs/COVERAGE-BASELINE.md 的证据缺口）。
@@ -127,13 +131,31 @@ jobs:
           path: coverage/coverage-summary.json
           if-no-files-found: ignore
 
-      - name: Build exe (Node SEA)
-        run: powershell -ExecutionPolicy Bypass -File scripts\build-sea.ps1
+      - name: Build engine and installer (SEA + Inno Setup)
+        # P1-7：CI 同时构建安装器（windows-latest 自带 Inno Setup 6；build-installer.ps1
+        # 内部先跑 build-sea.ps1，再把同一引擎 exe 复制进安装器，并写出
+        # <installer>.engine.sha256 供下面的断言绑定两个资产）。
+        run: powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
       - name: Assert build fingerprint
         # The exe must carry the commit it was built from, and the tree must be
         # clean. Otherwise "this artifact came from this source" is unverifiable.
         run: node scripts/fingerprint.js check --exe dist\disk-clean-win-x64.exe
+
+      - name: Assert installer embeds the engine
+        # P1-7：安装器必须与 dist 引擎绑定：.engine.sha256 缺失或不一致都 fail-closed。
+        shell: pwsh
+        run: |
+          $engine = 'dist\disk-clean-win-x64.exe'
+          $setup = Get-ChildItem 'gui\dist\disk-clean-setup-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) { Write-Error 'installer not found in gui/dist'; exit 1 }
+          $fp = "$($setup.FullName).engine.sha256"
+          if (-not (Test-Path $fp)) { Write-Error "missing $fp"; exit 1 }
+          $engSha = (Get-FileHash -Algorithm SHA256 $engine).Hash.ToLower()
+          $instSha = (Get-Content $fp -Raw).Trim().ToLower()
+          if ($instSha -ne $engSha) { Write-Error "installer embeds engine $instSha != dist engine $engSha"; exit 1 }
+          if (-not (Test-Path "$($setup.FullName).sha256")) { Write-Error 'installer sha256 file missing'; exit 1 }
+          Write-Host "OK: installer $($setup.Name) embeds engine $engSha"
 
       - name: Attest CI-built engine provenance
         # Attests ONLY the CI-built exe. Published Release assets are built locally
@@ -145,11 +167,21 @@ jobs:
         with:
           subject-path: dist/disk-clean-win-x64.exe
 
+      - name: Attest CI-built installer provenance
+        # P1-7：安装器同样做构建来源证明（glob 匹配本次构建的唯一安装器）。
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: gui/dist/disk-clean-setup-*.exe
+
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: disk-clean-win-x64
-          path: dist/
+          path: |
+            dist/
+            gui/dist/disk-clean-setup-*.exe
+            gui/dist/disk-clean-setup-*.sha256
 
       # NOTE: there is deliberately no release step here. See the comment on the
       # job's permissions above: publishing requires human approval, and that

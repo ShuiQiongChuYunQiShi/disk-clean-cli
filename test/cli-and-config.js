@@ -35,6 +35,8 @@ function runCli(args, home) {
   const prevHome = os.homedir();
   process.env.USERPROFILE = home;
   process.env.HOME = home;
+  // 运行期隔离探针（P1-14）：自带隔离实现也必须向 all.js 证明 HOME 已指向临时目录
+  require('./_probe.js')(home);
   try {
     // ============ v7-5：blacklist 必须已从配置与工具描述中消失 ============
     const config = require('../lib/config.js');

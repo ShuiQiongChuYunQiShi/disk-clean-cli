@@ -20,6 +20,8 @@ const { PNG } = require('pngjs');
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-test-'));
 process.env.USERPROFILE = TMP_HOME;
 process.env.HOME = TMP_HOME;
+// 运行期隔离探针（P1-14）：自带隔离实现也必须向 all.js 证明 HOME 已指向临时目录
+require('./_probe.js')(TMP_HOME);
 
 const audit = require('../lib/audit.js');
 const { createServer, ERR } = require('../lib/mcp/server.js');
@@ -27,6 +29,10 @@ const { tools, SERVER_INFO, canonKey } = require('../lib/mcp/tools.js');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }) } catch (e) { /* ignore */ } }
+// A9b 成功路径用的合成路径：加入报告白名单但保证不存在（父目录含 Temp 段，满足
+// junk-temp 校验）。旧实现用 `if (!fs.existsSync('C:\\TempZone\\Temp'))` 包住整段
+// 成功令牌断言——该目录存在时静默跳过，等于没有回归（P3-4）。
+const ABSENT_TEMP = 'C:\\TempZone\\Temp\\__dsk_absent_' + process.pid + '_' + Date.now() + '.tmp';
 
 // ---- 路径归一化（回收站匹配的基础）----
 // 审计日志记录的是调用方给的原样路径，回收站 $I 记录的是系统写入的规范路径，
@@ -79,7 +85,7 @@ function synthReport() {
   return {
     summary: { roots: ['C:\\TempZone\\'], totalFiles: 3, totalDirs: 2, totalBytes: 4096 },
     suggestions: [
-      { type: 'junk-temp', estBytes: 1000, items: [{ label: '用户临时目录', bytes: 1000, count: 1 }], paths: ['C:\\TempZone\\Temp'] },
+      { type: 'junk-temp', estBytes: 1000, items: [{ label: '用户临时目录', bytes: 1000, count: 1 }], paths: ['C:\\TempZone\\Temp', ABSENT_TEMP] },
       { type: 'stale-large', estBytes: 500 * 1024 * 1024, items: [{ path: 'C:\\TempZone\\old.mkv', bytes: 500 * 1024 * 1024 }] },
       { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: 'C:\\TempZone\\keep.txt', removable: ['C:\\TempZone\\dup.txt'], scope: 'user' }] }
     ],
@@ -218,9 +224,11 @@ async function main() {
   assert(byName.disk_job.annotations.readOnlyHint === true && byName.disk_job.annotations.destructiveHint === false,
     'A3 disk_job 必须只读/非破坏');
   assert(byName.disk_job.inputSchema.properties.kind &&
-    ['similar', 'mftscan', 'quota', 'healthCheck', 'dedupScan'].every(function (k) {
+    ['similar', 'mftscan', 'quota', 'healthCheck', 'dedupScan', 'oddities'].every(function (k) {
       return byName.disk_job.inputSchema.properties.kind.enum.indexOf(k) >= 0;
     }), 'A3 disk_job.kind 必须只允许只读任务类型');
+  assert(/oddities/.test(byName.disk_job.description) && /oddities/.test(byName.disk_job.inputSchema.properties.args.description || ''),
+    'A3/P2-10 disk_job 描述与 args 说明必须列出 oddities（契约与 enum 一致）');
   assert(byName.disk_similar_images.inputSchema.properties.maxFileBytes &&
     byName.disk_similar_images.inputSchema.properties.maxPixels,
     'A3 disk_similar_images 应暴露 maxFileBytes/maxPixels 上限参数');
@@ -496,18 +504,21 @@ async function main() {
     }));
     assert(/不匹配/.test(tampered.error), 'A9b 篡改 paths 后 token 失效（实际：' + tampered.error + '）');
 
-    // 正确 token 必须被接受。先确认这条合成路径真的不存在，避免测试移动真实文件。
-    if (!fs.existsSync('C:\\TempZone\\Temp')) {
-      const exec1 = payload(await h.rpc('tools/call', {
-        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dry.confirmToken },
-      }));
-      assert(!/confirmToken/.test(JSON.stringify(exec1)), 'A9b 正确 token 应被接受（实际：' + JSON.stringify(exec1).slice(0, 200) + '）');
-
-      const reused = toolError(await h.rpc('tools/call', {
-        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dry.confirmToken },
-      }));
-      assert(/无效或已被使用/.test(reused.error), 'A9b token 一次性（实际：' + reused.error + '）');
-    }
+    // 正确 token 必须被接受：用保证不存在的白名单路径，执行器返回“0 项成功”的
+    // 业务失败，但错误绝不能是令牌无效——这证明两阶段门禁放行了正确 token。
+    const dryAbsent = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: [ABSENT_TEMP] } }));
+    assert(dryAbsent.dryRun === true && typeof dryAbsent.confirmToken === 'string', 'A9b 不存在路径 dry-run 也应签发 token');
+    const exec1 = toolError(await h.rpc('tools/call', {
+      name: 'disk_clean', arguments: { type: 'junk-temp', paths: [ABSENT_TEMP], confirm: true, confirmToken: dryAbsent.confirmToken },
+    }));
+    assert(/没有文件被移入回收站/.test(exec1.error || ''),
+      'A9b 正确 token 应通过校验并进入执行器（0 项成功的业务失败）：' + JSON.stringify(exec1).slice(0, 200));
+    assert(!/confirmToken|无效或已被使用/.test(exec1.error || ''),
+      'A9b 正确 token 不得被令牌门禁拒绝：' + JSON.stringify(exec1).slice(0, 200));
+    const reused = toolError(await h.rpc('tools/call', {
+      name: 'disk_clean', arguments: { type: 'junk-temp', paths: [ABSENT_TEMP], confirm: true, confirmToken: dryAbsent.confirmToken },
+    }));
+    assert(/无效或已被使用/.test(reused.error), 'A9b token 一次性（实际：' + reused.error + '）');
 
     const dry3 = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
     const h2 = makeHarness();

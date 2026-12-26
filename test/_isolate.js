@@ -45,6 +45,8 @@ if (!process.env.DSK_TEST_HOME) {
   process.env.HOME = home;
   process.env.LOCALAPPDATA = local;
   process.env.APPDATA = roaming;
+  // 运行期隔离探针（P1-14）：all.js 据此确认本套件确实在隔离 HOME 下运行。
+  try { require('./_probe.js')(home); } catch (e) { /* ignore */ }
 
   // 退出时清理。子进程可能仍持有文件句柄，残留一个临时目录远好于让测试因为清理失败而报错；
   // 但也不能完全静默：清理失败至少留一行 stderr，否则 /tmp 会越积越多而没人知道。
