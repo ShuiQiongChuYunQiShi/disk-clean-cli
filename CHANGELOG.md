@@ -13,6 +13,14 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 D2 锁与临界区（`9989809`）
+
+#### Fixed
+- **状态锁并发边界**（`9989809`，P2-1）：`statefile.withLock` 同进程异步/嵌套调用可重入（旧实现嵌套会等到 timeout）；`tryAcquire` 写锁后重新读取确认 nonce（代际校验，避免被误隔离替换后两个持有者同时进入临界区）；`breakStaleLock` 以原始锁内容比对代际而非字段相等；心跳只在锁仍带自己 nonce 时刷新 mtime，不触碰/不删除别人的锁。同步锁仅用于短临界区（注释明确），长操作统一走带心跳的异步 `withLock`。
+- **organize apply/rollback 锁范围**（`9989809`，P2-5）：`apply` 在移动 + `fixShortcuts` + 审计全程持 `organize-map.json` 锁（`fixShortcuts` 命中同进程重入）；`rollback` 从读 map、恢复快捷方式、反向移动到更新 map 全程持同一把锁（旧实现读 map 与移动在锁外）。
+
+> 注入验证：去掉异步重入分支 → `statefile` 嵌套 withLock 用例超时变红；绕过 rollback 外层锁 → `organize-plan` 子进程锁探测得到 `ACQUIRED` 变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-26 沙箱真实验证 + D1 安全与输入边界（`0ec1f67`）
 
 #### Fixed
