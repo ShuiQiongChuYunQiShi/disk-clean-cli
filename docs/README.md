@@ -14,6 +14,8 @@
 | [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md) | 覆盖率阈值、校准记录与证据缺口 | 阈值变更必须附原始输出 |
 | [WHARF-APPROVAL.md](WHARF-APPROVAL.md) | 码头审批强度与命令风险分级 | `test/wharf-doc-consistency.js` 守门 |
 | [RELEASE-STATUS.json](RELEASE-STATUS.json) | 发布状态单一机读源（GitHub/npm/WinGet 当前状态与资产哈希） | `lib/release-status.js` 校验；`docs-consistency` C5b 与指南交叉核对 |
+| [SAFETY.md](SAFETY.md) | 安全模型、威胁模型、安全不变量、为什么敢全盘扫描与边界/不担保项 | `docs-consistency` N 校验必需章节与关键概念 |
+| [BRANCH-MATRIX.md](BRANCH-MATRIX.md) | 关键模块分支矩阵（决策分支 → 触发测试 → 注入验证记录） | `docs-consistency` N 校验关键模块与测试路径存在 |
 | [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md) | 真实 Windows 环境验证清单（本机已实测项 + 待管理员/VM 项） | 每次发布前执行并保留证据 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 

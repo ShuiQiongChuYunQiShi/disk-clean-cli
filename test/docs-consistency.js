@@ -831,6 +831,32 @@ const releaseDocs = require('../scripts/release-docs.js');
   assert(/^logs\/$/m.test(read('.gitignore')), '.gitignore 应显式忽略 logs/（不能只依赖 .git/info/exclude）');
 }
 
+// ---------------------------------------------------------------- N. 安全叙事与分支矩阵（R1 / M5+M6）
+// SAFETY.md 是安全叙事的单源；BRANCH-MATRIX.md 是行覆盖率之外的分支验证矩阵。
+// 这里只守可机械判定的事实：必需章节/关键概念存在、关键模块行齐全、矩阵引用的测试文件真实存在。
+{
+  const safety = read('docs/SAFETY.md');
+  const branch = read('docs/BRANCH-MATRIX.md');
+  for (const heading of ['## 威胁模型', '## 安全不变量', '## 为什么敢全盘扫描', '## 边界与不担保']) {
+    assert(safety.indexOf(heading) >= 0, 'docs/SAFETY.md 缺少必需章节：' + heading);
+  }
+  assert(/guard\.js/.test(safety) && /dry-run/.test(safety) && /confirmToken/.test(safety),
+    'docs/SAFETY.md 必须写明 guard 单源、默认 dry-run 与 MCP confirmToken');
+  for (const mod of ['lib/guard.js', 'lib/mftcache.js', 'lib/clean.js', 'lib/recyclebin.js', 'lib/organize.js',
+    'lib/dedup.js', 'lib/serve.js', 'lib/task-runner.js', 'lib/statefile.js', 'lib/oddities.js']) {
+    assert(branch.indexOf(mod) >= 0, 'docs/BRANCH-MATRIX.md 缺少关键模块行：' + mod);
+  }
+  const refs = new Set();
+  for (const m of branch.matchAll(/`(test\/[a-z0-9_-]+\.js)`/g)) refs.add(m[1]);
+  assert(refs.size >= 8, 'docs/BRANCH-MATRIX.md 应引用至少 8 个真实测试文件，实际 ' + refs.size);
+  for (const r of refs) {
+    assert(fs.existsSync(path.join(ROOT, r)), 'docs/BRANCH-MATRIX.md 引用的测试文件不存在：' + r);
+  }
+  const idx = read('docs/README.md');
+  assert(idx.indexOf('SAFETY.md') >= 0 && idx.indexOf('BRANCH-MATRIX.md') >= 0,
+    'docs/README.md 必须登记 SAFETY.md 与 BRANCH-MATRIX.md');
+}
+
 // ---------------------------------------------------------------- 结果
 console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注册；' +
   toolNames.length + ' 个 MCP 工具、' + segs.length + ' 个受保护段、' +

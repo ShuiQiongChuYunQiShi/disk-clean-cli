@@ -1,0 +1,74 @@
+# BRANCH-MATRIX.md — 关键模块分支矩阵与注入验证记录
+
+> 文档状态：现行 ｜ 最后校验 2026-12-26
+
+> 背景：`coverage/coverage-summary.json` 的行覆盖率无法可靠映射 if/else/三元/短路分支
+>（V8 range 不带分支标签；评估见 [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md)）。
+> 本文件用**定向矩阵**补齐：对每个安全关键模块，列出决定安全结论的分支 → 触发它的测试 →
+> 注入验证记录（把缺陷放回 → 测试必须变红）。新增关键分支时在此登记，并保证表里的测试文件真实存在
+>（`test/docs-consistency.js` 守门）。
+>
+> 口径：**测试**列是回归锁；**注入**列只写实际执行过的注入验证（见 CHANGELOG 对应版本）；
+> 未做过注入的分支标注“行为断言/静态锁”，不冒充注入证据。
+
+## 1. 安全闸门与清理
+
+| 模块 | 关键分支 / 决策 | 触发测试 | 注入验证 / 备注 |
+|---|---|---|---|
+| `lib/guard.js` | 16 个受保护段命中（含 `windows.old`/`$windows.~bt`/`boot`/`efi` 等曾漏项）；正斜杠/`..`/裸盘符归一化 | `test/safety-gates.js`（A3/G3）、`test/rules-integrity.js` | 行为断言；规则段由 docs-consistency D 与 guard 单源核对 |
+| `lib/guard.js` | 扫描根归属段边界（`C:\UsersX` 不得命中 `C:\Users`） | `test/safety-gates.js`（A5） | 行为断言（旧前缀匹配回归） |
+| `lib/guard.js` | 整理目标 `checkOrganizeDest` 拒绝 `.`/`..` 段与真实路径逃逸 | `test/safety-gates.js`（A4）、`test/organize-safety.js` | 行为断言 |
+| `lib/guard.js` | OneDrive 云同步段过滤（报告/哈希/清理/整理候选） | `test/safety-gates.js`（G4）、`test/engine-edge.js` | 行为断言 |
+| `lib/guard.js` | `canonKey` 8.3 短名/尾分隔符/`..` 归一；serve/工具同源 | `test/safety-gates.js`（A7）、`test/mcp-protocol.js`、`test/recyclebin.js` | 行为断言 + 短名夹具 |
+| `lib/clean.js` | 白名单外路径/受保护/云同步/越界拒绝；`recycle-bin` 不依赖报告；未知类型拒绝 | `test/clean-safety.js`、`test/safety-gates.js`（B4） | 行为断言；部分路径逐项拒绝 |
+| `lib/clean.js` | 0 项成功 `ok:false`；部分成功 `partial:true` + `freedBytes` 只计实测项；MCP `ok:false+partial:true` | `test/clean-safety.js`（0 项）、`test/safety-gates.js`（B4） | **D6 注入**：`partial` 恒 false → B4 变红 |
+| `lib/clean.js` | 近似重复组（`approx`）拒绝清理；便携白名单逃生通道只认精确临时段 | `test/clean-safety.js`、`test/safety-gates.js` | 行为断言 |
+| `lib/recyclebin.js` | `restore` 拒绝非 `$I` 前缀且不在回收站列表的 key（P3-6） | `test/recyclebin.js`（6d 等行为夹具） | **D1 注入**：去掉前缀校验 → `test/recyclebin.js` 变红 |
+| `lib/recyclebin.js` | fallback `restorable:false`、非绝对原路径拒绝；`$I/$R` 解析与重名改名 | `test/recyclebin.js`（夹具） | 行为断言（不触碰真实回收站） |
+| `lib/restore.js` | `restore.ps1` 唯一临时名 + 执行后清理；还原点失败告警不阻断 | `test/restore.js` | **D1 注入**：不清理 ps1 → 创建后存在断言变红 |
+| `lib/organize.js` | 批次内容摘要绑定（同数量不同内容拒绝）；partial 回滚保留失败项为原批次 | `test/organize-plan.js`（§4/§5） | 行为断言 |
+| `lib/organize.js` | apply 全链（移动+快捷方式+审计）与 rollback 全程持 `organize-map` 锁；异步锁可重入 | `test/organize-plan.js`（§6）、`test/statefile.js`（嵌套 withLock） | **D2 注入**：去掉异步重入/绕过 rollback 锁 → 变红（子进程探测 `ACQUIRED`） |
+| `lib/dedup.js` | 近似重复组拒绝硬链接；扫描根受保护/非目录拒绝；跨卷组拒绝 | `test/safety-gates.js`（A1/A2）、`test/dedup-cross-volume.js`（§3/§4） | 行为断言 |
+| `lib/dedup.js` | PowerShell 回退用 JSON 数据文件 + `-File`（特殊字符文件名不注入） | `test/dedup-cross-volume.js`（§5） | **D1 注入**：改回 `-Command` 拼接 → 测试变红 |
+| `lib/dedup.js` | 全局 IO 信号量上界（≤16）；重复检测/硬链接/回滚结果 | `test/dedup-cross-volume.js`（§6）、`test/task-runner.js` | **D5 注入**：绕过信号量 → 峰值 64 > 16 变红 |
+| `lib/oddities.js` | `lstat` 不跟随链接；maxFiles 停止遍历；目录级 guard（普通文件词法检查仍排除 `windows` 等） | `test/oddities.js`（§1/3b/5/6/7） | **D5 注入**：改回逐文件 guard → 调用 38 次变红 |
+
+## 2. 状态、缓存与锁
+
+| 模块 | 关键分支 / 决策 | 触发测试 | 注入验证 / 备注 |
+|---|---|---|---|
+| `lib/statefile.js` | 跨进程锁（`wx`）、过期/死进程破锁、代际校验、可重入、心跳不改他人锁、超时 | `test/statefile.js`（并发/锁/嵌套）、`test/organize-plan.js` | **D2 注入**：嵌套 withLock 超时、防删他人锁均变红 |
+| `lib/statefile.js` | 原子写（临时文件+rename 重试）、CAS 冲突、损坏 JSON 拒绝覆盖 | `test/statefile.js` | 行为断言 |
+| `lib/audit.js` | 锁内追加 + 阈值轮转 + 原子替换；连续追加 stat 缓存 | `test/statefile.js`（§12/§13）、`test/mcp-protocol.js`（A14） | **D5 注入**：禁用快路径 → 20 次 stat 变红 |
+| `lib/mftcache.js` | 快照解码校验和/版本/meta/记录数/严格递增；压缩炸弹按 recordCount 限长 | `test/mft-cache.js`（§1/§6） | **D4 注入**：恢复 4GB 上限 → 压缩炸弹断言变红 |
+| `lib/mftcache.js` | 失效矩阵：卷序列号/几何/日志 ID/日志回绕/检查点超前/规则变化/脏记录越界/record mismatch | `test/mft-cache.js`（§2/§6） | 行为断言（合成 NTFS 镜像） |
+| `lib/mftcache.js` | 命中 `saved:false`；`crossCheckHit` 盘符/记录数/分类合计校验；失败回退全量重建 | `test/mft-cache.js`（§5/§6j） | **D4 注入**：`saved:true`、`crossCheckHit` 恒 null → 变红 |
+| `lib/mftscan.js` | `parseRunsInfo` 检测 ATTRIBUTE_LIST/起始 VCN/lastVCN 并持久化告警（全量/增量/命中/配额透出） | `test/mft-cache.js`（§9）、`test/mft-twophase.js` | **D4 注入**：关检测/去持久化 → 变红 |
+| `lib/mftscan.js` / `lib/topn.js` | `topFiles` Top100 最小堆与降序输出；两阶段 MFT 概览不参与清理决策 | `test/mft-cache.js`（§10）、`test/mft-twophase.js` | **D5 注入**：禁用堆替换 → TopN 断言变红 |
+| `lib/mcp/tools.js` | 报告指纹缓存（size+mtime+ctime 身份）与改写后失效；两阶段 token 绑定/一次性/过期/跨会话 | `test/report-provenance.js`（§5）、`test/mcp-protocol.js`（A9b/A9c/A6c） | **D5 注入**：禁用指纹缓存 → 读取 2 次变红；**D6** A9b 不再条件跳过 |
+
+## 3. 服务、任务与 GUI
+
+| 模块 | 关键分支 / 决策 | 触发测试 | 注入验证 / 备注 |
+|---|---|---|---|
+| `lib/serve.js` | 鉴权（Bearer 头/拒绝 query token/401）、Host 校验 403、方法 405、畸形 URL 400、静态越界 403 | `test/serve-integration.js`（§1–5c/7g）、`test/serve-routes-golden.js` | 行为断言 |
+| `lib/serve.js` | 扫描单飞 409；报告指纹/roots 归属；旧报告被覆盖后 `report:null/reportOverwritten`；失败不回落旧报告 | `test/serve-integration.js`（7o） | **D3 注入**：去掉单飞/无条件读报告 → 变红 |
+| `lib/serve.js` | 进度/取消临时文件完成即删；启动清理过期残留；`/api/oddities` 走 worker + maxFiles 校验 | `test/serve-integration.js`（7n/7o） | **D3 注入**：跳过清理、去掉 maxFiles、改坏 worker 接线 → 变红 |
+| `lib/serve.js` | 回收站恢复只允许工具清理集合；报告归档只接受历史目录内文件名 | `test/serve-integration.js`（7g/7h） | 行为断言 |
+| `lib/serve.js` | shutdown 只杀只读任务、等待 mutating（60s 宽限）+ GUI 关窗通过 `/api/tasks/active` 等待 | `test/serve-integration.js`（静态锁 + 行为兜底）、`test/task-runner.js`（§9） | 语义由 task-runner §9 行为兜底（只读被杀/mutating 不受 `killReadOnlySync` 影响） |
+| `lib/task-runner.js` | mutating 不可取消/不设 kill 定时器；只读可取消/超时；`killReadOnlySync` 不杀 mutating | `test/task-runner.js`（§6/§7/§9） | 行为断言 |
+| `lib/task-runner.js` | kill 无响应兜底 settle；AbortSignal 监听移除；陈旧 `dsk-task-*` 清理；TaskRegistry 结果 TTL | `test/task-runner.js`（§11/§12/§10/§13） | **D3 注入**：去掉兜底/不移除监听/禁用清理/禁用 `_prune` → 逐项变红 |
+| `lib/engine-core.js` | 全局 IO 信号量上界（≤64）；文件根/非目录根拒绝；`--roots-json` 含分号路径；`--exclude` 尾斜杠 | `test/engine-edge.js`（D1/D5）、`test/engine-smoke.js` | **D5 注入**：绕过信号量 → 峰值 150 > 64 变红；D1 各输入边界注入见 CHANGELOG |
+| `gui/web/*.js` / `test/gui-e2e.js` | 扫描范围确认；回收站不可逆勾选与焦点；历史报告只读禁用破坏性按钮；真实 `/api/clean` dry-run 路径展示；运行时 i18n 抽样；高 DPI/AX | `test/gui-e2e.js`、`test/gui-smoke.js`、`test/gui-i18n.js` | **D6 注入**：stub 拦截 junk dry-run → 确认弹窗无真实路径变红 |
+| `gui/shell` + installer | `asInvoker`；安装器内嵌引擎哈希 fail-closed；CI 构建/attest | `test/version-consistency.js`、`test/ci-workflow.js`、`test/release-gate-args.js` | **D6 注入**：缺失哈希改回 WARN、删 `.engine.sha256` 写入 → 变红 |
+| `scripts/publish-release.ps1` | 拒绝重发已发布版本；tag commit == HEAD；重发 build commit == tag commit；审批门禁参数正确传递 | `test/release-gate-args.js`、`test/approval-gate.js`、`test/release-env.js`、`test/update-release-status.js` | 行为/静态断言（v0.10.0 起的既有证据见 CHANGELOG） |
+
+---
+
+## 维护规则
+
+1. 修改上述任一模块的安全分支时，先找到本表对应行 → 跑对应测试 → 需要时补测试并做**注入验证**
+   （把缺陷放回，测试必须变红）；把注入记录写进当次 CHANGELOG。
+2. 新增安全关键模块或新分支：在表里加行 + 引用真实测试文件（门禁会检查测试路径存在）。
+3. 本表不替代行为测试：表中的“测试”列必须是能独立运行的套件，不是对源码文本的正则检查
+   （D6 已把 B3/B4/B6/G7 等关键断言改为行为断言）。
