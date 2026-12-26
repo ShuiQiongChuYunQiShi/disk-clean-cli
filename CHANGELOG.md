@@ -13,6 +13,13 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 CI 失败诊断输出（`08135ea`）
+
+#### Fixed
+- **`scripts/coverage.js` 失败时打印测试失败块**：此前把 `test/all.js` 输出收进 `spawnSync` 后只报「测试未全部通过」，CI 日志看不到哪个套件失败。新增 `failureTail(out, maxLines)`：抽取 `FAIL` 块（含 T1 探针/真实状态目录失败块）与 `SUMMARY`/`evaluated` 行，限制 120 行并标注截断；无失败块时回退最后 N 行。`test/safety-gates.js` G5b 覆盖抽取、过滤无关 PASS、截断与回退。
+
+> 注入验证：让 `failureTail` 恒返回空串 → `safety-gates` 变红（已还原，`cmp` 一致）。`npm run check` PASS；`npm run coverage:check` PASS 81.80% / 函数 83.30%（883/1060）。
+
 ### 2026-12-26 R8 分发与信任准备（`f73f26d`）
 
 #### Added
