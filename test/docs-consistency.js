@@ -857,6 +857,46 @@ const releaseDocs = require('../scripts/release-docs.js');
     'docs/README.md 必须登记 SAFETY.md 与 BRANCH-MATRIX.md');
 }
 
+// ---------------------------------------------------------------- O. 用户反馈闭环（R7 / L5）
+// issue 模板/反馈入口/维护清单是"用户能报告、维护者会回访"的最小闭环：
+// 三个模板必须存在且引导安全漏洞走私下渠道；config.yml 关闭空白 issue 并提供专用私下入口；
+// README/CONTRIBUTING/docs 必须指到同一套入口，避免各说各话。
+{
+  const tplDir = path.join(ROOT, '.github', 'ISSUE_TEMPLATE');
+  for (const f of ['bug_report.md', 'feature_request.md', 'question.md']) {
+    const abs = path.join(tplDir, f);
+    assert(fs.existsSync(abs), '缺少 issue 模板：.github/ISSUE_TEMPLATE/' + f);
+    const t = fs.readFileSync(abs, 'utf8');
+    assert(/^---\r?\n[\s\S]*?name:/.test(t), 'issue 模板缺少 frontmatter/name：' + f);
+    assert(t.indexOf('SECURITY.md') >= 0, 'issue 模板必须引导安全漏洞到 SECURITY.md（不得公开报告）：' + f);
+  }
+  const cfgPath = path.join(tplDir, 'config.yml');
+  assert(fs.existsSync(cfgPath), '缺少 .github/ISSUE_TEMPLATE/config.yml');
+  const cfg = fs.readFileSync(cfgPath, 'utf8');
+  assert(/blank_issues_enabled:\s*false/.test(cfg), 'config.yml 应关闭空白 issue（引导到模板/私下渠道）');
+  assert(cfg.indexOf('security/advisories/new') >= 0 && cfg.indexOf('SECURITY.md') >= 0,
+    'config.yml 必须提供安全漏洞私下报告入口并指向 SECURITY.md');
+
+  const maint = read('docs/MAINTENANCE.md');
+  for (const heading of ['## 周期与检查项', '## 反馈处理口径']) {
+    assert(maint.indexOf(heading) >= 0, 'docs/MAINTENANCE.md 缺少必需章节：' + heading);
+  }
+  for (const needle of ['node test/all.js', 'node scripts/analyze-report.js', '../SECURITY.md', 'gh run list']) {
+    assert(maint.indexOf(needle) >= 0,
+      'docs/MAINTENANCE.md 应覆盖周期检查与反馈入口：' + needle);
+  }
+  assert(read('docs/README.md').indexOf('MAINTENANCE.md') >= 0, 'docs/README.md 必须登记 MAINTENANCE.md');
+
+  assert(README.indexOf('## Support & feedback') >= 0 && README.indexOf('issues/new/choose') >= 0 &&
+    README.indexOf('SECURITY.md') >= 0, 'README.md 必须有 Support & feedback 段并指向 issue 模板与 SECURITY.md');
+  assert(README_ZH.indexOf('## 支持与反馈') >= 0 && README_ZH.indexOf('issues/new/choose') >= 0 &&
+    README_ZH.indexOf('SECURITY.md') >= 0, 'README.zh-CN.md 必须有 支持与反馈 段并指向 issue 模板与 SECURITY.md');
+  const contrib = read('CONTRIBUTING.md');
+  assert(contrib.indexOf('## Feedback and issues') >= 0 && contrib.indexOf('issues/new/choose') >= 0 &&
+    contrib.indexOf('SECURITY.md') >= 0 && contrib.indexOf('docs/MAINTENANCE.md') >= 0,
+    'CONTRIBUTING.md 必须包含反馈入口、私下安全渠道与维护清单链接');
+}
+
 // ---------------------------------------------------------------- 结果
 console.log('PASS docs-consistency: ' + registered.length + ' 个套件全部注册；' +
   toolNames.length + ' 个 MCP 工具、' + segs.length + ' 个受保护段、' +

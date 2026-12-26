@@ -9,7 +9,7 @@ git clone <your-fork>
 cd disk-clean
 npm ci                 # from the lockfile (dev deps: esbuild, postject; runtime deps: jpeg-js, pngjs)
 npm run check          # syntax check every product module
-node test/all.js       # full suite (the authoritative list is test/all.js)
+node test/all.js       # full suite (the authoritative list is test/_suites.js)
 ```
 
 ## Project layout
@@ -45,11 +45,16 @@ test/                  the suites registered in test/all.js
 - Run `npm run check` and `node test/all.js` before committing. Release-related changes also
   need `node scripts/dev.js verify` and a clean `npm run coverage:check`.
 
-## Reporting issues
+## Feedback and issues
 
-- **Bug**: include the command run, the report JSON (paths only), and expected vs actual.
-- **Feature**: describe the scenario, why it matters, and rough acceptance criteria.
-- **Security**: do NOT open a public issue. See [SECURITY.md](SECURITY.md).
+Issues are the main feedback channel; no response-time SLA is promised, but every report is read.
+
+- **Bug**: open a [bug report](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues/new/choose) and include the version, command run, redacted report summary/category sections, and expected vs actual.
+- **Feature**: open a [feature request](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues/new/choose) describing the scenario, why it matters, and rough acceptance criteria.
+- **Question / usage**: use the question template with the version and a redacted command/output excerpt.
+- **Security / data loss**: do NOT open a public issue. See [SECURITY.md](SECURITY.md) for the private channel.
+- **Privacy**: never upload a full report, audit log, or personal paths with usernames. Paths only, redacted.
+- **Maintainers**: periodic checks and feedback triage live in [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 
 ## Building the release exe
 

@@ -361,6 +361,15 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ---
 
+## Support & feedback
+
+- **Bugs / feature requests / usage questions**: open an issue via the [issue chooser](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues/new/choose) (bug, feature and question templates). Include the version (`disk-clean --version`), the command or MCP call, and only redacted report excerpts — never upload full reports, audit logs or personal paths.
+- **Security or data-loss reports**: do **not** open a public issue; use the private channel in [SECURITY.md](SECURITY.md).
+- **Response expectations**: best-effort maintenance, no SLA. Periodic checks and feedback triage are listed in [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
+- **Disk classification gaps**: run `node scripts/analyze-report.js <report.json>` on a redacted report to see the "Other" share and rule suggestions.
+
+---
+
 ## Development
 
 ```powershell

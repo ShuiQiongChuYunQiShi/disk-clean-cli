@@ -17,6 +17,7 @@
 | [SAFETY.md](SAFETY.md) | 安全模型、威胁模型、安全不变量、为什么敢全盘扫描与边界/不担保项 | `docs-consistency` N 校验必需章节与关键概念 |
 | [BRANCH-MATRIX.md](BRANCH-MATRIX.md) | 关键模块分支矩阵（决策分支 → 触发测试 → 注入验证记录） | `docs-consistency` N 校验关键模块与测试路径存在 |
 | [BENCHMARKS.md](BENCHMARKS.md) | 性能基准库：合成数据集/真实盘/MFT 对照方法与参考数据（不是 CI 计时门禁；竞品需人工批准） | `test/bench-scan.js` 守计数一致性；结果追加留档 |
+| [MAINTENANCE.md](MAINTENANCE.md) | 维护清单：周期检查（渠道状态、CI、依赖、issue 回访、规则缺口、基准、安全叙事）与反馈处理口径 | 每次周期检查后追加维护记录；`docs-consistency` 守门 |
 | [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md) | 真实 Windows 环境验证清单（本机已实测项 + 待管理员/VM 项） | 每次发布前执行并保留证据 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 

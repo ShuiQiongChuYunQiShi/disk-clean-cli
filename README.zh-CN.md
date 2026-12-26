@@ -362,6 +362,15 @@ organize-plan.json     # 最近一次计划
 
 ---
 
+## 支持与反馈
+
+- **Bug / 功能建议 / 使用问题**：通过 [issue 选择页](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/issues/new/choose) 提交（bug / feature / question 模板）。请附版本（`disk-clean --version`）、执行的命令或 MCP 调用，以及**脱敏后的**报告片段——不要上传完整报告、审计日志或含用户名的真实路径。
+- **安全漏洞或数据丢失**：不要在公开 issue 里描述，改用 [SECURITY.md](SECURITY.md) 的私下渠道。
+- **响应说明**：尽力维护，不承诺固定响应时间；周期检查与反馈回访口径见 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)。
+- **分类缺口**：可对脱敏报告运行 `node scripts/analyze-report.js <report.json>` 查看「其他」占比与规则建议。
+
+---
+
 ## 开发
 
 ```powershell

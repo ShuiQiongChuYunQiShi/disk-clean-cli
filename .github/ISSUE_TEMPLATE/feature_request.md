@@ -17,3 +17,5 @@ What are you trying to do, and why?
 
 **Notes**
 (link to ROADMAP phase if it maps to a planned item)
+
+> Security vulnerabilities or data-loss reports: do **not** open a public issue. See [SECURITY.md](../../SECURITY.md).

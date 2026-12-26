@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/security/advisories/new
+    about: Do not open a public issue for a security or data-loss bug. Report it privately; see SECURITY.md.
+  - name: Documentation and safety model
+    url: https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/blob/master/docs/SAFETY.md
+    about: Review the safety model, threat model and non-guarantees before reporting a destructive-behavior issue.
