@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R7 用户反馈闭环（`876397b`）
+
+#### Added
+- **Issue 模板与私下安全入口**：新增 `.github/ISSUE_TEMPLATE/question.md`；`bug_report.md`/`feature_request.md`/`question.md` 均明确引导安全漏洞与数据丢失走 [SECURITY.md](SECURITY.md) 私下渠道、不要在公开 issue 暴露敏感信息；新增 `config.yml` 关闭空白 issue，并在 issue 选择页提供「安全漏洞（私下）」与「安全模型文档」两个入口。`bug_report`/`feature_request` 保持原有字段与标签。
+- **`docs/MAINTENANCE.md`**：维护清单（每次发布前 / 每月 / 每季度）——发布状态机与渠道、全量门禁、文档一致性、CI 健康、依赖与供应链告警、issue/反馈回访、规则缺口（`scripts/analyze-report.js`）、基准复测、安全叙事/分支矩阵复核、分发渠道状态复核；附反馈处理口径（安全私下处理、可复现信息要求、不承诺时间表、stale 规则、隐私红线）。
+- **README 支持与反馈段**（中英）：指向 issue 选择页、私下安全渠道、响应预期与维护清单，并说明可用 `analyze-report.js` 分析脱敏报告的分类缺口。
+- **CONTRIBUTING 反馈说明**：将原 Reporting issues 扩为 Feedback and issues（bug/feature/question 模板、私下安全渠道、隐私红线、维护清单指针），并修正"权威套件清单"为 `test/_suites.js`。
+- **`docs-consistency` 门禁 O（R7）**：校验三个 issue 模板存在且含 frontmatter + `SECURITY.md` 引导、`config.yml` 关闭空白 issue 且含私下报告入口、`MAINTENANCE.md` 必需章节与命令/链接、`docs/README.md`/`AGENTS.md` 登记、README 中英支持段与 CONTRIBUTING 反馈入口一致。
+
+> 注入验证：删除 `question.md` 的 SECURITY.md 引导 → 门禁 O 变红（`issue 模板必须引导安全漏洞到 SECURITY.md：question.md`）；把 `blank_issues_enabled` 改成 `true` → 变红（`config.yml 应关闭空白 issue`）（均已还原，`cmp` 一致）。全量 49/49（46 套件 + 3 项自检）。
+
 ### 2026-12-26 R6 分类规则校准（`c8f09f6`）
 
 #### Added
