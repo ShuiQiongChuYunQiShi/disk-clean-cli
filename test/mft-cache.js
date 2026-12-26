@@ -11,6 +11,7 @@ require('./_isolate.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const mft = require('../lib/mftscan.js');
 const mftcache = require('../lib/mftcache.js');
 const usnLib = require('../lib/usn.js');
@@ -79,6 +80,15 @@ function mkRecord(o) {
     rec.writeUInt8(0, off + 66);
     off += aLen;
   }
+  if (o.attrList) {
+    // ATTRIBUTE_LIST(0x20)：高度碎片化的 $MFT 用它把 DATA 的后续 extent 放到扩展记录。
+    // 本测试只验证检测与告警，因此写一个最小的合法属性头（解析器只标记存在）。
+    const aLen = 32;
+    rec.writeUInt32LE(0x20, off);
+    rec.writeUInt32LE(aLen, off + 4);
+    rec.writeUInt8(0, off + 8);
+    off += aLen;
+  }
   rec.writeUInt32LE(0xFFFFFFFF, off);
   return rec;
 }
@@ -93,7 +103,7 @@ function makeImage(dir, records, opts) {
   buf.writeBigUInt64LE(BigInt(totalClusters * CLUSTER / BPS), 40);
   buf.writeBigUInt64LE(BigInt(MFT_LCN), 48);
   buf.writeBigUInt64LE(o.serial !== undefined ? BigInt(o.serial) : 0x12345678n, 72);
-  mkRecord({ recNo: 0, run: { lcn: MFT_LCN, clusters: RUN_CLUSTERS } }).copy(buf, MFT_OFF);
+  mkRecord({ recNo: 0, run: { lcn: MFT_LCN, clusters: RUN_CLUSTERS }, attrList: !!o.attrList }).copy(buf, MFT_OFF);
   for (const r of records) mkRecord(r).copy(buf, MFT_OFF + r.recNo * 1024);
   const file = path.join(dir, o.name || 'vol.img');
   fs.writeFileSync(file, buf);
@@ -231,6 +241,32 @@ try {
     const badCount = Object.assign({}, meta, { recordCount: 4 });
     const decBad = mftcache.decodeSnapshot(mftcache.encodeSnapshot(badCount, {}, map, {}));
     assert(decBad.ok && !mftcache.inflateRecords(decBad).ok, '记录数与头部不一致必须被拒绝');
+    // P2-2：记录区解压上限按 meta.recordCount 估算；旧实现固定 4GB 可被压缩炸弹撑爆内存
+    {
+      const bomb = zlib.deflateSync(Buffer.alloc(10000, 0x41), { level: 1 });
+      const snapBomb = { meta: Object.assign({}, meta, { recordCount: 1 }), recordsBuf: bomb };
+      const rb = mftcache.inflateRecords(snapBomb);
+      assert(!rb.ok && /记录区解压失败/.test(rb.error || ''), '记录区解压必须按 recordCount 限长：' + JSON.stringify(rb));
+      // 边界：单条最长名字（2048 字节）恰好等于上限 4 + 19 + 2048，不应误杀
+      const maxName = 'a'.repeat(1024); // UTF-16LE = 2048 字节 = MAX_NAME_BYTES
+      const maxMeta = Object.assign({}, meta, { recordCount: 1 });
+      const maxMap = new Map([[1, { recNo: 1, isDir: false, sysfile: false, name: maxName, parentRef: 5, size: 1, haveSize: true }]]);
+      const maxDec = mftcache.decodeSnapshot(mftcache.encodeSnapshot(maxMeta, {}, maxMap, {}));
+      const maxRecs = mftcache.inflateRecords(maxDec);
+      assert(maxRecs.ok && maxRecs.map.get(1).name === maxName, 'recordCount 上限内的合法记录区应能解压：' + (maxRecs.error || ''));
+    }
+    // P2-2：命中结果与 meta 交叉校验（纯函数）
+    {
+      const good = { drive: 'D:', summary: { mftRecords: 2, totalFiles: 1, totalDirs: 0, sysFiles: 1 } };
+      assert(mftcache.crossCheckHit({ drive: 'D:', recordCount: 2 }, good) === null, '一致的结果应通过交叉校验');
+      assert(/盘符/.test(mftcache.crossCheckHit({ drive: 'D:', recordCount: 2 }, Object.assign({}, good, { drive: 'E:' })) || ''), '盘符不一致必须被拒绝');
+      assert(/记录数/.test(mftcache.crossCheckHit({ drive: 'D:', recordCount: 3 }, good) || ''), '记录数不一致必须被拒绝');
+      const badSum = { drive: 'D:', summary: { mftRecords: 2, totalFiles: 1, totalDirs: 0, sysFiles: 0 } };
+      assert(/分类计数/.test(mftcache.crossCheckHit({ drive: 'D:', recordCount: 2 }, badSum) || ''), '分类计数与记录数不一致必须被拒绝');
+      assert(/summary/.test(mftcache.crossCheckHit({ drive: 'D:', recordCount: 2 }, { drive: 'D:' }) || ''), '缺少 summary 必须被拒绝');
+      assert(/meta.recordCount/.test(mftcache.crossCheckHit({ drive: 'D:', recordCount: -1 }, good) || ''), '非法 recordCount 必须被拒绝');
+      assert(mftcache.crossCheckHit(null, good) !== null && mftcache.crossCheckHit({ drive: 'D:', recordCount: 2 }, null) !== null, '空 meta/结果必须被拒绝');
+    }
     n++;
   }
 
@@ -425,6 +461,7 @@ try {
     assert(r1.summary.totalFiles === 4, '首次扫描文件数（系统文件除外）：' + r1.summary.totalFiles);
     const r2 = scanImg(img, usn, { categoryMap: CAT });
     assert(r2.cache.mode === 'hit', '无变化时第二次应为命中：' + JSON.stringify(r2.cache));
+    assert(r2.cache.saved === false, '命中途不写盘，cache.saved 必须如实为 false：' + JSON.stringify(r2.cache));
     sameResult(r1, r2, '命中与首次全量');
     const snap100 = fs.readFileSync(img.cache); // 检查点 100 的快照，用于“同一变更重放”验证
 
@@ -522,6 +559,28 @@ try {
       const r = scanImg(img, usn, { categoryMap: CAT, cache: false });
       assert(r.ok && r.cache.mode === 'full' && r.cache.reason === 'cache-disabled', 'cache:false 必须完全绕过：' + JSON.stringify(r.cache));
     }
+    // 6j. 命中结果与 meta 交叉校验失败 → 回退全量重建（P2-2）
+    {
+      const cdir = path.join(dir, 'cross'); fs.mkdirSync(cdir, { recursive: true });
+      const cimg = makeImage(cdir, baseRecords());
+      const cusn = makeUsn();
+      const base = scanImg(cimg, cusn, { categoryMap: CAT });
+      assert(base.cache.mode === 'full' && base.cache.saved === true, '交叉校验用例基线应为全量');
+      const dec = mftcache.decodeSnapshot(fs.readFileSync(cimg.cache));
+      const rr = dec.ok ? mftcache.inflateResult(dec) : { ok: false };
+      const rcs = dec.ok ? mftcache.inflateRecords(dec) : { ok: false };
+      assert(dec.ok && rr.ok && rcs.ok, '交叉校验用例应能解开基线快照');
+      const tampered = JSON.parse(JSON.stringify(rr.result));
+      tampered.summary.mftRecords = 999; // 与 meta.recordCount 不一致
+      fs.writeFileSync(cimg.cache, mftcache.encodeSnapshot(dec.meta, tampered, rcs.map, {}));
+      const r = scanImg(cimg, cusn, { categoryMap: CAT });
+      assert(r.cache.mode === 'full' && /hit-meta/.test(r.cache.reason || '') && /记录数/.test(r.cache.reason || ''),
+        '命中结果与 meta 不一致必须回退全量：' + JSON.stringify(r.cache));
+      assert(r.summary.mftRecords === base.summary.mftRecords, '回退全量后的结果应来自真实记录');
+      const again = scanImg(cimg, cusn, { categoryMap: CAT });
+      assert(again.cache.mode === 'hit' && again.summary.mftRecords === base.summary.mftRecords,
+        '回退全量应重建可用快照：' + JSON.stringify(again.cache));
+    }
     n++;
   }
 
@@ -561,7 +620,51 @@ try {
     n++;
   }
 
-  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消）');
+  // ================= 9. ATTRIBUTE_LIST / runlist 截断告警（P2-2） =================
+  {
+    // 纯函数：parseRunsInfo 检测 ATTRIBUTE_LIST，同时保留 parseRuns 兼容返回数组
+    const recAttr = mkRecord({ recNo: 0, run: { lcn: 4, clusters: 3 }, attrList: true });
+    const info = mft.parseRunsInfo(recAttr);
+    assert(info.runs.length === 1 && info.runs[0].lcn === 4 && info.runs[0].lenClusters === 3, 'parseRunsInfo 应仍解析基础 runlist：' + JSON.stringify(info.runs));
+    assert(info.attributeList === true, 'parseRunsInfo 应检测 ATTRIBUTE_LIST 属性');
+    assert(mft.parseRuns(recAttr).length === 1, 'parseRuns 兼容返回 runs 数组');
+    const plain = mkRecord({ recNo: 0, run: { lcn: 4, clusters: 3 } });
+    const info2 = mft.parseRunsInfo(plain);
+    assert(info2.attributeList === false && info2.vcnMismatch === false, '无属性列表不应误报：' + JSON.stringify(info2));
+    // 起始 VCN 非 0 / lastVCN 与解析簇数不符：同样说明 runlist 不完整
+    const badStart = Buffer.from(plain);
+    badStart.writeUInt32LE(5, 0x38 + 16);
+    assert(mft.parseRunsInfo(badStart).vcnMismatch === true, '起始 VCN 非 0 必须被视为 runlist 不完整');
+    const badLast = Buffer.from(plain);
+    badLast.writeUInt32LE(99, 0x38 + 24);
+    assert(mft.parseRunsInfo(badLast).vcnMismatch === true, 'lastVCN 与簇数不符必须被视为 runlist 不完整');
+
+    // 集成：含 ATTRIBUTE_LIST 的卷 → 全量/增量/命中都带截断告警；正常卷不误报
+    const dir = path.join(TMP, 'attrlist'); fs.mkdirSync(dir, { recursive: true });
+    const img = makeImage(dir, baseRecords(), { attrList: true });
+    const usn = makeUsn();
+    const r1 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r1.ok && r1.runlistTruncated === true && Array.isArray(r1.warnings) && r1.warnings.some(function (w) { return /ATTRIBUTE_LIST|runlist/.test(w); }),
+      '含 ATTRIBUTE_LIST 的 $MFT 必须带截断告警：' + JSON.stringify({ t: r1.runlistTruncated, w: r1.warnings }));
+    assert(r1.cache.mode === 'full' && r1.cache.saved === true, '仍应正常保存快照');
+    const r2 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r2.cache.mode === 'hit' && r2.runlistTruncated === true && Array.isArray(r2.warnings) && r2.warnings.length >= 1,
+      '命中快照也必须保留截断告警：' + JSON.stringify({ mode: r2.cache && r2.cache.mode, t: r2.runlistTruncated, w: r2.warnings }));
+    usn.change(3); usn.advance(1);
+    const r3 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r3.ok && r3.cache.mode === 'incremental' && r3.runlistTruncated === true && Array.isArray(r3.warnings) && r3.warnings.length >= 1,
+      '增量路径也必须保留截断告警：' + JSON.stringify({ mode: r3.cache && r3.cache.mode, t: r3.runlistTruncated, w: r3.warnings }));
+    const r4 = scanImg(img, usn, { categoryMap: CAT });
+    assert(r4.cache.mode === 'hit' && r4.runlistTruncated === true && Array.isArray(r4.warnings) && r4.warnings.length >= 1,
+      '增量后命中仍保留截断告警');
+    const img2 = makeImage(dir, baseRecords(), { name: 'vol2.img' });
+    const usn2 = makeUsn();
+    const r5 = scanImg(img2, usn2, { categoryMap: CAT });
+    assert(r5.ok && !r5.runlistTruncated && !r5.warnings, '正常 $MFT 不应报告截断：' + JSON.stringify({ t: r5.runlistTruncated, w: r5.warnings }));
+    n++;
+  }
+
+  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警）');
 } finally {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }

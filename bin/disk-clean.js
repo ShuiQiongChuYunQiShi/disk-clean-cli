@@ -790,6 +790,7 @@ async function cmdQuota(o) {
   if (!r.ok) return fail(r.error + L('（需要管理员权限且为 NTFS 卷）'));
   console.log(col(C.green, '✔ ' + L('MFT 扫描完成 ({sec}s, {n} 条记录)', { sec: (r.elapsedMs / 1000).toFixed(1), n: r.mftRecords })));
   if (r.cache) console.log(col(C.gray, cacheText(r.cache)));
+  if (Array.isArray(r.warnings)) for (const w of r.warnings) console.log(col(C.yellow, '⚠ ' + w));
   const total = r.users.reduce(function(s, u) { return s + u.bytes; }, 0) + r.systemBytes;
   console.log('  ' + L('卷总量: {bytes}  系统/其他: {sys}', { bytes: fmtBytes(total), sys: fmtBytes(r.systemBytes) }));
   console.log('');
@@ -850,6 +851,7 @@ async function cmdMftScan(o) {
   const s = r.summary;
   console.log(col(C.green, '✔ ' + L('扫描完成  ({sec}s)', { sec: ((Date.now() - t0) / 1000).toFixed(1) })));
   if (r.cache) console.log(col(C.gray, cacheText(r.cache)));
+  if (Array.isArray(r.warnings)) for (const w of r.warnings) console.log(col(C.yellow, '⚠ ' + w));
   console.log('  ' + drive + '  ' + L('总大小: {bytes}  文件: {files}  目录: {dirs}', { bytes: fmtBytes(s.totalBytes), files: s.totalFiles, dirs: s.totalDirs }));
   console.log('  ' + L('MFT 记录: {n}（含系统文件 {sys}）  扫描时间: {at}', { n: s.mftRecords, sys: s.sysFiles, at: s.scannedAt }));
   console.log('');
