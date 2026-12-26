@@ -46,6 +46,8 @@
 | `lib/mftscan.js` | `parseRunsInfo` 检测 ATTRIBUTE_LIST/起始 VCN/lastVCN 并持久化告警（全量/增量/命中/配额透出） | `test/mft-cache.js`（§9）、`test/mft-twophase.js` | **D4 注入**：关检测/去持久化 → 变红 |
 | `lib/mftscan.js` / `lib/topn.js` | `topFiles` Top100 最小堆与降序输出；两阶段 MFT 概览不参与清理决策 | `test/mft-cache.js`（§10）、`test/mft-twophase.js` | **D5 注入**：禁用堆替换 → TopN 断言变红 |
 | `lib/mcp/tools.js` | 报告指纹缓存（size+mtime+ctime 身份）与改写后失效；两阶段 token 绑定/一次性/过期/跨会话 | `test/report-provenance.js`（§5）、`test/mcp-protocol.js`（A9b/A9c/A6c） | **D5 注入**：禁用指纹缓存 → 读取 2 次变红；**D6** A9b 不再条件跳过 |
+| `lib/mcp/ledger.js` | 会话内路径账本：clean/organize/dedup/recycle restore 只接受本会话 scan/report/plan/scan/list 返回过的路径/键；自造/跨会话路径拒绝；清理/整理/硬链接的白名单或 guard 拒绝仍先按原文案返回 | `test/mcp-protocol.js`（A6/A9d/A11/A14b）、`test/safety-gates.js`（B4） | **R2 注入**：`missing` 恒返回 `[]` → A6 未扫路径被接受变红 |
+| `lib/mcp/tools.js` | 工具级进度流：长工具（scan/clean/organize/dedup/health/quota/mftscan/similar/oddities）带 progressToken 时起始即发进度，无 token 不发 | `test/mcp-protocol.js`（A15/A15b） | **R2 注入**：去掉 oddities 起始进度 → A15b 变红 |
 
 ## 3. 服务、任务与 GUI
 

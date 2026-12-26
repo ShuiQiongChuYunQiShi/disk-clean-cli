@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R2 MCP 会话路径约束与工具级进度流（`6ca29ca`）
+
+#### Added
+- **会话内路径账本**（`6ca29ca`，L2 前半）：新增 `lib/mcp/ledger.js`（挂在 server session 上、仅内存、LRU 上限 50000，不落盘/不跨连接）。`disk_scan`（读取写出的报告）与 `disk_report`（读取的报告）把报告里的候选路径（suggestions paths/items/groups、emptyDirSample、organizeCandidates）登记入账；`disk_organize cmd=plan` 登记 items 的 src/dst；`disk_dedup cmd=scan` 登记重复组文件路径；`disk_recycle cmd=list` 登记 key/originalPath。破坏性工具 `disk_clean`（显式路径与自动提取路径）、`disk_organize cmd=apply`（items src/dst）、`disk_dedup cmd=hardlink`（groups 文件路径）、`disk_recycle cmd=restore`（keys）在原有 guard/白名单/token 校验之外，要求路径/键来自本会话账本；跨会话或自造路径被拒绝（白名单/guard 本身不通过的路径仍先返回原有错误文案，不改变既有安全负例语义）。工具描述与 `CAPABILITY-MATRIX.md` §2 同步说明。
+- **工具级进度流**（`6ca29ca`，L2 前半）：`tools.js` 新增 `toolProgress` 帮助函数；长工具（`disk_scan`、`disk_clean`、`disk_organize`、`disk_dedup`、`disk_health`、`disk_quota`、`disk_mftscan`、`disk_similar_images`、`disk_oddities`）在带 `progressToken` 时于开始时立即发一条 `notifications/progress`（阶段进度仍由 `taskOpts`/扫描轮询转发）；未带 token 时一条也不发。
+
+#### Changed
+- `test/mcp-protocol.js`：A6 先走本会话 `disk_dedup scan` 再 hardlink（并断言 scan 之后新增的同内容文件被账本拒绝）；A8c 先在本会话 `disk_report` 读改写后的报告；新增 A9d（新会话直接 clean 被账本拒绝 → disk_report 后允许，自造路径仍按白名单拒绝）、A11（未见过的整理项被拒）、A14b（跨会话 restore key 被拒、本会话 list 后允许）；新增 A15b（真实 `disk_oddities` 带 token 发进度、无 token 不发）。`safety-gates` B4 的 MCP partial 行为测试显式登记账本模拟本会话已见路径。
+
+> 注入验证：把 `ledger.missing` 改为恒返回 `[]` → A6 未扫路径 hardlink dry-run 被接受变红；去掉 `disk_oddities` 的起始进度 → A15b 变红（均已还原，`cmp` 一致）。全量 47/47，覆盖率 81.16% / 函数 83.15%。
+
 ### 2026-12-26 R1 安全叙事与分支验证矩阵（`3f559d0`）
 
 #### Added
