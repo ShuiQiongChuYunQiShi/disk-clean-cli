@@ -186,6 +186,28 @@ function lineCoverage(src, spans) {
   return { total: total, hit: hit };
 }
 
+// 失败诊断：coverage.js 把 test/all.js 的 stdout/stderr 收进 spawnSync 结果，
+// 失败时不打印就会被门禁吞掉，CI 只剩一句"测试未全部通过"，无法知道哪个套件红。
+// 只抽取失败块（FAIL / SUMMARY / evaluated 及其后续行），限制行数避免日志爆炸。
+function failureTail(out, maxLines) {
+  const max = (typeof maxLines === 'number' && maxLines > 0) ? maxLines : 120;
+  const lines = String(out || '').split(/\r?\n/);
+  const picked = [];
+  let capture = false;
+  for (const line of lines) {
+    if (/^FAIL\b/.test(line) || /^==== SUMMARY/.test(line) || /^evaluated:/.test(line)) capture = true;
+    else if (/^PASS\b/.test(line)) capture = false;
+    if (capture && line.trim() !== '') picked.push(line);
+    if (picked.length >= max) break;
+  }
+  if (picked.length > 0) {
+    if (picked.length >= max) picked.push('…（失败输出过长，已截断到 ' + max + ' 行）');
+    return picked.join('\n');
+  }
+  const nonEmpty = lines.filter(function (l) { return l.trim() !== ''; });
+  return nonEmpty.slice(-max).join('\n');
+}
+
 function main() {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-cov-'));
   const childEnv = Object.assign({}, process.env, { NODE_V8_COVERAGE: outDir });
@@ -209,6 +231,8 @@ function main() {
   if (r.status !== 0) {
     console.error('✗ 测试未全部通过（exit=' + r.status + '），覆盖率数字不可信，已中止。');
     console.error('  先修测试再统计覆盖率 —— 在红灯状态下报覆盖率会掩盖真正的问题。');
+    const tail = failureTail(out, 120);
+    if (tail) console.error('--- 测试失败输出 ---\n' + tail);
     try { fs.rmSync(outDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
     return 1;
   }
@@ -440,4 +464,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { executedRanges, lineCoverage, fileThreshold, KEY_FILES, MIN_LINES_PCT, MIN_FILE_PCT, NOT_MEASURED_ALLOW };
+module.exports = { executedRanges, lineCoverage, fileThreshold, failureTail, KEY_FILES, MIN_LINES_PCT, MIN_FILE_PCT, NOT_MEASURED_ALLOW };

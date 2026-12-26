@@ -103,6 +103,27 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       const offB = src.indexOf('const b');
       const lc = cov.lineCoverage(src, [[offB, offB + 7]]);
       assert(lc.total === 3 && lc.hit === 1, 'G5 行偏移应按 UTF-16 字符 + CRLF 计算，实际 ' + JSON.stringify(lc));
+      // G5b：覆盖率门禁失败时必须带回失败块（否则 CI 日志只剩一句“测试未全部通过”）
+      const sampleOut = [
+        'PASS a.js',
+        'FAIL broken.js',
+        'Error: FAIL: boom detail',
+        '    at Object.<anonymous> (test/broken.js:1:1)',
+        'PASS b.js',
+        'FAIL T1 运行期隔离探针：x.js',
+        '==== SUMMARY: 5/7 passed ====',
+        'evaluated: 7  blocker: 2',
+      ].join('\n');
+      const ft = cov.failureTail(sampleOut, 20);
+      assert(ft.indexOf('FAIL broken.js') >= 0 && ft.indexOf('boom detail') >= 0 &&
+        ft.indexOf('FAIL T1 运行期隔离探针') >= 0 && ft.indexOf('evaluated: 7') >= 0,
+        'failureTail 应保留失败块与汇总行：' + ft);
+      assert(ft.indexOf('PASS a.js') < 0 && ft.indexOf('PASS b.js') < 0,
+        'failureTail 不应把无关 PASS 行带进来：' + ft);
+      const capped = cov.failureTail('FAIL x\n' + Array.from({ length: 30 }, function (_, i) { return 'line ' + i; }).join('\n'), 5);
+      assert(capped.split('\n').length <= 6 && /截断/.test(capped), 'failureTail 应按 maxLines 截断并标注');
+      const fallback = cov.failureTail('random\nnoise\nlines', 2);
+      assert(fallback === 'noise\nlines', '没有失败块时应回退到最后 N 行：' + fallback);
     }
     n++;
 
