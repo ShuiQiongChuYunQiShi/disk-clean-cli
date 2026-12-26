@@ -13,6 +13,24 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 D6 门禁、契约与文档收口（`34f4560`）
+
+#### Fixed
+- **套件注册门禁改为求值清单 + T1 运行期隔离探针**（`34f4560`，P1-14）：新增 `test/_suites.js`（`all.js` 与 `docs-consistency` 共用同一求值数组，不再从源码正则提取，数组内注释/拼接无法伪造注册）；新增 `test/_probe.js`，`_isolate.js` 与两个自带隔离的套件在设置临时 HOME 后写入 `{suite, home}`，`all.js` 逐套件核对“确有记录且不是真实 HOME”（静态正则降为预检，运行期探针才是权威）。
+- **发布安装器绑定 fail-closed + CI 构建/attest**（`34f4560`，P1-7）：`publish-release.ps1` 在 `<installer>.engine.sha256` 缺失时不再只 WARN，而是 Fail 拒绝发布；CI 改为用 `build-installer.ps1` 同时构建 SEA 引擎与 Inno Setup 安装器，断言安装器内嵌引擎哈希 == dist 引擎哈希与 `.sha256` 存在，并对安装器补 `attest-build-provenance`（glob subject-path），一起上传 artifact。
+- **CI 单次测试+覆盖率 / 真实回收站往返**（`34f4560`，P3-3 / P2-9）：`build.yml` 移除单独的 `node test/all.js` 步骤（`coverage:check` 内部以 `NODE_V8_COVERAGE` 跑全量测试并失败即中止，不再每轮跑两遍）；新增 `DSK_TEST_REAL_DELETE=1 node test/clean-safety.js` 步骤在一次性 runner 上覆盖真实回收站往返（本地默认跳过）。
+- **行为化安全断言**（`34f4560`，P2-8）：`clean.execute` 支持注入 `runPS` 测试执行器；`safety-gates` 的 B4 改为真实 partial 行为（1/2 成功 → `partial:true`、`freedBytes` 只计实测项、MCP 层返回 `ok:false+partial:true`）；B3/G7 去掉源码正则改为写入行为断言（完整 JSON、覆盖写、无临时残留）；B6 去掉源码正则（行为由 `serve-integration` 的 `/%zz` → 400 覆盖）。`README` 测试隔离说明改为“静态预检 + 运行期探针 + 内容哈希快照”三道防线。
+- **契约与文档口径**（`34f4560`，P2-10 / P2-11 / P2-12 / P3-4 / P3-5）：
+  - `disk_job` 描述与 `args` 说明补 `oddities`；能力矩阵“扫描进度反馈”补 MCP progress 通知/`disk_job` 进度，修正 §2 过时的“MCP 无扫描进度”表述，明确 `disk_explain_usage` / `disk_safety_check` 的 CLI/GUI 口径（MCP 专属决策级只读工具，CLI/GUI 用 dry-run 预览与确认弹窗），§2 的 `disk_job` 只读 kind 列表补 `oddities`；修正矩阵中段被引用块打断的表格行；
+  - `PLAYBOOK` 补 `docs/RELEASE-STATUS.json` 机读单源、发布后回写提交与安装器绑定 fail-closed 清单项，及 CI 单次覆盖率/真实回收站/运行期探针条目；
+  - 中英 README 明确 `--lang en` 是 CLI 壳层边界（`lib/*` 提示、分类名、`整理区`、Markdown/HTML 模板、相对时间仍中文），`cli-i18n` 增加边界关键词断言；
+  - `mcp/server.js` 串行队列注释更正为“共享 reportFile/状态文件串行（引擎自 V14 已实例化）”；`coverage.js` 头注释更新；`capability-matrix` 改为读取 `serve.js` 导出的 `ROUTES` 而非正则扫源码；`mcp-protocol` A9b 不再按 `C:\TempZone\Temp` 是否存在静默跳过成功路径（改用唯一不存在的白名单临时路径，断言 token 被接受并进入执行器、复用被拒）；
+  - `COVERAGE-BASELINE.md` 新增分支覆盖率评估（V8 range 无法可靠映射分支 → 不引入伪指标；以 R1 定向分支矩阵 + 注入验证替代）与 D3–D6 校准行；`version-consistency` 增加 GUI 壳/安装器结构 smoke（iss 引用、构建链步骤、`.engine.sha256`、WebView2/asInvoker）。
+- **GUI 真实流程抽样**（`34f4560`，P2-9）：`gui-e2e` 的 junk-temp dry-run 改走真实 `/api/clean`（隔离报告 + 白名单校验 + 子进程执行器），断言真实返回路径出现在确认弹窗（执行仍 stub，避免真实删除）；中/英文切换增加浏览器内 `DC.t` 运行时抽样断言。
+
+> 注入验证：向 `_suites.js` 注入不存在的套件 → `docs-consistency` 变红；从导出的 `ROUTES` 过滤 `/api/oddities` → `capability-matrix` 变红；`clean.js` 的 `partial` 恒为 false → `safety-gates` B4 变红（`partial:false`）；禁用 `_isolate` 探针记录（exec-summary）→ `all.js` 报 `FAIL T1 运行期隔离探针：…exec-summary.js`；GUI stub 拦截 junk-temp dry-run → `gui-e2e` 变红（确认弹窗无真实路径）；还原 `publish-release.ps1` 缺失哈希为 WARN → `release-gate-args` 变红；删 `build-installer.ps1` 的 `.engine.sha256` 写入 → `version-consistency` 变红（均已还原，`cmp` 一致）。
+> 注：CI 新增的安装器构建/attest 与 `DSK_TEST_REAL_DELETE=1` 真实回收站步骤已在本地用 `ci-workflow` 结构断言校验；真实 GitHub runner 执行需下一次 push 后观察（本机按用户约束不执行真实删除）。全量 `node test/all.js` 47/47 通过，覆盖率 80.66% / 函数 82.44%。
+
 ### 2026-12-26 D5 性能与资源纪律（`32441fb`）
 
 #### Changed
