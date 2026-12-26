@@ -13,6 +13,12 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 v0.11.0 发布后 CI 修复（`0ffaade`、`f9da065`）
+
+#### Fixed
+- **CodeQL action 固定注释与上游 tag 不一致**（`0ffaade`）：`codeql.yml` 的 `github/codeql-action` pin 从 v3.39.6（注释 `# v3`）更新到 v3.39.7（`# v3.39.7`），修复 zizmor 恒红（exit 13）。
+- **`lib/usn.js` 覆盖率依赖本机环境**（`f9da065`）：v0.11.0 tag 的 CI 上 `npm run coverage:check` 因 `lib/usn.js` 75.9% < 80% 失败（本机走 PowerShell 回退而 CI 走 fsutil）；`test/mft-cache.js` 新增注入执行器用例，固定覆盖 `queryJournal` 两条路径与 `readChanges` 成败/取消/上限分支（实测 99.3%）。
+
 ## [0.11.0] - 2026-12-26
 
 > 自 v0.10.0（2026-12-23）起的迭代（V9–V14）：真实 GUI 截图与 README、可执行摘要与预计/实际释放、
