@@ -13,6 +13,14 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 CI 干净 checkout 引用门禁修复（`59bdb9a`）
+
+#### Fixed
+- **`test/repo-refs.js` 的 `BUILD_OUTPUT` 豁免目录本身**：旧正则要求 `dist/`、`gui/dist/` 等后面必须有 `/`，于是 `.github/workflows/build.yml` 引用目录 `gui/dist` 时，本地因目录存在而通过、GitHub 干净 checkout 失败（`repo-refs: 1 dangling reference(s) in configuration files`）。改为 `(?:\/|$)` 同时匹配目录本身与子路径；新增自检断言（构建目录/子路径必须豁免，`gui/dist-old`、`gui/web/app.js`、`distribution` 等不得误豁免）。
+- 工作区残留清理（用户授权）：删除历史版本安装器（`gui/dist` 中 0.3.0–0.10.0 的 exe/sha256）、`.dsk-e2e-ZWRvu3`、`wharf.project.json.bak-*`、`logs/sop-audit.jsonl`、旧 `dist/` 构建产物；`doctor` 的“本地构建残留”归零。
+
+> 注入验证：还原旧的正则（仅匹配带 `/` 的路径）→ `test/repo-refs.js` 自检 4 项变红（已还原，`cmp` 一致）。`npm run check` PASS；`node test/all.js` 49/49。
+
 ### 2026-12-26 CI 失败诊断输出（`08135ea`）
 
 #### Fixed
