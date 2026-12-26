@@ -2,6 +2,14 @@
 
 > 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-26
 
+> ## ✅ 已发布（2026-12-26 回填）
+>
+> - GitHub Release：**v0.11.0**（非 draft / 非 prerelease），tag `v0.11.0` → commit `78ecd9b9962a6f2cbfdf64b79c3a07eb2e94e0b9`，6 个资产齐全（引擎 / 安装器 / 两个 `.sha256` / `SHA256SUMS.txt` / `checksums.txt`）：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.11.0
+> - 校验：安装器 sha256 `39459ed6347c52ed7a0fbecc26510eaca847320c29cc2a10c797b7fae57f439d`；引擎 exe sha256 `2d72eded393cbd698c45e9afa2e63f70a1054d741e10e7d3031cd306bf59251c`；`publish-release.ps1` 回下载断言通过。
+> - 审批/执行：本机审批 `release-0.11.0.json`（批准人 水穷处云起时；渠道 session，即本会话中明确同意）；`publish-release.ps1 0.11.0` 执行成功。
+> - npm：**仍为 0.7.1**（未带 `-PublishNpm`，且分发暂停）。
+> - WinGet：清单 0.9.0，待提 PR（分发暂停）。
+
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
 > 生成时间：2026-12-26T03:01:06.976Z

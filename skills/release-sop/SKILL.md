@@ -5,7 +5,7 @@ description: disk-clean 的制作与发布速查。加载时机：做/改 CLI、
 
 # release-sop —— disk-clean 制作与发布流程（速查 + 指针）
 
-> 维护元数据：适用版本 v0.10.x ｜ 最后校验 2026-12-23 ｜ 维护人：仓库维护者
+> 维护元数据：适用版本 v0.11.x ｜ 最后校验 2026-12-26 ｜ 维护人：仓库维护者
 > 完整权威流程：`docs/RELEASE-PLAYBOOK.md`。GUI 专项细节：`skills/gui-development/SKILL.md`。
 > 历史归档（**不是当前待办**）：`docs/OPTIMIZATION-PLAN.md`、`docs/PROCESS-REVIEW.md`、`docs/GUI-PLAN.md`。
 
@@ -54,7 +54,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
   有 tag 没 Release = 忘了跑发布脚本。
 - 发布前置文档：`docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 缺一即拒。
   指南：`node scripts/dev.js release-guide --version <ver>` 生成后人工补齐。
-- 发布状态（2026-12-23）：v0.10.0 已发布 GitHub Release（tag `v0.10.0` → `7ee8391`，6 资产，本机会话审批 `release-0.10.0.json`）；npm 最新 0.7.1（未发布，分发暂停）。当前状态以 `docs/RELEASE-STATUS.json` 为准。
+- 发布状态（2026-12-26）：v0.11.0 已发布 GitHub Release（tag `v0.11.0` → `78ecd9b`，6 资产，本机会话审批 `release-0.11.0.json`）；npm 最新 0.7.1（未发布，分发暂停）。当前状态以 `docs/RELEASE-STATUS.json` 为准。
 - 看板 provider 当前不带 `-PublishNpm`：码头审批发布只发 GitHub Release；npm 渠道需单独决定与执行并回写文档。
 - 发布后收尾：`node scripts/sync-winget.js --version <v> --sha-file gui/dist/disk-clean-setup-<v>.exe.sha256 --date <YYYY-MM-DD>` → `--check` → 临时目录 `winget validate`（目录里只放 YAML）→ 记录 `microsoft/winget-pkgs` PR 状态；npm 发布或明确跳过也必须回写 README/Release Notes/release-sop。
 

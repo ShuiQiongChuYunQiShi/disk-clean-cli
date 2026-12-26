@@ -14,6 +14,21 @@
 
 ---
 
+## What's new in v0.11.0
+
+**Actionable reports, oddities in the loop, cross-volume preview and an instance-per-run engine.**
+The V9–V14 iteration after v0.10.0:
+
+- **Actionable summary from a single source:** `executiveSummary(rep)` / `actionForType()` gives each category a title, risk, freeable bytes and recommended action; the CLI, Markdown, HTML and GUI overview all render it without re-deriving it.
+- **Estimated vs actual freed:** `clean.execute` reports the bytes actually moved (`freedBytes`), and the audit log and GUI show the measured value instead of the estimate.
+- **Oddities closed loop:** `scan --oddities` (MCP `oddities:true`, GUI checkbox, `schedule add --oddities`) runs a bounded read-only check and stores the summary in the report JSON; the GUI oddities tab reads it from the latest report first.
+- **Cross-volume move preview (read-only):** `dedup.crossVolumePlan(groups)` picks the drive with the most copies as the merge target and totals mergeable groups/bytes plus copies to move; shown by the CLI, GUI and serve response.
+- **Quality and real environment:** function coverage is reported alongside lines; `docs/REAL-ENVIRONMENT-CHECKLIST.md` records real Windows checks (MFT incremental vs `--refresh`, recycle-bin round trip, hardlink rollback, SMART, per-user quota).
+- **Engine instance per run:** module-level mutable state moved into `createEngine(argv)` closures; `runSerialized`/`runChain` removed so in-process runs really run in parallel. `main`/`analyzeLooseDirs` are no longer exported; the `engine-edge` concurrency test now runs three trees and checks they never cross.
+- **17 MCP tools** (same set as v0.10.0): `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`.
+
+> Download **v0.11.0** (tag `v0.11.0`, released 2026-12-26) from the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page; the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md).
+
 ## What's new in v0.10.0
 
 **Post-v0.9.0 review and hardening.** A full review turned into seven focused versions: a P0 fix in the MCP hardlink path, honest mutating-task isolation, a tighter release chain, stronger test gates, aligned docs, a reworked GUI report flow and unified CLI/MCP/GUI contracts.
@@ -150,8 +165,8 @@ disk-clean scan D:\
 ```
 
 > The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
-> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.9.0**
-> (released 2026-12-21) with the Windows exe and installer; use the Release exe or build from
+> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.11.0**
+> (released 2026-12-26) with the Windows exe and installer; use the Release exe or build from
 > source for current capabilities; `npm install -g disk-clean@latest` still gives the older published build.
 
 ### Option C — MCP server (AI-driven, works with any client)
@@ -159,7 +174,7 @@ disk-clean scan D:\
 `disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 17 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
 
 > **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
-> For the current tool set use the v0.10.0 Release exe (`disk-clean-win-x64.exe mcp`)
+> For the current tool set use the v0.11.0 Release exe (`disk-clean-win-x64.exe mcp`)
 > or this repository (`node bin/disk-clean-mcp.js`); the `npx` snippet below only gives the legacy npm build.
 
 ```jsonc

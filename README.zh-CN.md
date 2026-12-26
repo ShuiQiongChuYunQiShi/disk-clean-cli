@@ -10,6 +10,20 @@
 
 ---
 
+## v0.11.0 更新内容
+
+**可执行报告、oddities 闭环、跨卷移盘预览与每次 run 独立引擎实例。** v0.10.0 之后的 V9–V14 迭代：
+
+- **可执行摘要单源**：`executiveSummary(rep)` / `actionForType()` 给每类给出标题、风险、可释放字节与建议动作；CLI、Markdown、HTML 与 GUI 概览都只展示它，不再各自推导。
+- **预计 vs 实际释放**：`clean.execute` 执行后只累加确实已移走的项并返回实测 `freedBytes`，审计与 GUI 显示实测值而不是预计值。
+- **oddities 闭环**：`scan --oddities`（MCP `oddities:true`、GUI 复选框、`schedule add --oddities`）做一次有上限的只读体检并把摘要写入报告 JSON；GUI 问题文件页优先展示最近报告的摘要。
+- **跨卷移盘预览（只读）**：`dedup.crossVolumePlan(groups)` 把跨卷组副本集中到文件最多的盘，按目标盘汇总可合并组数/字节与需移动的副本数；CLI、GUI 与 serve 响应均展示。
+- **质量与真实环境**：覆盖率新增函数覆盖率指标；`docs/REAL-ENVIRONMENT-CHECKLIST.md` 记录真实 Windows 环境验证（MFT 增量 vs `--refresh`、回收站往返、硬链接回滚、SMART、每用户配额）。
+- **引擎实例化**：模块级可变状态收进 `createEngine(argv)` 闭包，删除 `runSerialized`/`runChain`，进程内并发真正并行；`main`/`analyzeLooseDirs` 不再导出；`engine-edge` 并发回归扩为 3 棵树并断言不串号。
+- **17 个 MCP 工具**（与 v0.10.0 相同）：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`。
+
+> 从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 **v0.11.0**（tag `v0.11.0`，2026-12-26 发布）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md)。
+
 ## v0.10.0 更新内容
 
 **v0.9.0 之后的全面复盘与加固。** 复盘拆成七个版本：修掉 MCP 硬链接路径的 P0、让写任务的执行隔离真正成立、收紧发布链、加强测试门禁、对齐文档、重做 GUI 报告流程、统一 CLI/MCP/GUI 契约。
@@ -152,7 +166,7 @@ disk-clean scan D:\
 ```
 
 > npm 渠道停留在 **0.7.1**（最后发布于 2026-09-12），早于 GUI 拆分、MCP 两阶段 token 与相似图片检测。
-> GitHub 最新 Release 为 **v0.9.0**（2026-12-21），含 Windows exe 与安装器；需要当前能力可用 Releases 的 exe 或从源码构建；
+> GitHub 最新 Release 为 **v0.11.0**（2026-12-26），含 Windows exe 与安装器；需要当前能力可用 Releases 的 exe 或从源码构建；
 > `npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
@@ -160,7 +174,7 @@ disk-clean scan D:\
 `disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 17 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测、`disk_oddities` 问题文件检测与 `disk_job` 后台只读任务）。不需要额外的 SDK。
 
 > **npm 提示**：npm 上的包仍是 **0.7.1**，早于两阶段 token 与相似图片工具。
-> 需要当前工具集请用 v0.10.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
+> 需要当前工具集请用 v0.11.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
 > （`node bin/disk-clean-mcp.js`）；下面的 `npx` 写法只对应旧的 npm 包。
 
 ```jsonc
