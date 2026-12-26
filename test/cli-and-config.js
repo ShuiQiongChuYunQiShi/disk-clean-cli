@@ -510,6 +510,18 @@ function runCli(args, home) {
       assert(rrFail.ok === false && /删除计划任务失败/.test(rrFail.error || '') && fs.existsSync(task3),
         'T17 schedule.remove 删除失败且任务仍在时应保留配置并报错：' + JSON.stringify(rrFail));
 
+      // schedule.run 必须显式传 --report（否则引擎不写报告/归档，沙箱真实验证 #10 发现）
+      const taskRunF = path.join(schedDir, 'runtask.json');
+      fs.writeFileSync(taskRunF, JSON.stringify({ name: 'runtask', when: 'daily', time: '03:00', roots: [tree] }), 'utf8');
+      let capturedArgs = null;
+      const runRes = await scheduleLib.run('runtask', async function (argv) {
+        capturedArgs = argv;
+        return { exitCode: 0, data: { reportFile: 'X', mdFile: 'X.md', summary: { totalBytes: 0 } } };
+      });
+      assert(runRes.ok && Array.isArray(capturedArgs) && capturedArgs.indexOf('--report') >= 0 &&
+        capturedArgs.indexOf('--roots-json') >= 0,
+        'T17 schedule.run 必须传 --report 与 --roots-json（否则不写报告/归档）：' + JSON.stringify(capturedArgs));
+
       // 默认盘符显式提示（mftscan D: / quota C:）不静默
       const binSrc = fs.readFileSync(cli, 'utf8');
       assert(/未指定盘符，使用默认 D:/.test(binSrc) && /未指定盘符，使用默认 C:/.test(binSrc),

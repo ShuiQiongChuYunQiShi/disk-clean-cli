@@ -108,6 +108,37 @@ async function main() {
       assert(r3.exitCode === 1 && /扫描目录不存在/.test(r3.error || ''), '--dir 不存在也必须失败，实际 ' + r3.exitCode);
     }
 
+    // ---- D1：非目录根必须拒绝；--roots-json 保留含分号路径；--exclude 尾斜杠规范化 ----
+    {
+      const fileRoot = path.join(root, 'not-a-dir.txt');
+      fs.writeFileSync(fileRoot, 'x', 'utf8');
+      const f1 = await engine.run(['--roots', fileRoot]);
+      assert(f1.exitCode === 1 && /不是目录/.test(f1.error || '') && f1.error.indexOf(fileRoot) >= 0,
+        '文件作为扫描根必须失败并说明不是目录，实际 ' + f1.exitCode + ' ' + f1.error);
+      const f2 = await engine.run(['--dir', fileRoot]);
+      assert(f2.exitCode === 1 && /不是目录/.test(f2.error || ''), '--dir 指向文件必须失败：' + f2.error);
+
+      const semiDir = path.join(root, 'semi;dir');
+      fs.mkdirSync(semiDir, { recursive: true });
+      fs.writeFileSync(path.join(semiDir, 'one.txt'), 'one', 'utf8');
+      const rj = await engine.run(['--roots-json', JSON.stringify([semiDir]), '--suggest']);
+      assert(rj.exitCode === 0 && rj.data && rj.data.summary.totalFiles === 1 &&
+        rj.data.summary.roots.some(function (x) { return path.resolve(x) === path.resolve(semiDir); }),
+        '--roots-json 必须原样保留含分号的根：' + JSON.stringify({ code: rj.exitCode, err: rj.error, roots: rj.data && rj.data.summary && rj.data.summary.roots, n: rj.data && rj.data.summary && rj.data.summary.totalFiles }));
+      const badJson = await engine.run(['--roots-json', '{bad']);
+      assert(badJson.exitCode === 1 && /--roots-json/.test(badJson.error || ''), '非法 --roots-json 必须失败：' + badJson.error);
+
+      const excl = path.join(root, 'Users', 'Test', 'Documents', 'excluded-me');
+      fs.mkdirSync(excl, { recursive: true });
+      fs.writeFileSync(path.join(excl, 'x.txt'), 'x', 'utf8');
+      const exRes = await engine.run(['--roots', root, '--exclude', excl + '\\', '--suggest']);
+      assert(exRes.exitCode === 0 && exRes.data.summary.skipped.excluded >= 1,
+        '--exclude 尾随反斜杠应被规范化并生效：' + JSON.stringify(exRes.data && exRes.data.summary && exRes.data.summary.skipped));
+      const exRes2 = await engine.run(['--roots', root, '--exclude', excl, '--suggest']);
+      assert(exRes2.exitCode === 0 && exRes2.data.summary.totalFiles === exRes.data.summary.totalFiles,
+        '带/不带尾随反斜杠的 --exclude 应得到相同文件数：' + exRes.data.summary.totalFiles + ' vs ' + exRes2.data.summary.totalFiles);
+    }
+
     // ---- R1：子目录缺失计入 skipped.missing 而不是 permission ----
     {
       const outDir = path.join(root, 'Users', 'Test', 'Documents', 'out');

@@ -147,7 +147,8 @@ async function cmdScan(o) {
   const reportPath = o.values.report || audit.reportFile();
   const progressPath = path.join(os.tmpdir(), 'dsk-progress-' + process.pid + '.json');
   const ex = (o.values.exclude || '').split(';').filter(Boolean);
-  const argv = ['--roots', roots.join(';'), '--suggest'];
+  // 用 JSON 传根：路径可能含分号（Windows 允许），';' 拼接会被拆成多个不存在的根。
+  const argv = ['--roots-json', JSON.stringify(roots), '--suggest'];
   if (o.values.exclude) argv.push('--exclude', o.values.exclude);
   if (o.values.config) argv.push('--config', o.values.config);
   if (o.values.lang) argv.push('--lang', o.values.lang);

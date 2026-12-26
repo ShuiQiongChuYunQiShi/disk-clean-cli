@@ -253,10 +253,12 @@ async function main() {
     try {
       const r = toolOk(await h.rpc('tools/call', { name: 'disk_scan', arguments: { mft: false, suggest: false } }));
       assert(r.ok === true && Array.isArray(captured), 'A3c disk_scan 应调用 engine.run');
-      const idx = captured.indexOf('--roots');
+      const idx = captured.indexOf('--roots-json');
       assert(idx >= 0 && captured[idx + 1] && captured[idx + 1].length > 0,
-        'A3c disk_scan 省略 roots 必须回退本地盘并传 --roots，实际 argv=' + JSON.stringify(captured));
-      assert(/^[A-Za-z]:\\/.test(captured[idx + 1].split(';')[0]), 'A3c 默认根应是规范化盘符根：' + captured[idx + 1]);
+        'A3c disk_scan 省略 roots 必须回退本地盘并传 --roots-json，实际 argv=' + JSON.stringify(captured));
+      const defRoots = JSON.parse(captured[idx + 1]);
+      assert(Array.isArray(defRoots) && defRoots.length > 0 && defRoots.every(function (x) { return /^[A-Za-z]:\\/.test(x); }),
+        'A3c 默认根应是规范化盘符根：' + captured[idx + 1]);
     } finally {
       eng.run = origRun;
     }

@@ -387,6 +387,24 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       });
       assert(okRes.ok === true && okRes.disks.length === 1 && okRes.disks[0].name === 'TestDisk' && okRes.disks[0].gradeCode === 'healthy',
         'H3 成功应解析磁盘 JSON 并带稳定 gradeCode：' + JSON.stringify(okRes).slice(0, 200));
+      // 启动清理：超过 1 小时的 health-run-* 残留应被删除，未过期的不动
+      const hdir = pathM.dirname(hf);
+      const staleFile = pathM.join(hdir, 'health-run-stale-test.ps1');
+      fsM.writeFileSync(staleFile, 'x');
+      const oldTime = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      fsM.utimesSync(staleFile, oldTime, oldTime);
+      const freshFile = pathM.join(hdir, 'health-run-fresh-test.ps1');
+      fsM.writeFileSync(freshFile, 'x');
+      const sweepRes = health.check({
+        runner: function (ps, out) {
+          fsM.writeFileSync(out, JSON.stringify([{ Name: 'SweepDisk', Media: 'SSD', Health: 'OK', Size: 1, Temp: 40, Wear: 1, Volumes: [] }]));
+          return { status: 0 };
+        },
+      });
+      assert(sweepRes.ok === true, 'H3 sweep check 应成功：' + JSON.stringify(sweepRes).slice(0, 160));
+      assert(!fsM.existsSync(staleFile), 'H3 启动清理应删除超过 1 小时的 health-run-* 残留');
+      assert(fsM.existsSync(freshFile), 'H3 启动清理不得删除 1 小时内的并发文件');
+      try { fsM.unlinkSync(freshFile); } catch (e) { /* ignore */ }
       const leftover = fsM.readdirSync(pathM.dirname(hf)).filter(function (f) { return /^health-run-/.test(f); });
       assert(leftover.length === 0, 'H3 检查后不应残留 health-run-* 临时文件：' + leftover.join(','));
       const emptyRes = health.check({ runner: function (ps, out) { fsM.writeFileSync(out, '[]'); return { status: 0 }; } });

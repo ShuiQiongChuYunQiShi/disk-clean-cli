@@ -157,6 +157,11 @@ let n = 0;
     assert(rs3[0].ok === false && /R file missing/.test(rs3[0].error),
       '$R 缺失时必须失败并说明原因：' + JSON.stringify(rs3));
     assert(!fs.existsSync(path.join(base, 'missing.txt')), '$R 缺失时不应创建目标文件');
+
+    // 6d. 非 $I 前缀且不在回收站列表中的 key：库层必须拒绝（评审 P3-6）
+    const rs4 = recyclebin.restore([path.join(base, 'plain-not-a-key.txt')]);
+    assert(rs4.length === 1 && rs4[0].ok === false && /必须是回收站 \$I/.test(rs4[0].error || ''),
+      '非 $I 前缀的任意路径 key 必须被拒绝：' + JSON.stringify(rs4));
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

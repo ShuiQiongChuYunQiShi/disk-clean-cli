@@ -16,11 +16,22 @@ let n = 0;
 // 1. 成功：runner 收到脚本路径与描述，返回 OK
 {
   let got = null;
-  const r = restore.create('unit test label', { runner: function (ps, desc) { got = { ps: ps, desc: desc }; return { status: 0, stdout: 'OK', stderr: '' }; } });
+  let existedInRunner = false;
+  let scriptText = '';
+  const r = restore.create('unit test label', {
+    runner: function (ps, desc) {
+      got = { ps: ps, desc: desc };
+      existedInRunner = fs.existsSync(ps);
+      scriptText = existedInRunner ? fs.readFileSync(ps, 'utf8') : '';
+      return { status: 0, stdout: 'OK', stderr: '' };
+    },
+  });
   assert(r.ok === true && /unit test label/.test(r.message), '成功时应返回 ok 且带描述：' + JSON.stringify(r));
   assert(got && got.desc === 'unit test label', 'runner 应收到描述参数');
-  assert(got && fs.existsSync(got.ps) && got.ps.toLowerCase().indexOf(String(process.env.DSK_TEST_HOME).toLowerCase()) === 0,
+  assert(got && got.ps.toLowerCase().indexOf(String(process.env.DSK_TEST_HOME).toLowerCase()) === 0,
     '还原点脚本必须写在隔离 HOME 内：' + (got && got.ps));
+  assert(existedInRunner && /Checkpoint-Computer/.test(scriptText), 'runner 执行期间脚本应存在且包含还原点命令');
+  assert(!fs.existsSync(got.ps), '脚本执行后必须被清理（旧实现固定写 restore.ps1 且不删除）：' + got.ps);
   n++;
 }
 

@@ -148,9 +148,10 @@ async function main() {
     } finally { rmrf(tree); }
   }
 
-  // ---------------------------------------------------------------- 6) 定时扫描不再制造第二份归档
-  // 旧实现让 schedule.run 自己把报告写进 reports/，那会与引擎的统一归档重复一份
-  // （同一时刻两份：一份明文一份 gz），历史列表里就出现成对重复。
+  // ---------------------------------------------------------------- 6) 定时扫描不重复归档，但必须真的写报告
+  // 旧实现让 schedule.run 自己把报告写进 reports/，会与引擎统一归档重复一份。
+  // T3 去掉 --report 后引擎不再写任何报告（reportFile 为空跳过写盘与归档）——沙箱真实验证
+  // #10 发现（schedule run 成功但报告为 null、archive 为空）；正确做法是传默认 report.json。
   {
     const sched = require('../lib/schedule.js');
     const name = 'histtest';
@@ -164,8 +165,9 @@ async function main() {
       return { exitCode: 0, data: { reportFile: 'R', mdFile: 'M', archiveFile: 'A', summary: { roots: ['C:\\'] } } };
     });
     assert(res.ok, 'schedule.run 应成功：' + res.error);
-    assert(argvSeen.indexOf('--report') < 0,
-      'schedule.run 不应再自作主张指定 --report（那会造成重复归档），实际参数：' + argvSeen.join(' '));
+    const ri = argvSeen.indexOf('--report');
+    assert(ri >= 0 && argvSeen[ri + 1] === require('../lib/audit.js').reportFile(),
+      'schedule.run 必须传 --report=<默认 report.json>（否则引擎不写报告/归档；也不能自己造 reports/ 下第二份），实际参数：' + argvSeen.join(' '));
     assert(res.archiveFile === 'A', 'schedule.run 应把引擎的归档位置回传出来');
     assert(!res.reportFile || res.reportFile === 'R', 'schedule.run 的 reportFile 应来自引擎返回');
   }

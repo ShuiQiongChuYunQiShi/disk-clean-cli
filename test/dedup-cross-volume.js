@@ -91,7 +91,47 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     n++;
   }
 
-  console.log('PASS dedup-cross-volume.js（' + n + ' 组断言：合成跨卷统计、真实同卷 scan 字段、跨卷硬链接拒绝）');
+  // 4. D1：非目录根必须明确拒绝（旧实现静默返回 0 组重复）
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-xvol-badroot-'));
+    try {
+      const fileRoot = path.join(dir, 'not-a-dir.bin');
+      fs.writeFileSync(fileRoot, 'x');
+      const r = await dedup.scan([fileRoot], { minBytes: 1 });
+      assert(r.ok === false && /不是目录/.test(r.error || '') && r.error.indexOf(fileRoot) >= 0,
+        '普通文件作为去重扫描根必须失败并说明不是目录：' + JSON.stringify(r));
+      const r2 = await dedup.scan([fileRoot, dir], { minBytes: 1 });
+      assert(r2.ok === false, '有效+无效混合根也应整体失败：' + JSON.stringify(r2).slice(0, 160));
+    } finally {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+    n++;
+  }
+
+  // 5. D1/P1-15：PowerShell 回退不能再把路径拼进 -Command（$ / 反引号会被求值）
+  //    强制 fs.linkSync 失败走回退，路径含 `$`、反引号、&、;、空格；修复前 PowerShell 解析
+  //    失败或误解析，修复后通过 -File 位置参数建立硬链接。
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-xvol-hl-'));
+    const origLink = fs.linkSync;
+    try {
+      const keep = path.join(dir, 'keep $evil `tick` & ;.bin');
+      const victim = path.join(dir, 'victim $evil `tick` & ;.bin');
+      fs.writeFileSync(keep, 'same-content');
+      fs.linkSync = function () { const e = new Error('forced fallback for test'); e.code = 'EPERM'; throw e; };
+      const r = dedup.createHardlink(keep, victim);
+      assert(r.ok === true && r.via === 'powershell', 'fs.linkSync 失败时 PowerShell 回退应成功（特殊字符路径）：' + JSON.stringify(r));
+      assert(fs.statSync(keep).nlink === 2 && fs.statSync(victim).nlink === 2,
+        '回退后 nlink 应为 2：' + JSON.stringify({ k: fs.statSync(keep).nlink, v: fs.statSync(victim).nlink }));
+      assert(fs.readFileSync(victim, 'utf8') === 'same-content', '硬链接内容应一致');
+    } finally {
+      fs.linkSync = origLink;
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+    n++;
+  }
+
+  console.log('PASS dedup-cross-volume.js（' + n + ' 组断言：合成跨卷统计、真实同卷 scan 字段、跨卷硬链接拒绝、非目录根拒绝、PS 回退注入安全）');
 })().catch(function (e) {
   console.error(e && e.stack ? e.stack : String(e));
   process.exitCode = 1;
