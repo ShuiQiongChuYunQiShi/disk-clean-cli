@@ -43,7 +43,8 @@ node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树�
 - 索引：`docs/README.md`。现行依据：`RELEASE-PLAYBOOK.md`、`CAPABILITY-MATRIX.md`、
   `COVERAGE-BASELINE.md`、`WHARF-APPROVAL.md`、`RELEASE-STATUS.json`（发布状态机读源）。
 - 快照（当时事实，不代表现状）：`DIRECTION-REVIEW-2026-12-12.md`、`RETROSPECTIVE-2026-12-21.md`、
-  `RETROSPECTIVE-2026-12-21-POST-RELEASE.md`（最新）。
+  `RETROSPECTIVE-2026-12-21-POST-RELEASE.md`、`COMPREHENSIVE-REVIEW-2026-12-22.md`、
+  `ROADMAP-REVIEW-2026-12-26.md`（最新）。
 - 历史归档：`OPTIMIZATION-PLAN.md`、`PROCESS-REVIEW.md`、`PRODUCT-REVIEW.md`、`GUI-PLAN.md`、
   `PLAN-v0.7.md`、`SOP-UPGRADE-PLAN.md`、`COMPETITIVE-ANALYSIS-2026-11-12.md`。
 - 版本记录：`CHANGELOG.md`、`docs/RELEASE_NOTES-v<ver>.md`、`docs/release-guide-v<ver>.md`。
