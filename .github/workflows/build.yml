@@ -41,14 +41,14 @@ jobs:
     steps:
       # Actions are pinned to commit SHAs (zizmor unpinned-uses): a tag can be
       # moved, a SHA cannot. .github/dependabot.yml keeps them current.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Full history so the CHANGELOG coverage gate can see tags and commits;
           # a shallow clone would have to skip that gate.
           fetch-depth: 0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           # No package cache: this workflow uploads a build artifact, and a
@@ -125,7 +125,7 @@ jobs:
         # 阈值校准的原始输出曾丢失（docs/COVERAGE-BASELINE.md 的证据缺口）。
         # 每次运行都把摘要留在 artifact 里，阈值变更时能对得上具体运行。
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summary
           path: coverage/coverage-summary.json
@@ -175,7 +175,7 @@ jobs:
           subject-path: gui/dist/disk-clean-setup-*.exe
 
       - name: Upload artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: disk-clean-win-x64
           path: |
