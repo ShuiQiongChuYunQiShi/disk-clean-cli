@@ -1,25 +1,11 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.10.0",
-  "updatedAt": "2026-12-23",
+  "currentVersion": "0.11.0",
+  "updatedAt": "2026-12-26",
   "channels": {
     "github": {
-      "version": "0.10.0",
-      "status": "released",
-      "tag": "v0.10.0",
-      "commit": "7ee83916cd2d381fb9abeec41f777c100d9d1fb2",
-      "releasedAt": "2026-12-23",
-      "url": "https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.10.0",
-      "assets": {
-        "engine": {
-          "name": "disk-clean-win-x64.exe",
-          "sha256": "f84a63002a245871dc6a657420179930949115c3efdd8ba234c9391962c01004"
-        },
-        "installer": {
-          "name": "disk-clean-setup-0.10.0.exe",
-          "sha256": "1d42a66bf6e0e5bed2654b428867c5ee4df7744caec609a6fd8a058f9e627f13"
-        }
-      }
+      "version": "0.11.0",
+      "status": "pending"
     },
     "npm": {
       "version": "0.7.1",
