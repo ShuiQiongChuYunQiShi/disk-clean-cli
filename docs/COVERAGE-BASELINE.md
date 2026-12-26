@@ -59,6 +59,7 @@
 | 2026-12-26 D6 | 门禁/契约/文档收口（套件求值清单 + T1 运行期探针、行为化安全断言、CI 单次覆盖率/真实回收站/安装器构建 attest、GUI 真实 dry-run 与运行时 i18n）后 `npm run coverage:check` | `PASS coverage: 80.66% >= threshold 76% (lines); functions 82.44% (826/1002); every measured file >= 25% (key modules >= their own threshold)`（`evaluated: 47` = 44 套件 + 3 项 T1/状态目录自检） | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-26 R2 | 会话路径账本（`lib/mcp/ledger.js`）与工具级进度流后 `npm run coverage:check` | `PASS coverage: 81.16% >= threshold 76% (lines); functions 83.15% (844/1015); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-26 R3 | `disk_job` 任务持久化/重启恢复/中断标记/TTL 清理（`lib/mcp/job-store.js`、`TaskRegistry`）后 `npm run coverage:check` | `PASS coverage: 81.35% >= threshold 76% (lines); functions 83.41% (860/1031); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-26 R4 | GUI 任务化首页 + 首次引导 + 审计/配置细节（`gui/web/*`，无 Node 行覆盖变化）后 `npm run coverage:check` | `PASS coverage: 81.38% >= threshold 76% (lines); functions 83.41% (860/1031); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。

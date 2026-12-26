@@ -62,7 +62,7 @@
 | `lib/task-runner.js` | mutating 不可取消/不设 kill 定时器；只读可取消/超时；`killReadOnlySync` 不杀 mutating | `test/task-runner.js`（§6/§7/§9） | 行为断言 |
 | `lib/task-runner.js` | kill 无响应兜底 settle；AbortSignal 监听移除；陈旧 `dsk-task-*` 清理；TaskRegistry 结果 TTL | `test/task-runner.js`（§11/§12/§10/§13） | **D3 注入**：去掉兜底/不移除监听/禁用清理/禁用 `_prune` → 逐项变红 |
 | `lib/engine-core.js` | 全局 IO 信号量上界（≤64）；文件根/非目录根拒绝；`--roots-json` 含分号路径；`--exclude` 尾斜杠 | `test/engine-edge.js`（D1/D5）、`test/engine-smoke.js` | **D5 注入**：绕过信号量 → 峰值 150 > 64 变红；D1 各输入边界注入见 CHANGELOG |
-| `gui/web/*.js` / `test/gui-e2e.js` | 扫描范围确认；回收站不可逆勾选与焦点；历史报告只读禁用破坏性按钮；真实 `/api/clean` dry-run 路径展示；运行时 i18n 抽样；高 DPI/AX | `test/gui-e2e.js`、`test/gui-smoke.js`、`test/gui-i18n.js` | **D6 注入**：stub 拦截 junk dry-run → 确认弹窗无真实路径变红 |
+| `gui/web/*.js` / `test/gui-e2e.js` | 首次三步引导（localStorage 记忆）；3 个任务入口卡片（扫描聚焦/去重/整理）；扫描范围确认；回收站不可逆勾选与焦点；历史报告只读禁用破坏性按钮；真实 `/api/clean` dry-run 路径展示；运行时 i18n 抽样；高 DPI/AX | `test/gui-e2e.js`、`test/gui-smoke.js`、`test/gui-i18n.js` | **D6 注入**：stub 拦截 junk dry-run → 确认弹窗无真实路径变红；**R4 注入**：禁掉引导显示 → “首次启动应显示三步安全上手引导”变红 |
 | `gui/shell` + installer | `asInvoker`；安装器内嵌引擎哈希 fail-closed；CI 构建/attest | `test/version-consistency.js`、`test/ci-workflow.js`、`test/release-gate-args.js` | **D6 注入**：缺失哈希改回 WARN、删 `.engine.sha256` 写入 → 变红 |
 | `scripts/publish-release.ps1` | 拒绝重发已发布版本；tag commit == HEAD；重发 build commit == tag commit；审批门禁参数正确传递 | `test/release-gate-args.js`、`test/approval-gate.js`、`test/release-env.js`、`test/update-release-status.js` | 行为/静态断言（v0.10.0 起的既有证据见 CHANGELOG） |
 
