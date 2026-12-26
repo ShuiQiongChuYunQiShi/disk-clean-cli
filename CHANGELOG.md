@@ -13,6 +13,15 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R6 分类规则校准（`c8f09f6`）
+
+#### Added
+- **只读报告分析脚本 `scripts/analyze-report.js`**：输入一份报告 JSON（不扫描磁盘、不联网、不改文件），输出「其他」占比与 `< 10%` 目标判定、未分类 Top（按占用排序）、未列入 Top 20 的残余占用说明，以及每个扩展名的处理判断：现行规则已覆盖（旧报告→重新扫描可归类）/ 建议补规则（`SUGGEST_RULES`，尚未应用）/ 语义不唯一保持「其他」（`bin`/`dat`/`pgf`/`enc`/`dsv`/`ttf`/`otf`/`woff*`/`wim`/`asar`）/ 暂无建议。支持 `--json`、`--out`、`--top`、`--max-other`、`--check`（超阈值退出码 2，输入/参数错误退出码 1）。
+- **规则表校准（`lib/rules.js`）**：按语义明确的扩展名补充 123 项——代码（lua/dart/r/asm/cmake/proto/graphql/…）、文档（tex/rst/srt/odt/ods/odp/mobi/…）、图片（heif/jxl/raw 相机格式/xcf/tga/exr/…）、媒体（mpg/3gp/aiff/ape/midi/vob/…）、压缩包（tgz/tbz2/txz/lz4/cpio/…）、安装包（msixbundle/appxbundle/deb/rpm/pkg）、系统（cpl/msc/scr/efi/…）、数据库（db3/dbf/mdbx/…）、虚拟磁盘（avhdx/qcow/…）、依赖包（egg）、开发产物（pyo/wasm/gcov/…）、游戏资产（unity3d/unitypackage）、移动安装包（xapk/apks/apkm）。歧义扩展名仍留在「其他」并由目录语境补判，系统相关类型不会被归入可清理类。
+- **`test/rules-calibration.js` 新套件（46 套件 / 49 项检查）**：R6 新增 123 项规则逐项回归（含大小写不敏感与系统目录安全断言）、歧义扩展名保持未分类且目录语境仍生效、`SUGGEST_RULES` 与 `EXT_CAT`/`AMBIGUOUS` 不重叠；`analyze()` 纯函数（占比/目标边界 10% 不达标/残余/旧报告无 uncategorizedTop/无 category 降级/英文 Other/非法输入）；CLI（`--json`/`--out`/`--check` 0 与 2/`--max-other`/`--top`/错误路径/`--help`）；端到端用引擎真实扫描报告喂给分析脚本，断言字段兼容与 `.lua` 不再落入未分类。`test/_suites.js`、README（中英 46 suites）、`SAFETY.md` 计数同步。
+
+> 注入验证：从 `EXT_CAT` 暂时移除 `.lua` → 规则回归变红（`R6 规则 .lua 应归「代码」，实际 undefined`）；禁用 `SUGGEST_RULES` 分支 → `.nim` 建议断言变红（均已还原，`cmp` 一致）。全量 49/49，覆盖率 81.77% / 函数 83.27%。
+
 ### 2026-12-26 R5 性能基准库（`62c1748`）
 
 #### Added
