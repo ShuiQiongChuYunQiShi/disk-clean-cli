@@ -332,6 +332,20 @@ async function main() {
       fs.writeFileSync(ha, data); fs.writeFileSync(hb, data); fs.writeFileSync(hc, Buffer.alloc(10, 0x6b));
       const validGroup = { size: 10, files: [{ path: ha, size: 10 }, { path: hb, size: 10 }] };
       const diffGroup = { size: 10, files: [{ path: ha, size: 10 }, { path: hc, size: 10 }] };
+      // R2：先走本会话 disk_dedup cmd=scan，把 ha/hb 登记进会话路径账本；
+      // 后续 hardlink 只接受本会话 scan 返回过的路径。
+      const hlScan = toolOk(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'scan', roots: [hlDir], minBytes: 1 },
+      }));
+      assert(hlScan.ok === true && Array.isArray(hlScan.groups) && hlScan.groups.length === 1,
+        'A6 hlDir scan 应发现 1 组重复：' + JSON.stringify(hlScan).slice(0, 200));
+      // R2：scan 之后新建的同内容文件不在会话账本里 → hardlink dry-run 必须被拒绝
+      const hd = path.join(hlDir, 'd.bin');
+      fs.writeFileSync(hd, data);
+      const unseenDry = toolError(await h.rpc('tools/call', {
+        name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [{ size: 10, files: [{ path: ha, size: 10 }, { path: hd, size: 10 }] }] },
+      }));
+      assert(/本会话/.test(unseenDry.error || ''), 'A6 未在本会话 scan 出现的硬链接路径应被账本拒绝：' + JSON.stringify(unseenDry).slice(0, 160));
       const hlinkDry = toolOk(await h.rpc('tools/call', {
         name: 'disk_dedup', arguments: { cmd: 'hardlink', groups: [validGroup] },
       }));
@@ -480,6 +494,8 @@ async function main() {
         suggestions: [{ type: 'junk-temp', estBytes: 10, items: [], paths: ['C:\\Windows\\Temp', 'C:\\Users\\Test\\AppData\\Local\\Temp'] }],
         emptyDirSample: [],
       });
+      // R2：会话路径账本——先在本会话 disk_report 读到这份报告，其候选才进入账本。
+      toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
       const r = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp' } }));
       assert(r.dryRun === true && r.pathCount === 1, 'A8c 自动提取应过滤受保护路径，实际 ' + JSON.stringify(r.paths));
       assert((r.paths || []).indexOf('C:\\Windows\\Temp') < 0, 'A8c 受保护路径不得进入候选');
@@ -556,6 +572,10 @@ async function main() {
     name: 'disk_organize', arguments: { cmd: 'apply', items: [{ src: 'C:\\TempZone\\x', dst: 'C:\\整理区\\其他\\x' }], confirm: true },
   }));
   assert(/confirmToken/.test(orgNoToken.error), 'A11 apply confirm:true 无 token 被拒绝（实际：' + orgNoToken.error + '）');
+  const orgUnseen = toolError(await h.rpc('tools/call', {
+    name: 'disk_organize', arguments: { cmd: 'apply', items: [{ src: 'C:\\TempZone\\x', dst: 'C:\\整理区\\其他\\x' }] },
+  }));
+  assert(/本会话/.test(orgUnseen.error || ''), 'A11 未在本会话 plan 出现的整理项 dry-run 应被账本拒绝：' + JSON.stringify(orgUnseen).slice(0, 160));
   const dedupRb = toolError(await h.rpc('tools/call', { name: 'disk_dedup', arguments: { cmd: 'rollback' } }));
   assert(/没有可回滚/.test(dedupRb.error), 'A11 dedup rollback 无记录明确报错');
   const orgBad = toolError(await h.rpc('tools/call', { name: 'disk_organize', arguments: { cmd: 'apply', items: [] } }));
@@ -590,6 +610,20 @@ async function main() {
   const exText = JSON.stringify(explainNoRep.result);
   assert(explainNoRep.result.isError === true || /disk_scan/.test(exText),
     'A11c 无报告时应报错并指引先 disk_scan，实际：' + exText.slice(0, 200));
+
+  // A9d. R2：会话内路径约束——破坏性工具只接受本会话 scan/report/plan 返回过的路径
+  {
+    const hL = makeHarness();
+    const blocked = toolError(await hL.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
+    assert(/本会话/.test(blocked.error || ''), 'A9d 新会话未经 scan/report 的路径必须被账本拒绝：' + JSON.stringify(blocked).slice(0, 200));
+    // 本会话 disk_report 读取报告后，报告候选进入账本 → 同一路径 dry-run 通过
+    toolOk(await hL.rpc('tools/call', { name: 'disk_report', arguments: { section: 'suggestions' } }));
+    const allowed = toolOk(await hL.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
+    assert(allowed.ok === true && allowed.dryRun === true, 'A9d 本会话 disk_report 后候选路径应被允许：' + JSON.stringify(allowed).slice(0, 200));
+    // 自造路径（不在报告候选）仍按白名单拒绝（保持既有 guard/白名单错误）
+    const selfMade = toolError(await hL.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\made-up'] } }));
+    assert(/不在空文件夹清单/.test(selfMade.error || ''), 'A9d 自造路径仍按白名单拒绝：' + JSON.stringify(selfMade).slice(0, 160));
+  }
 
   // A12. 非法枚举值
   const badType = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'everything' } }));
@@ -677,6 +711,13 @@ async function main() {
       const r2 = toolOk(await h.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'list', limit: 2, offset: 4 } }));
       assert(r2.returned === 1 && r2.items[0].key === 'k4' && r2.items[0].restorable === false && /只读/.test(r2.items[0].reason || '') && r2.nextOffset === null,
         'A14 disk_recycle 末页应保留 restorable:false/reason 与 nextOffset=null：' + JSON.stringify(r2).slice(0, 200));
+      // R2：跨会话 restore 必须被会话账本拒绝；本会话 list 返回过的 key 允许 restore dry-run
+      const h3 = makeHarness();
+      const crossRb = toolError(await h3.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'restore', keys: ['k0'] } }));
+      assert(/本会话/.test(crossRb.error || ''), 'A14b 跨会话恢复 key 应被会话账本拒绝：' + JSON.stringify(crossRb).slice(0, 160));
+      const sameRb = toolOk(await h.rpc('tools/call', { name: 'disk_recycle', arguments: { cmd: 'restore', keys: ['k0'] } }));
+      assert(sameRb.ok === true && sameRb.dryRun === true && sameRb.wouldRestore === 1,
+        'A14b 本会话 list 返回过的 key 应允许 restore dry-run：' + JSON.stringify(sameRb).slice(0, 160));
     } finally {
       recyclebin.list = origList;
     }
@@ -786,6 +827,29 @@ async function main() {
     assert(replied50 === false, 'A15 被取消的请求不应再发送响应');
     const ping2 = await h2.rpc('ping', {});
     assert(ping2.result && typeof ping2.result === 'object', 'A15 取消后队列应继续可用');
+  }
+
+  // A15b. R2：真实长工具的进度流（带 progressToken 时至少收到起始进度通知；无 token 不发）
+  {
+    const odir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-mcp-prog-'));
+    try {
+      fs.writeFileSync(path.join(odir, 'empty.txt'), '');
+      const before = h.rawLines.length;
+      const rOd = toolOk(await h.rpc('tools/call', {
+        name: 'disk_oddities', arguments: { roots: [odir] },
+        _meta: { progressToken: 'pt-real-odd' },
+      }));
+      assert(rOd.ok === true && rOd.counts && rOd.counts.emptyFiles >= 1, 'A15b disk_oddities 应成功：' + JSON.stringify(rOd).slice(0, 160));
+      const pOd = h.rawLines.slice(before).map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } })
+        .filter(function (m) { return m && m.method === 'notifications/progress' && m.params && m.params.progressToken === 'pt-real-odd'; });
+      assert(pOd.length >= 1 && pOd.some(function (m) { return /oddities/.test(String(m.params.message || '')); }),
+        'A15b disk_oddities 带 progressToken 应发出工具级进度通知：' + JSON.stringify(pOd));
+      const before2 = h.rawLines.length;
+      toolOk(await h.rpc('tools/call', { name: 'disk_oddities', arguments: { roots: [odir] } }));
+      const pNone = h.rawLines.slice(before2).map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } })
+        .filter(function (m) { return m && m.method === 'notifications/progress'; });
+      assert(pNone.length === 0, 'A15b 无 progressToken 不应发进度通知：' + JSON.stringify(pNone));
+    } finally { rmrf(odir); }
   }
 
   // ================= B. 真实入口子进程 =================

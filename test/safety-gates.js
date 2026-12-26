@@ -325,7 +325,11 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
           if (name !== 'clean') throw new Error('unexpected task ' + name);
           return { ok: false, partial: true, executed: 1, total: 2, error: '仅 1/2 成功' };
         };
-        const out = await cleanTool.handler({ type: 'stale-large', paths: [f1, f2], confirm: false }, { session: { id: 'b4', tokens: new Map() } });
+        // R2：破坏性工具要求路径来自本会话账本（scan/report/plan 返回过）；这里显式登记
+        // f1/f2 模拟本会话已见过这两个候选（与磁盘上的真实来源解耦）。
+        const session = { id: 'b4', tokens: new Map() };
+        require('../lib/mcp/ledger.js').add(session, [f1, f2]);
+        const out = await cleanTool.handler({ type: 'stale-large', paths: [f1, f2], confirm: false }, { session: session });
         assert(out && out.ok === false && out.partial === true && out.executed === 1 && out.total === 2,
           'B4 MCP 层必须把 partial 结果以 ok:false + partial:true 返回：' + JSON.stringify(out).slice(0, 200));
       } finally {
