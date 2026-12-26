@@ -18,10 +18,22 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const problems = [];
 
-const BUILD_OUTPUT = /^(?:dist|coverage|gui\/(?:stage|publish|dist|shell\/(?:bin|obj)))\//;
+// 构建输出目录本身（带或不带尾斜杠）都必须豁免：干净 checkout 里没有 gui/dist / dist。
+// 旧正则要求后面有 `/`，于是 build.yml 写 `path: gui/dist` 或脚本引用目录名时，
+// 本地因为目录存在而绿、CI 干净 checkout 直接红（2026-12-26 实际发生）。
+const BUILD_OUTPUT = /^(?:dist|coverage|gui\/(?:stage|publish|dist|shell\/(?:bin|obj)))(?:\/|$)/;
 const PLACEHOLDER = /[$%{}*]/;
 
 function norm(p) { return p.replace(/\\/g, '/').replace(/^\.\//, ''); }
+
+// 回归自检：目录本身与子路径都要豁免，非构建目录不能被误豁免
+for (const rel of ['dist', 'dist/disk-clean-win-x64.exe', 'gui/dist', 'gui/dist/x.exe',
+  'gui/stage', 'gui/publish/a.exe', 'gui/shell/bin', 'coverage/coverage-summary.json']) {
+  if (!BUILD_OUTPUT.test(rel)) problems.push('selftest BUILD_OUTPUT 未豁免构建产物：' + rel);
+}
+for (const rel of ['gui/dist-old/x.exe', 'gui/web/app.js', 'distribution/x', 'coveragex/y']) {
+  if (BUILD_OUTPUT.test(rel)) problems.push('selftest BUILD_OUTPUT 误豁免普通路径：' + rel);
+}
 
 function check(ref, base, origin) {
   if (!ref) return;
