@@ -33,6 +33,7 @@ module.exports = [
   'mcp-protocol.js',
   'dsh-config.js',
   'rules-integrity.js',
+  'rules-calibration.js',
   'version-consistency.js',
   'ci-workflow.js',
   'repo-refs.js',
