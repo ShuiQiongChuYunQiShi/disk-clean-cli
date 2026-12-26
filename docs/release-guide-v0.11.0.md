@@ -4,25 +4,25 @@
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-26T03:00:39.013Z
+> 生成时间：2026-12-26T03:01:06.976Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.10.0..HEAD`（previous tag），共 16 个提交
-- 生成基线：`5654a7b`
-- 净变更：708 行（+844 / -136），变更级别 **M**
+- 区间：`v0.10.0..HEAD`（previous tag），共 17 个提交
+- 生成基线：`8c7b684`
+- 净变更：820 行（+943 / -123），变更级别 **M**
 - 产品代码（bin/lib/gui）净变更：212 行
-- 其中**尚未提交**的部分：12 个文件，+167 / -28 行（自动化生成时工作区仍是脏的）
 - 变更级别要求的验证深度：dev verify + 全量测试 + exe 端到端 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | feat | 5 | 新能力 |
 | fix | 0 | 缺陷修复 |
-| 其他 | 11 | 文档/测试/构建等 |
+| 其他 | 12 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `8c7b684` chore(release): prepare v0.11.0
 - `5654a7b` docs(checklist): record the real-environment results run on this laptop
 - `413d8fa` docs: record the engine instantiation and update AGENTS architecture note
 - `4024bc1` refactor(engine): drop the in-process serialization now that runs are isolated
