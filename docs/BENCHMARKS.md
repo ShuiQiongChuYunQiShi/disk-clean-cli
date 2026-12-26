@@ -1,0 +1,76 @@
+# 性能基准库（BENCHMARKS）
+
+> 文档状态：现行 ｜ 最后校验 2026-12-26
+
+> 目标（L3）：把“MFT 更快 / 引擎够快”从说法变成**可复现的命令与留档数据**。
+> **不是 CI 计时门禁**：耗时受机器、磁盘、缓存与后台负载影响；CI 只验证脚本结果正确性
+>（`test/bench-scan.js` 检查合成数据集的计数一致），不比较毫秒数。
+
+## 1. 工具：`scripts/bench-scan.js`
+
+脚本在隔离的临时 HOME 下运行（`USERPROFILE/HOME` 指向临时目录），不会触碰真实扫描报告。
+
+### 1.1 合成数据集模式（任何机器可复现、无需管理员）
+
+```powershell
+node scripts/bench-scan.js --dataset --files 400 --dirs 40 --dup-groups 20 --json --out logs/bench-dataset.json
+```
+
+- 在隔离临时目录生成确定性合成树：`files` 个文件分布到 `dirs` 个子目录，前 `dup-groups*2` 个文件两两同内容（供 dedup 分组），约 5% 为空文件（供 oddities）；生成后立即测量 `walk` / `dedup` / `oddities`，结束后删除临时目录。
+- 输出：`dataset`（文件/目录/字节/生成耗时）、`walk`（耗时/文件/目录/字节/峰值 RSS）、`dedup`（耗时/组数/扫描文件/可省字节）、`oddities`（耗时/文件/空文件）、`mft: skipped`（目录不是 NTFS 卷根）、`env`（Node/平台/CPU/工具版本）。
+- 用途：同机前后对比（例如改动 walk/dedup/oddities 的并发或缓存前后各跑一次），以及回归时确认结果计数一致。
+
+### 1.2 真实盘符模式（需要管理员 + NTFS 卷根）
+
+```powershell
+node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
+# 可选：--with-dedup --with-oddities 追加对应只读阶段；--cancel 验证 MFT 立即取消
+```
+
+- 对比同机同卷的 **walk（`--suggest --no-mft`）** 与 **MFT 直读**：耗时、文件/目录/字节数差异百分比、`topFilesPathOk`（Top 文件必须是完整盘符路径）、峰值 RSS、`speedup`（walk/mft，仅时间口径，不代表覆盖率）。
+- MFT 只适用于 NTFS 卷根且需要管理员；不满足条件时脚本输出 `skipped/error` 原因，不编造数字。
+- 注意：MFT 是粗分类且约 98%+ 覆盖（碎片化/ATTRIBUTE_LIST 会给出 `runlistTruncated` 告警），只用于首屏概览，不替代 walk 的最终结果。
+- **用户约束**：真实盘符基准会读取整盘元数据，不在用户本机随意运行；需要在隔离测试机/VM 或用户明确同意后执行，输出留档到 `logs/`（已忽略）或本文件表格。
+
+### 1.3 竞品对比（不自动下载/不自动执行）
+
+脚本**不会**下载或运行任何第三方二进制（WizTree/Everything/TreeSize 等）。要做同机竞品对比：
+
+1. 先取得用户明确批准（下载来源、版本、许可、运行命令）；
+2. 在同一台机器、同一卷/同一合成数据集、相近缓存状态（冷/热缓存分别说明）下运行；
+3. 记录工具名+版本、命令行、耗时、峰值内存（若有）、文件/字节计数口径；
+4. 在下方表格追加一行，并注明“不可直接横比”的差异（MFT 覆盖、跳过系统目录、是否统计硬链接等）。
+
+## 2. 参考数据（仅留档，不是门槛）
+
+### 2.1 合成数据集快照（2026-12-26，R5 基线）
+
+- 环境：13th Gen Intel Core i7-13700K / 24 逻辑核；Windows x64；Node v22.21.1；disk-clean 0.11.0（基线提交 `2786d9c` 工作树）。
+- 数据：`--dataset --files 400 --dirs 40 --dup-groups 20` → 400 文件 / 40 目录 / 267,110 字节 / 20 组重复 / 20 空文件；数据集生成 82 ms。
+- 结果（单次运行，仅作量级参考）：
+
+| 阶段 | 耗时 | 结果 |
+|---|---|---|
+| `walk`（--suggest --no-mft） | 416 ms | 400 文件 / 41 目录（含根）/ 267,110 字节；峰值 RSS 108.8 MB；exit 0 |
+| `dedup scan`（minBytes=1） | 20 ms | 20 组重复；扫描 380 文件（空文件跳过）；理论可省 47,030 字节 |
+| `oddities scan` | 40 ms | 400 文件；20 个空文件；未截断 |
+| `mft` | skipped | 合成目录不是 NTFS 卷根（不伪造数字） |
+
+### 2.2 微基准快照（2026-12-26，D5 前后，合成树 4096 文件；见 D5 条目）
+
+| 场景 | 改造前 | 改造后 | 说明 |
+|---|---|---|---|
+| `oddities.scan` 4096 文件 | 1797.5 ms | 407.9 ms | 目录级 guard（普通文件不再逐文件 realpath） |
+| `reportFingerprint` ×100（2 MB 报告） | 196.1 ms | 9.7 ms | 按 size+mtime+ctime 缓存内容哈希 |
+| `mft.deriveResult` 40k 记录 | 44.3 ms | 43.0 ms | Top100 最小堆（大目录下复杂度更优） |
+| `audit.appendAudit` ×300 | 1838.6 ms | 1817.0 ms | stat 缓存消除；耗时主要在锁文件 fsync |
+| `engine.scan` 4096 文件 | 461.1 ms | 477.5 ms | 全局 IO 信号量（≤64）后的吞吐取舍 |
+| `dedup.scan` 4096 文件（无候选） | 41.7 ms | 59.1 ms | 全局信号量（≤16）替代嵌套 pool |
+
+> 这些数字来自隔离临时树，不代表所有磁盘/目录结构；需要新的对比时按 §1 的方法重跑并追加记录。
+
+## 3. 与安全/发布的关系
+
+- 基准脚本不参与清理/整理决策，只读；输出文件写 `logs/`（git 忽略）或用户指定 `--out`。
+- 自动化测试 `test/bench-scan.js` 只断言合成数据集下 walk/dedup/oddities 的**计数一致**与 `--json/--out` 可用，不设耗时阈值。
+- 真实 MFT/回收站/安装器等结果另见 `docs/REAL-ENVIRONMENT-CHECKLIST.md` 与 CHANGELOG 中对应版本的实测记录。

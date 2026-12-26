@@ -78,7 +78,8 @@ function fileThreshold(file) {
 // 不再被测量，覆盖率会长期绿灯却完全没有数据。登记项一旦被实际采集到，
 // 会按“登记过期”失败，避免白名单变成永久借口。
 const NOT_MEASURED_ALLOW = {
-  'scripts/bench-scan.js': '人工性能基准入口，测试不加载',
+  // scripts/bench-scan.js 已由 test/bench-scan.js 以 --dataset 子进程运行进入采集（R5），
+  // 因测量到非零覆盖已按“登记过期”规则移出白名单。
   'scripts/bump-version.js': '人工发布入口，测试不加载',
   'scripts/check-syntax.js': '由测试/CI 以子进程运行，主进程不 require',
   'scripts/dev.js': '人工研发入口，以子进程方式调用',

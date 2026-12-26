@@ -9,6 +9,7 @@
 module.exports = [
   'engine-smoke.js',
   'engine-edge.js',
+  'bench-scan.js',
   'clean-safety.js',
   'organize-safety.js',
   'organize-plan.js',

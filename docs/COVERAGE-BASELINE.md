@@ -60,6 +60,7 @@
 | 2026-12-26 R2 | 会话路径账本（`lib/mcp/ledger.js`）与工具级进度流后 `npm run coverage:check` | `PASS coverage: 81.16% >= threshold 76% (lines); functions 83.15% (844/1015); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-26 R3 | `disk_job` 任务持久化/重启恢复/中断标记/TTL 清理（`lib/mcp/job-store.js`、`TaskRegistry`）后 `npm run coverage:check` | `PASS coverage: 81.35% >= threshold 76% (lines); functions 83.41% (860/1031); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-26 R4 | GUI 任务化首页 + 首次引导 + 审计/配置细节（`gui/web/*`，无 Node 行覆盖变化）后 `npm run coverage:check` | `PASS coverage: 81.38% >= threshold 76% (lines); functions 83.41% (860/1031); every measured file >= 25% (key modules >= their own threshold)` | 本机 47/47 全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-26 R5 | 性能基准库（`scripts/bench-scan.js --dataset` + `test/bench-scan.js` 新套件；`bench-scan.js` 纳入覆盖率测量，`test/_suites.js` 45 套件）后 `npm run coverage:check` | `PASS coverage: 81.36% >= threshold 76% (lines); functions 83.14% (868/1044); every measured file >= 25% (key modules >= their own threshold)`（`evaluated: 48` = 45 套件 + 3 项 T1/状态目录自检） | 本机 48/48 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。
@@ -80,7 +81,8 @@
 - 其他文件必须在 `scripts/coverage.js` 的 `NOT_MEASURED_ALLOW` 登记原因，否则失败。
 - 登记项一旦被实际采集到 → 按“登记过期”失败，避免白名单变成永久借口。
 
-当前登记（4 项）：以子进程运行或人工入口的 `scripts/*`（`bench-scan`、`bump-version`、`check-syntax`、`dev`）。
+当前登记（4 项）：以子进程运行或人工入口的 `scripts/*`（`bump-version`、`check-syntax`、`dev`、`capture-demo`）。
+`scripts/bench-scan.js` 于 R5 由 `test/bench-scan.js`（`--dataset` 合成数据集）以子进程运行进入采集，已按“登记过期”规则从白名单移除（实测行覆盖 82.0%）。
 `lib/serve.js` 已于 2026-12-22 通过进程内 HTTP 套件进入采集（82.75%）并从白名单移除——
 旧根因是测试用 `proc.kill()` 硬杀长驻 serve 子进程，Windows 下 V8 来不及 flush 覆盖率；
 改为 `require('../lib/serve.js').start()` + `server.close()` 后同一进程自然退出即可采集。
