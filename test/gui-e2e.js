@@ -157,6 +157,30 @@ async function main() {
     assert(await page.exists('#liveStatus'), '应存在持久 live region');
     assert(page.errors.length === 0 && page.consoleErrors.length === 0, '启动加载不应有 console/page 错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
 
+    // ---- 1b. R4：首次引导 + 首页任务入口卡片 ----
+    {
+      assert(await page.evaluate('!document.getElementById("onboardingCard").classList.contains("hidden")'), '首次启动应显示三步安全上手引导');
+      const onbText = await page.text('#onboardingCard');
+      assert(onbText.indexOf('选择磁盘') >= 0 && onbText.indexOf('预览') >= 0 && onbText.indexOf('回滚') >= 0,
+        '引导应说明扫描只读、默认预览与可回滚：' + onbText.slice(0, 160));
+      assert(await page.count('#onboardingCard .onboard-steps li') === 3, '首次引导应有 3 个步骤');
+      await page.click('#onboardDismiss');
+      await page.waitFor('document.getElementById("onboardingCard").classList.contains("hidden")', 3000, 'onboarding dismiss');
+      assert(await page.evaluate('localStorage.getItem("dc_onboarded")') === '1', '关闭引导应写入 localStorage');
+      assert(await page.evaluate('document.activeElement && document.activeElement.id') === 'scanBtn', '关闭引导后焦点应到扫描按钮');
+      assert(await page.count('#homeTasks .task-card') === 3, '首页应有 3 个任务入口卡片');
+      await page.click('#homeTasks .task-card[data-task="home.taskDupes"]');
+      await page.waitFor('document.getElementById("view-dedup").classList.contains("active")', 3000, 'task card opens dedup');
+      await page.evaluate('document.querySelector(\'.nav-item[data-view="home"]\').click()');
+      await page.waitFor('document.getElementById("view-home").classList.contains("active")', 3000, 'back home from dedup');
+      await page.click('#homeTasks .task-card[data-task="home.taskOrganize"]');
+      await page.waitFor('document.getElementById("view-organize").classList.contains("active")', 3000, 'task card opens organize');
+      await page.evaluate('document.querySelector(\'.nav-item[data-view="home"]\').click()');
+      await page.waitFor('document.getElementById("view-home").classList.contains("active")', 3000, 'back home from organize');
+      await page.click('#homeTasks .task-card[data-task="home.taskScan"]');
+      await page.waitFor('document.activeElement && document.activeElement.id === "scanBtn"', 3000, 'task card focuses scan button');
+    }
+
     // ---- 2. 语言切换 + 重绘 + 刷新后保持 ----
     await page.click('#langBtn');
     await page.waitFor('document.documentElement.lang === "en" && document.querySelector("h1").textContent === "Disk Cleanup & Analysis"', 5000, 'switch to en');
@@ -170,6 +194,9 @@ async function main() {
     await page.reload('!document.getElementById("homeReport").classList.contains("hidden") && document.getElementById("statFiles").textContent === "42"');
     assert(await page.evaluate('document.documentElement.lang') === 'en', '刷新后应保持英文');
     assert((await page.text('h1')).indexOf('Disk Cleanup') >= 0, '刷新后标题仍为英文');
+    assert(await page.evaluate('document.getElementById("onboardingCard").classList.contains("hidden")'), '刷新后已关闭的引导不应再次出现');
+    assert(await page.evaluate('document.querySelector(\'#homeTasks .task-card[data-task="home.taskScan"] .task-card-title\').textContent') === 'Disk filling up: scan & clean',
+      '首页任务卡片应随语言切换更新为英文');
     await page.click('#langBtn');
     await page.waitFor('document.documentElement.lang === "zh" && document.querySelector("h1").textContent === "磁盘清理与分析"', 5000, 'switch back to zh');
     await page.waitFor('document.getElementById("scanRange").textContent.indexOf("扫描范围") >= 0', 5000, 'report re-rendered in zh');

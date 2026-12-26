@@ -14,6 +14,13 @@
     box.appendChild(loading);
     api('/api/config').then(function (j) {
       box.innerHTML = '';
+      if (j.warning) {
+        var warnBox = el('div', 'notice');
+        warnBox.setAttribute('role', 'alert');
+        warnBox.style.color = 'var(--warn)';
+        warnBox.textContent = j.warning;
+        box.appendChild(warnBox);
+      }
       box.appendChild(el('div', 'muted', esc(t('config.file', { file: j.file }))));
       box.appendChild(el('pre', 'json', esc(JSON.stringify(j.config, null, 2))));
       var errBox = el('div', 'notice hidden');

@@ -440,20 +440,48 @@
     return (rep.suggestions || []).find(function (s) { return s.type === type; }) || null;
   }
 
-  // 首页“按症状入口”：用户通常不知道功能名，只知道问题（盘满/重复多/目录乱）。
+  // 首次引导（R4 / M2）：首次打开显示三步安全上手，关闭后写入 localStorage 不再打扰。
+  (function wireOnboarding() {
+    var card = $('onboardingCard');
+    var btn = $('onboardDismiss');
+    if (!card) return;
+    var seen = false;
+    try { seen = localStorage.getItem('dc_onboarded') === '1'; } catch (e) { seen = false; }
+    if (!seen) card.classList.remove('hidden');
+    if (btn) btn.addEventListener('click', function () {
+      try { localStorage.setItem('dc_onboarded', '1'); } catch (e) { /* ignore */ }
+      card.classList.add('hidden');
+      toast(t('home.onboardDone'), '');
+      var sb = $('scanBtn');
+      if (sb) { try { sb.focus(); } catch (e) { /* ignore */ } }
+    });
+  })();
+
+  // 首页“按症状入口”（R4 / M2）：三条主任务卡片，点击后直达对应操作/页面；
+  // 内层文本带 data-i18n 属性，切换语言时由 DC.applyI18n 更新，不会残留旧语言。
   (function renderHomeTasks() {
     var box = $('homeTasks');
     if (!box) return;
     var tasks = [
-      { key: 'home.taskScan', action: function () {
+      { key: 'home.taskScan', desc: 'home.taskScanDesc', action: function () {
         try { $('driveGrid').scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
         var b = $('scanBtn'); if (b) b.focus();
       } },
-      { key: 'home.taskDupes', action: function () { DC.switchView('dedup'); } },
-      { key: 'home.taskOrganize', action: function () { DC.switchView('organize'); } },
+      { key: 'home.taskDupes', desc: 'home.taskDupesDesc', action: function () {
+        DC.switchView('dedup');
+        try { var b = document.querySelector('[data-action="dedup-scan"]'); if (b) b.focus(); } catch (e) { /* ignore */ }
+      } },
+      { key: 'home.taskOrganize', desc: 'home.taskOrganizeDesc', action: function () {
+        DC.switchView('organize');
+        try { var b = document.querySelector('[data-org-action="plan"]'); if (b) b.focus(); } catch (e) { /* ignore */ }
+      } },
     ];
     tasks.forEach(function (tdef) {
-      var b = el('button', 'btn small', t(tdef.key));
+      var b = el('button', 'task-card');
+      b.type = 'button';
+      b.dataset.task = tdef.key;
+      b.innerHTML = '<span class="task-card-title" data-i18n="' + esc(tdef.key) + '">' + esc(t(tdef.key)) + '</span>' +
+        '<span class="task-card-desc" data-i18n="' + esc(tdef.desc) + '">' + esc(t(tdef.desc)) + '</span>';
       b.onclick = tdef.action;
       box.appendChild(b);
     });

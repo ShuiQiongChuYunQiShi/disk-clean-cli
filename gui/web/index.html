@@ -46,7 +46,18 @@
     <section id="view-home" class="view active">
       <h1 data-i18n="home.title">磁盘清理与分析</h1>
       <p class="muted" data-i18n="home.sub">扫描磁盘，获取智能建议，一键安全清理微信/QQ 等缓存与大文件。</p>
-      <div class="row gap wrap" id="homeTasks"></div>
+      <div id="onboardingCard" class="card onboarding hidden" role="note" aria-labelledby="onboardingTitle">
+        <div class="card-title" id="onboardingTitle" data-i18n="home.onboardTitle">三步安全上手</div>
+        <ol class="onboard-steps">
+          <li data-i18n="home.onboardStep1">1. 选择磁盘并点击「开始扫描」——扫描只读，不会修改任何文件。</li>
+          <li data-i18n="home.onboardStep2">2. 在概览、清理中心、重复文件与整理建议中查看可执行摘要与建议（默认只预览）。</li>
+          <li data-i18n="home.onboardStep3">3. 执行前列出实际路径；清理移入回收站可恢复，整理与硬链接可回滚。</li>
+        </ol>
+        <div class="row gap">
+          <button id="onboardDismiss" class="btn primary small" data-i18n="home.onboardDismiss">知道了，开始使用</button>
+        </div>
+      </div>
+      <div class="task-grid" id="homeTasks"></div>
 
       <div class="card">
         <div class="card-title" data-i18n="home.drives">选择要扫描的磁盘</div>

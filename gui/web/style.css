@@ -88,6 +88,20 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .drive-size { font-size: 11px; color: var(--text); line-height: 1.35; white-space: nowrap; }
 .drive-free { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
 
+/* ---------- home tasks + onboarding (R4) ---------- */
+.task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 14px; }
+.task-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px; cursor: pointer; color: var(--text); font: inherit;
+  transition: border-color .15s, background .15s;
+}
+.task-card:hover, .task-card:focus-visible { border-color: var(--accent); background: var(--card2); }
+.task-card-title { font-weight: 600; font-size: 14px; }
+.task-card-desc { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.onboarding { border-color: rgba(61, 220, 132, .45); }
+.onboard-steps { margin: 4px 0 12px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
 /* ---------- buttons / inputs ---------- */
 .btn {
   background: var(--card2); border: 1px solid var(--line); color: var(--text);
