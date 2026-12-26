@@ -13,6 +13,19 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R5 性能基准库（`62c1748`）
+
+#### Added
+- **`scripts/bench-scan.js` 扩展**（`62c1748`，L3）：
+  - 新增 `--dataset` 合成数据集模式：在隔离临时 HOME 生成确定性合成树（`--files` 默认 400、`--dirs` 40、`--dup-groups` 20：成对同内容文件 + 约 5% 空文件），测量 `walk`（--suggest --no-mft）、`dedup scan`、`oddities scan`；输出文件/目录/字节/重复组/空文件/耗时/峰值 RSS/环境信息；MFT 如实标 `skipped`（目录不是 NTFS 卷根），不伪造数字；结束后删除临时目录。
+  - 真实盘符模式保留 walk vs MFT 对照（`--json` / `--cancel` / `topFilesPathOk` / 差异百分比），并新增可选 `--with-dedup`、`--with-oddities` 与 `--out <file>` 归档结果。
+  - 竞品对比**不自动下载/不自动执行**：脚本输出与文档明确需用户批准后手工同机运行并记录口径。
+- **`test/bench-scan.js` 新套件（45 套件 / 48 项检查）**：运行 `--dataset --files 40 --dirs 4 --dup-groups 3 --json --out`，断言 walk 文件数/字节数 == 数据集、dedup 识别 3 组、oddities 检查 40 文件且识别 2 个空文件、MFT 在目录模式如实跳过、`--out` 文件与 stdout 一致、文本模式可读、文档已登记；`test/_suites.js`、README（中英 45 suites）、`SAFETY.md` 计数同步。
+- **`docs/BENCHMARKS.md`**：基准方法与参考数据（隔离合成数据集 400 文件：walk 416ms/108.8MB、dedup 20ms/20 组、oddities 40ms/20 空文件；D5 微基准前后表；真实盘 MFT 流程与竞品人工批准流程；明确不是 CI 耗时门禁）并登记进 `docs/README.md`。
+- **覆盖率白名单维护**：`scripts/bench-scan.js` 因 `test/bench-scan.js` 子进程运行进入覆盖率测量（行覆盖 82.0%），按“登记过期”规则从 `NOT_MEASURED_ALLOW` 移除（当前 4 项）；`COVERAGE-BASELINE.md` 同步。
+
+> 注入验证：把合成数据集重复文件分支改成永不触发 → `test/bench-scan.js` 的 dedup 3 组断言变红（已还原，`cmp` 一致）。全量 48/48，覆盖率 81.36% / 函数 83.14%。
+
 ### 2026-12-26 R4 GUI 任务化首页与首次引导（`2263ae4`）
 
 #### Added
