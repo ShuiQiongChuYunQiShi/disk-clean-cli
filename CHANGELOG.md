@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 D5 性能与资源纪律（`32441fb`）
+
+#### Changed
+- **全局 IO 信号量与工作队列**（`32441fb`，P2-6）：新增 `lib/limiter.js`；`engine-core` 与 `dedup` 的递归目录遍历改为单一工作队列 + 全局信号量（`CONCURRENCY` 个在途异步 IO 名额），不再为每层目录各开一组 `pool`（旧实现深树在途 IO 理论上按深度相乘）。行为与结果不变（`engine-smoke`/`engine-edge`/`dedup-*` 全绿，含并发 run 隔离断言）；在途 `fsp.stat` 峰值：engine ≤64（注入去掉信号量时实测 150）、dedup ≤16（注入时实测 64）。
+- **TopN 最小堆**（`32441fb`，P2-6）：新增 `lib/topn.js`；`engine-core` 与 `mftscan.deriveResult` 的 `topFiles` 由“每次插入都 sort(100)”改为最小堆（O(n log 100)），输出前统一降序排序一次；保留同一组条目与排序结果（`test/engine-edge`、`test/mft-cache` 断言）。
+- **oddities 目录级 guard**（`32441fb`，P2-6）：进入 `visit(dir)` 的目录/符号链接仍走完整 `checkDestructivePath`（词法 + realpath + 根归属 + 受保护/云同步）；目录内普通文件只做词法级 `isProtectedPath`/`isCloudSyncPath`，不再逐文件 realpath（受保护名如 `windows` 仍跳过）。
+- **audit 轮转检查缓存**（`32441fb`，P2-6）：`appendAudit` 在未到阈值前不再每次 `statSync(audit.jsonl)`（本进程追加字节数可推，每 64 次或越阈值时以真实 stat 校准）；低阈值轮转与并发追加语义保持。
+- **报告指纹缓存**（`32441fb`，P2-6）：MCP `reportFingerprint` 按文件身份（size + mtimeMs + ctimeMs）缓存内容哈希，报告未变化时不重复读整份报告；每次仍校验证书级身份（改写并还原 mtime 也会因 ctime 变化而重算）；导出 `reportFingerprint` / `resetReportFingerprintCache` 供测试。
+
+> 前后基准（合成树 4096 文件；同一脚本 `logs/d5-bench/bench.js`，取两轮最小值）：oddities 1797.5→407.9ms；报告指纹 ×100（2MB 报告）196.1→9.7ms；mft.deriveResult 40k 记录 44.3→43.0ms；audit 追加 ×300 1838.6→1817.0ms（瓶颈是每次锁文件 fsync，stat 已由缓存消除）；engine 扫描 461.1→477.5ms、dedup 扫描 41.7→59.1ms（并发从无界嵌套收窄到全局上界后的预期吞吐取舍，换取资源纪律）。
+> 注入验证：oddities 改回逐文件 guard → 调用次数断言变红（38 次）；绕过 dedup/engine 信号量 → 在途峰值断言变红（64 / 150）；禁用堆替换 → TopN 断言变红（保留前 100 条 [100,1]）；禁用 audit 快路径 → stat 次数 20 变红；禁用指纹缓存 → 读取 2 次变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-26 D4 MFT 缓存正确性（`a463bac`）
 
 #### Fixed
