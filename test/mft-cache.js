@@ -324,6 +324,96 @@ try {
     n++;
   }
 
+  // ================= 4b. queryJournal / readChanges（注入执行器，确定性覆盖） ==========
+  // 为什么必须注入：真实 fsutil/PowerShell 调用是否走通取决于 PATH、管理员与系统语言。
+  // CI 上 fsutil 成功而本机走 PowerShell 回退，曾让 lib/usn.js 覆盖率在 CI 比本机低 13 个点
+  // （75.9% < 80% 阈值）。这里把两条查询路径与 readChanges 的成败分支都固定覆盖。
+  {
+    const fsutilOk = {
+      status: 0,
+      stdout: [
+        'Usn Journal ID   :          0x01d9a5a5b0c0d0e0',
+        'First Usn        :                 0x0',
+        'Next Usn         :         0x1a2b3c4d',
+        'Lowest Valid Usn :                 0x0',
+        'Max Usn          :        0x7fffffffffff',
+        'Maximum Size     :        0x4000000',
+        'Allocation Delta :        0x800000',
+      ].join('\r\n'),
+    };
+    const q1 = usnLib.queryJournal('c:\\', { fsutilRunner: () => fsutilOk, psRunner: () => { throw new Error('不应回退'); } });
+    assert(q1.ok && q1.source === 'fsutil' && q1.nextUsn === String(0x1a2b3c4d), 'fsutil 成功时不应调用 PowerShell：' + JSON.stringify(q1));
+
+    let psFile = '';
+    let psScript = '';
+    const q2 = usnLib.queryJournal('D:', {
+      fsutilRunner: () => ({ status: 1, stdout: '' }),
+      psRunner: (file) => {
+        psFile = file;
+        psScript = fs.readFileSync(file, 'utf8');
+        return { status: 0, stdout: 'OK 1 0 100 0 17592185978880 33554432 8388608\n' };
+      },
+    });
+    assert(q2.ok && q2.source === 'powershell' && q2.journalId === '1' && q2.nextUsn === '100',
+      'fsutil 失败时应回退 PowerShell 并解析结果：' + JSON.stringify(q2));
+    assert(/DskUsn/.test(psScript), 'PowerShell 脚本应包含内联 C# 查询类');
+    assert(psFile && !fs.existsSync(psFile), '临时 PowerShell 脚本执行后应被删除');
+    const q3 = usnLib.queryJournal('D:', {
+      fsutilRunner: () => ({ status: 1, stdout: '' }),
+      psRunner: () => ({ status: 0, stdout: 'garbage' }),
+    });
+    assert(!q3.ok && /powershell/.test(q3.error || ''), 'PowerShell 输出不可解析必须失败：' + JSON.stringify(q3));
+    const q4 = usnLib.queryJournal('D:', {
+      fsutilRunner: () => { throw new Error('boom'); },
+      psRunner: () => { throw new Error('ps boom'); },
+    });
+    assert(!q4.ok && /fsutil: boom/.test(q4.error || '') && /powershell: ps boom/.test(q4.error || ''),
+      '两个执行器都抛错时必须带两段原因：' + JSON.stringify(q4));
+
+    function mkUsnV2(fileRef, usn, name) {
+      const nb = Buffer.from(name, 'utf16le');
+      const len = (60 + nb.length + 7) & ~7;
+      const b = Buffer.alloc(len, 0);
+      b.writeUInt32LE(len, 0);
+      b.writeUInt16LE(2, 4);
+      b.writeBigUInt64LE(fileRef, 8);
+      b.writeBigUInt64LE(5n, 16);
+      b.writeBigInt64LE(BigInt(usn), 24);
+      b.writeUInt32LE(0x100, 40);
+      b.writeUInt16LE(nb.length, 56);
+      b.writeUInt16LE(60, 58);
+      nb.copy(b, 60);
+      return b;
+    }
+    const recBuf = Buffer.concat([mkUsnV2(10n, 100, 'a.txt'), mkUsnV2(11n, 101, 'b.txt')]);
+    let outFileSeen = '';
+    const psReadOk = (file, args) => {
+      assert(args[0] === '\\\\.\\D:' && args[1] === '50' && args[2] === '200' && args[3] === '16' &&
+        args[5] === String(usnLib.DEFAULT_MAX_CHANGE_BYTES), 'readChanges 传给 PowerShell 的参数应正确：' + JSON.stringify(args));
+      outFileSeen = args[4];
+      fs.writeFileSync(outFileSeen, recBuf);
+      return { status: 0, stdout: 'OK\n' };
+    };
+    const rc = usnLib.readChanges('d:', '50', '200', '10', { psRunner: psReadOk });
+    assert(rc.ok && rc.dirty.size === 2 && rc.dirty.has(10) && rc.dirty.has(11) && rc.records[0].name === 'a.txt',
+      'readChanges 应解析临时文件里的 USN 记录：' + JSON.stringify(rc));
+    assert(outFileSeen && !fs.existsSync(outFileSeen), 'USN 临时文件读取后应被删除');
+    const rcEmpty = usnLib.readChanges('d:', '5', '5', '1');
+    assert(rcEmpty.ok && rcEmpty.dirty.size === 0, 'end === start 应返回空变更且不启动执行器');
+    assert(usnLib.readChanges('d:', '9', '3', '1').code === 'BAD_RANGE', 'end < start 应返回 BAD_RANGE');
+    assert(usnLib.readChanges('d:', 'x', '3', '1').code === 'BAD_INPUT', '非数字 startUsn 应返回 BAD_INPUT');
+    assert(usnLib.readChanges('d:', '1', '2', 'zz').code === 'BAD_INPUT', '非法 Journal ID 应返回 BAD_INPUT');
+    assert(usnLib.readChanges('d:', '1', '2', '1', { shouldCancel: () => true }).code === 'CANCELLED', 'shouldCancel 应为 CANCELLED');
+    assert(usnLib.readChanges('d:', '1', '2', '1', { psRunner: () => ({ status: 0, stdout: 'LIMIT' }) }).code === 'LIMIT', 'LIMIT 应为 LIMIT');
+    assert(usnLib.readChanges('d:', '1', '2', '1', { psRunner: () => ({ status: 0, stdout: 'IO_FAIL:5' }) }).code === 'READ_FAILED', '非 OK 输出应为 READ_FAILED');
+    assert(usnLib.readChanges('d:', '1', '2', '1', { psRunner: () => ({ status: 0, stdout: 'OK' }) }).code === 'READ_FAILED', '临时文件缺失应为 READ_FAILED');
+    assert(usnLib.parseUsnRecords('not buffer').code === 'BAD_INPUT', '非 Buffer 输入应为 BAD_INPUT');
+    assert(usnLib.parseUsnRecords(recBuf, { maxRecords: 1 }).code === 'LIMIT', '记录数超限应为 LIMIT');
+    assert(usnLib.parseUsnRecords(recBuf, { maxDirty: 1 }).code === 'LIMIT', '脏记录数超限应为 LIMIT');
+    assert(usnLib.toDecimalString('0x10') === '16' && usnLib.toHexString('16') === '10' && usnLib.asBig('nope') === null, 'USN 数值转换应正确');
+    n++;
+  }
+
   // ================= 5. 集成：全量 → 命中 → 增量 =================
   {
     const dir = path.join(TMP, 'integ'); fs.mkdirSync(dir, { recursive: true });
