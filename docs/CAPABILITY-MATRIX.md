@@ -73,7 +73,7 @@
 | CLI 与 GUI 没有占用解释与可释放量、路径安全自检 | **明确口径（2026-12-26，P2-10）**：这两个是 MCP 专属的决策级只读工具（`disk_explain_usage` / `disk_safety_check`），面向 AI 代理在删除前调用；CLI 用户用 `clean` / `organize` 的默认 dry-run 预览查看判定与候选，GUI 的清理确认弹窗列出实际路径、不可逆提示并复用同一 `lib/guard.js` 过滤受保护/云同步路径。不新增独立 CLI/GUI 入口，避免再维护第四份判定展示。 |
 | GUI 没有独立的快捷方式修复入口 | 整理移动程序目录时自动重写快捷方式（`organize.apply` 的 `fixShortcuts`，GUI 与 CLI 共用实现）；CLI 的 `fix-shortcuts` 是给 `pairs.json` 单独修复用的诊断命令。 |
 | `build-info`（构建自述）、`doctor`（环境自检与首次引导）、`mcp`（MCP 服务本身）、`serve`（GUI 引擎 HTTP 服务）只在 CLI | 它们是**入口本身**，不是能力：`mcp` 与 `serve` 是启动另外两个面的进程，`build-info` 与 `doctor` 是给用户核对下载物/首次引导的诊断命令。 |
-| 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan/oddities`）。 |
+| 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan/oddities`）。**R3 持久化**：任务记录/结果落盘到状态目录 `jobs/`（默认 30 分钟 TTL），服务重启后可查询已完成任务；运行中被重启打断的任务标为 `failed+interrupted`，过期/不存在分别返回 `JOB_EXPIRED`/`JOB_NOT_FOUND`。 |
 | 引擎在途任务计数只在 GUI 有独立入口 | `/api/tasks/active` 是 GUI 关闭流程的一部分：关窗前判断是否还有不可硬杀的 mutating 任务（clean/organize/hardlink），等它们完成后才终止引擎进程树。CLI 随进程退出、MCP 在 stdin 关闭时已等待队列，两者都不需要这个端点。 |
 
 ## 3. 已登记的不一致

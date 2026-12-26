@@ -48,6 +48,7 @@
 | `lib/mcp/tools.js` | 报告指纹缓存（size+mtime+ctime 身份）与改写后失效；两阶段 token 绑定/一次性/过期/跨会话 | `test/report-provenance.js`（§5）、`test/mcp-protocol.js`（A9b/A9c/A6c） | **D5 注入**：禁用指纹缓存 → 读取 2 次变红；**D6** A9b 不再条件跳过 |
 | `lib/mcp/ledger.js` | 会话内路径账本：clean/organize/dedup/recycle restore 只接受本会话 scan/report/plan/scan/list 返回过的路径/键；自造/跨会话路径拒绝；清理/整理/硬链接的白名单或 guard 拒绝仍先按原文案返回 | `test/mcp-protocol.js`（A6/A9d/A11/A14b）、`test/safety-gates.js`（B4） | **R2 注入**：`missing` 恒返回 `[]` → A6 未扫路径被接受变红 |
 | `lib/mcp/tools.js` | 工具级进度流：长工具（scan/clean/organize/dedup/health/quota/mftscan/similar/oddities）带 progressToken 时起始即发进度，无 token 不发 | `test/mcp-protocol.js`（A15/A15b） | **R2 注入**：去掉 oddities 起始进度 → A15b 变红 |
+| `lib/mcp/job-store.js` / `TaskRegistry` | 后台任务记录/结果落盘（jobs/<id>.json，原子写）；重启加载已完成任务；运行中残留标 failed+interrupted；TTL 过期返回 `JOB_EXPIRED` 并删文件；`JOB_FINISHED`/`JOB_NOT_FOUND` 区分；maxJobs 容量淘汰清理磁盘 | `test/task-runner.js`（§13/§14）、`test/mcp-protocol.js`（A13） | **R3 注入**：去掉完成回写 → 重启查询变红；禁用中断标记 → crashedjob 变红；跳过 TTL 删文件 → 过期文件断言变红 |
 
 ## 3. 服务、任务与 GUI
 

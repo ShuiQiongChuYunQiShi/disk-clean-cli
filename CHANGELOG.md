@@ -13,6 +13,14 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R3 MCP 任务持久化与恢复（`5463ed7`）
+
+#### Added
+- **`disk_job` 任务持久化**（`5463ed7`，L2 后半）：新增 `lib/mcp/job-store.js`（`JobStore`：严格 jobId 文件名校验、`statefile.atomicWriteJson` 原子写、`loadAll` 忽略损坏记录、`pruneExpired` 按 TTL 清理）与 `audit.jobsDir()`（`~/.disk-clean/jobs`）。`TaskRegistry` 支持注入 `store`：启动时先写 `running` 记录（父进程崩溃可追踪）；完成/失败/取消时回写状态与结果；新 registry 启动扫描加载已完成任务（重启后可 `status/list` 查询结果）；**运行中被打断的任务如实标为 `failed + interrupted:true`**（错误说明“服务重启后中断，结果不可恢复”，不伪造结果）并回写记录；损坏记录跳过；`maxJobs` 容量淘汰同时删除磁盘文件；`resultTtlMs` 过期清理同时删除文件并记住已过期 ID，`status/cancel` 区分 `JOB_EXPIRED`（已过期）/`JOB_NOT_FOUND`（不存在）/`JOB_FINISHED`（已结束）并核回 `code`。`tools.js` 的 `jobRegistry` 接入 `JobStore`，`disk_job` 描述说明持久化/TTL/中断语义。
+- **测试**：`test/task-runner.js` 新增第 14 组（持久化完成→新 registry 重启查询结果、crashed running 记录→failed+interrupted 并回写、损坏记录忽略、`JOB_NOT_FOUND`、TTL 过期 `JOB_EXPIRED`+删除文件+取消语义、`maxJobs` 容量淘汰旧文件）；第 13 组更新为断言 `JOB_EXPIRED`；`test/mcp-protocol.js` A13 断言完成任务写入 `jobs/<jobId>.json` 且含结果。
+
+> 注入验证：去掉完成时 `_persist` → 持久化记录仍为 running/不含结果变红；禁用 `wasRunning` 中断标记 → crashedjob 以 running 返回变红；跳过 TTL 删除文件 → “TTL 过期后应删除持久化文件”变红（均已还原，`cmp` 一致）。全量 47/47，覆盖率 81.35% / 函数 83.41%。
+
 ### 2026-12-26 R2 MCP 会话路径约束与工具级进度流（`6ca29ca`）
 
 #### Added
