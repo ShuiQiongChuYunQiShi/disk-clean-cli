@@ -652,6 +652,12 @@ async function main() {
       }
       assert(st && st.done === true && st.state === 'done' && st.result && st.result.ok === true,
         'A13 disk_job 任务应完成并返回结果：' + JSON.stringify(st && { state: st.state, error: st.error }));
+      // R3：任务记录持久化到状态目录 jobs/<jobId>.json（重启可查询）
+      const jobRecFile = path.join(audit.jobsDir(), job.jobId + '.json');
+      assert(fs.existsSync(jobRecFile), 'A13 disk_job 完成任务应持久化到 jobs/<jobId>.json：' + jobRecFile);
+      const jobRec = JSON.parse(fs.readFileSync(jobRecFile, 'utf8'));
+      assert(jobRec.jobId === job.jobId && jobRec.state === 'done' && jobRec.result && jobRec.result.ok === true,
+        'A13 持久化记录应包含结果与状态');
       assert(st.result.groupCount === 1, 'A13 后台 similar 结果应发现 1 组，实际 ' + JSON.stringify(st.result && st.result.groupCount));
       const cancelDone = toolError(await h.rpc('tools/call', { name: 'disk_job', arguments: { cmd: 'cancel', jobId: job.jobId } }));
       assert(/已结束/.test(cancelDone.error || ''), 'A13 已结束任务取消应报已结束：' + JSON.stringify(cancelDone));

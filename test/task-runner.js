@@ -327,15 +327,92 @@ async function main() {
       assert(done && done.state === 'done', 'TTL 任务应完成：' + JSON.stringify(done));
       await sleep(450);
       const after = regTtl.status(h.jobId);
-      assert(after.ok === false && /未知任务/.test(after.error || ''), '超过 resultTtlMs 后结果应被清理：' + JSON.stringify(after));
+      assert(after.ok === false && after.code === 'JOB_EXPIRED' && /已过期/.test(after.error || ''),
+        '超过 resultTtlMs 后应返回 JOB_EXPIRED（与未知任务区分）：' + JSON.stringify(after));
       assert(regTtl.list().length === 0, 'TTL 过期后 list 应为空：' + JSON.stringify(regTtl.list()));
+      n++;
+    }
+
+    // 14. R3：TaskRegistry 任务持久化/重启恢复/中断标记/TTL 清理/容量淘汰/取消语义
+    {
+      const { JobStore } = require('../lib/mcp/job-store.js');
+      const jdir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-jobstore-')); dirs.push(jdir);
+      const dir = tmpPngs(1, 16, 16); dirs.push(dir);
+      const store1 = new JobStore({ dir: jdir });
+      const reg1 = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5, resultTtlMs: 60000, store: store1 });
+      const h1 = reg1.start('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      assert(h1.ok === true, '持久化 registry 应能启动任务：' + JSON.stringify(h1));
+      let done1 = null;
+      const dl = Date.now() + 15000;
+      while (Date.now() < dl) { const s = reg1.status(h1.jobId); if (s.ok && s.done) { done1 = s; break; } await sleep(30); }
+      assert(done1 && done1.state === 'done' && done1.result && done1.result.ok === true, '持久化任务应完成：' + JSON.stringify(done1).slice(0, 160));
+      const jf = path.join(jdir, h1.jobId + '.json');
+      assert(fs.existsSync(jf), '完成任务应写入 jobs/<id>.json 持久化记录');
+      const rec1 = JSON.parse(fs.readFileSync(jf, 'utf8'));
+      assert(rec1.jobId === h1.jobId && rec1.state === 'done' && rec1.result && rec1.result.ok === true, '持久化记录应含结果与状态');
+      // 新 registry 模拟服务重启：已完成任务可查询、结果可恢复
+      const reg2 = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5, resultTtlMs: 60000, store: store1 });
+      const st2 = reg2.status(h1.jobId);
+      assert(st2.ok === true && st2.done === true && st2.state === 'done' && st2.result && st2.result.ok === true,
+        '重启后应能查询已完成任务与结果：' + JSON.stringify(st2).slice(0, 200));
+      assert(reg2.list().some(function (j) { return j.jobId === h1.jobId; }), '重启后 list 应包含持久化任务');
+      // 运行中记录（服务崩溃残留）→ 启动扫描如实标为 failed/interrupted；损坏记录忽略
+      fs.writeFileSync(path.join(jdir, 'crashedjob.json'), JSON.stringify({
+        jobId: 'crashedjob', kind: 'similar', state: 'running', done: false, cancelled: false,
+        startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null,
+      }));
+      fs.writeFileSync(path.join(jdir, 'brokenjob.json'), '{not json');
+      const reg3 = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5, resultTtlMs: 60000, store: store1 });
+      const crashSt = reg3.status('crashedjob');
+      assert(crashSt.ok === true && crashSt.done === true && crashSt.state === 'failed' && crashSt.interrupted === true && /重启后中断/.test(crashSt.error || ''),
+        '运行中被重启打断的任务应标为 failed+interrupted：' + JSON.stringify(crashSt).slice(0, 200));
+      const crashRec = JSON.parse(fs.readFileSync(path.join(jdir, 'crashedjob.json'), 'utf8'));
+      assert(crashRec.state === 'failed' && crashRec.interrupted === true && crashRec.done === true, '中断标记应回写持久化记录');
+      const unknownSt = reg3.status('nonexistent-job');
+      assert(unknownSt.ok === false && unknownSt.code === 'JOB_NOT_FOUND', '不存在的任务应返回 JOB_NOT_FOUND：' + JSON.stringify(unknownSt));
+
+      // TTL 过期清理：内存返回 JOB_EXPIRED、磁盘记录删除；未知/已结束语义区分
+      const jdir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-jobstore-ttl-')); dirs.push(jdir2);
+      const store2 = new JobStore({ dir: jdir2 });
+      const regTtl2 = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 5, resultTtlMs: 150, store: store2 });
+      const h2 = regTtl2.start('similar', { roots: [dir], threshold: 5, minBytes: 0 });
+      let done2 = null;
+      const dl2 = Date.now() + 15000;
+      while (Date.now() < dl2) { const s = regTtl2.status(h2.jobId); if (s.ok && s.done) { done2 = s; break; } await sleep(25); }
+      assert(done2 && done2.state === 'done', 'TTL 持久化任务应完成');
+      assert(fs.existsSync(path.join(jdir2, h2.jobId + '.json')), 'TTL 内持久化文件应存在');
+      await sleep(260);
+      const expSt = regTtl2.status(h2.jobId);
+      assert(expSt.ok === false && expSt.code === 'JOB_EXPIRED' && /已过期/.test(expSt.error || ''),
+        '过期任务应返回 JOB_EXPIRED 而不是笼统未知：' + JSON.stringify(expSt));
+      assert(!fs.existsSync(path.join(jdir2, h2.jobId + '.json')), 'TTL 过期后应删除持久化文件');
+      const expCancel = regTtl2.cancel(h2.jobId);
+      assert(expCancel.ok === false && expCancel.code === 'JOB_EXPIRED', '取消已过期任务应返回 JOB_EXPIRED：' + JSON.stringify(expCancel));
+
+      // maxJobs 容量淘汰：只保留最新记录，旧记录与磁盘文件一并清理
+      const jdir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-jobstore-cap-')); dirs.push(jdir3);
+      const nowMs = Date.now();
+      for (let i = 1; i <= 3; i++) {
+        fs.writeFileSync(path.join(jdir3, 'old-job-' + i + '.json'), JSON.stringify({
+          jobId: 'old-job-' + i, kind: 'similar', state: 'done', done: true, cancelled: false,
+          startedAt: new Date(nowMs - (10 - i) * 1000).toISOString(),
+          finishedAt: new Date(nowMs - (10 - i) * 1000 + 500).toISOString(),
+          error: null, result: { ok: true, n: i },
+        }));
+      }
+      const regCap = new taskRunner.TaskRegistry({ maxActive: 1, maxJobs: 2, resultTtlMs: 60000, store: new JobStore({ dir: jdir3 }) });
+      const capList = regCap.list();
+      assert(capList.length === 2 && capList.every(function (j) { return j.jobId === 'old-job-2' || j.jobId === 'old-job-3'; }),
+        'maxJobs 应只加载最新 2 条持久化记录：' + JSON.stringify(capList.map(function (j) { return j.jobId; })));
+      assert(!fs.existsSync(path.join(jdir3, 'old-job-1.json')) && fs.existsSync(path.join(jdir3, 'old-job-2.json')),
+        '被容量淘汰的旧记录应删除磁盘文件');
       n++;
     }
   } finally {
     for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
     try { taskRunner.killReadOnlySync(); } catch (e) { /* ignore */ }
   }
-  console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行/kill兜底/监听器移除/TTL）');
+  console.log('PASS task-runner.js（' + n + ' 组断言：任务表分组/worker协议/往返/错误/超时/取消/TaskRegistry/mutating不可取消与隔离执行/kill兜底/监听器移除/TTL/持久化与重启恢复）');
 }
 
 main().catch(function (e) {
