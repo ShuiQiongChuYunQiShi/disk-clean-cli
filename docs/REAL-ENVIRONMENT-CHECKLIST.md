@@ -11,6 +11,8 @@
 >
 > 本机实测（2026-12-23，管理员会话，Windows 10.0.26300）：带 ✅ 的项已实际跑过，
 > 输出摘要见第一节；未在本机执行的项在第二节“本机状态”列标注原因。
+> 2026-12-26：写操作类项在笔记本的一次性 Windows Sandbox 中用 v0.11.0 Release 产物补齐
+> （见第二节末尾“Windows Sandbox 实测环境”）；未触碰笔记本主机数据。
 
 ## 一、本机已实测（2026-12-23）
 
@@ -32,14 +34,25 @@
 |---|---|---|---|---|---|---|
 | 1 | **MFT 增量与全量一致** | `mftscan D:` → 制造变更 → `mftscan D:` → `mftscan D: --refresh` | 增量与全量逐字段相等；缓存模式行显示 命中/增量/全量 | 三次输出 | [管理员] | ✅ 已实测（差异个位数，见上） |
 | 2 | **真实回收站恢复** | 测试目录 → `clean ... --yes` → `recycle list` → `recycle restore <key> --yes` | 文件回到原路径；同名冲突改名不覆盖 | 命令输出 + `dir` | [写操作] | ✅ 已实测（测试目录） |
-| 3 | **清空回收站** | `clean recycle-bin --yes` | 显示条目数，执行后下降；失败非 0 退出 | 前后计数 | [写操作] | ❌ 未在本机做：会删除真实回收站内容 |
+| 3 | **清空回收站** | `clean recycle-bin --yes` | 显示条目数，执行后下降；失败非 0 退出 | 前后计数 | [写操作] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：回收站 1 项 → `clean recycle-bin --yes` exit 0 → 0 项 |
 | 4 | **硬链接合并与回滚** | `dedup <dir> --hardlink --yes` → `dedup rollback --yes` | nlink 2→1 | 输出 + nlink | [写操作] | ✅ 已实测（测试文件） |
-| 5 | **目录整理与快捷方式** | `organize plan/apply --yes/rollback --yes` | 移动 + 快捷方式重写 + 回滚 | 输出 | [写操作] | ⚠ 未在本机 apply：会移动真实用户目录；自动套件 `organize-safety`/`organize-plan` 已覆盖真实移动 |
+| 5 | **目录整理与快捷方式** | `organize plan/apply --yes/rollback --yes` | 移动 + 快捷方式重写 + 回滚 | 输出 | [写操作] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：`organize plan` → `apply` 移动 2/2 项、自动重写 1 个快捷方式 → `rollback` 2/2 项、恢复快捷方式 1 个 |
 | 6 | **SMART / SSD 健康** | `disk-clean health` | 等级/温度/寿命/通电 | 输出 | [管理员] | ✅ 已实测 |
 | 7 | **每用户配额** | `disk-clean quota C:` | 用户排行与明细 | 输出 | [管理员] | ✅ 已实测 |
-| 8 | **安装器安装/升级/卸载** | 构建 → 静默安装 → 启动 GUI → 卸载 | 安装成功、可启动、卸载干净 | 日志 + 截图 | [VM] | ⚠ v0.10.0 发布时已真实构建并发布；本轮版本已不同，未重建以免本地 0.10.0 副本与已发布资产混淆 |
-| 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 | [VM/桌面] | ⏳ 未做（需真人桌面会话） |
-| 10 | **计划任务** | `schedule add` → `schtasks /run` → `schedule remove --yes` | 归档生成；删除后消失 | `schtasks /query` | [管理员] | ⏳ 未做（会注册真实计划任务） |
+| 8 | **安装器安装/升级/卸载** | 构建 → 静默安装 → 启动 GUI → 卸载 | 安装成功、可启动、卸载干净 | 日志 + 截图 | [VM] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26，v0.11.0 安装器）：先装 .NET 8 Desktop Runtime，`/VERYSILENT` 安装 exit 0；`disk-clean-ui.exe` 启动 8 秒后仍存活（子进程 engine.exe、msedgewebview2.exe）；静默卸载 exit 0，安装目录消失、注册表 0 条（WebView2 bootstrapper exit -2147219198，但沙箱内 WebView2 已存在，安装器仍成功） |
+| 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 | [VM/桌面] | ⚠ 未做：需要真人桌面会话与读屏软件；自动化套件 `gui-e2e`/`gui-i18n` 仅覆盖静态/无头部分 |
+| 10 | **计划任务** | `schedule add` → `schtasks /run` → `schedule remove --yes` | 归档生成；删除后消失 | `schtasks /query` | [管理员] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：`schedule add` → `schtasks /query` 存在 → `schedule run` exit 0 → `schtasks /run` exit 0 → `schedule remove --yes` → `schtasks /query` exit 1（任务消失）。**发现并修复**：v0.11.0 的 `schedule run` 未传 `--report`，导致“扫描完成”但报告/归档为 null（`lib/schedule.js` 修于 D1，待下一版验证） |
+
+### Windows Sandbox 实测环境（2026-12-26）
+
+- 笔记本 `wb_duzejun-1`（192.168.3.240，Windows 11 专业版，管理员 SQCYQS）；在一次性
+  Windows Sandbox（WDAGUtilityAccount，admin=True，启用 `Containers-DisposableClientVM`）中
+  使用 **v0.11.0 Release 产物**（引擎 SHA-256 `2d72eded…` / 安装器 `39459ed6…`）执行本节写操作项，
+  不触碰笔记本主机数据。
+- MCP 端到端（得用 `scripts/mcp-e2e.js --exe` 与 `hardlink-e2e`，隔离测试树）：`mcp-e2e` PASS
+  （17 工具；token 缺失/篡改/复用拒绝；`disk_clean` 清除 temp 后 `disk_recycle` 匹配 2 项并恢复 2 项）；
+  `hardlink-e2e` PASS（`disk_dedup cmd=hardlink confirm:true` 返回 `results` 非空，nlink 1→2→1）。
+- 与自动套件结论一致；未覆盖：#9 读屏/真人桌面；真实外接设备的 SMART/配额（仅本机 2026-12-23 已做）。
 
 ## 三、执行约定
 

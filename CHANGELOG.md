@@ -13,6 +13,19 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 沙箱真实验证 + D1 安全与输入边界（`0ec1f67`）
+
+#### Fixed
+- **定时扫描不写报告**（`0ec1f67`，沙箱 #10 真实验证发现）：`schedule run` 没传 `--report`，引擎只在有 `reportFile` 时写 JSON/MD 并归档 → 定时扫描“扫描完成”但 `reportFile`/`mdFile` 为 null、无归档。现传默认 `audit.reportFile()`；`report-history` 与 `cli-and-config` 断言守门。
+- **D1 安全与输入边界**（`0ec1f67`，P1-15 / P2-7 / P3-6）：
+  - dedup PowerShell 回退不再把路径拼进 `-Command`（改 JSON 数据文件 + `-File` 位置参数；含 `$`/反引号/`&`/`;` 的文件名测试通过）；
+  - 非目录扫描根在 `scan`/`--dir`/`dedup` 明确失败（旧实现静默 0 文件/0 组）；
+  - `scan`/MCP/serve/schedule 改用 `--roots-json`（路径含分号不再被拆根；`--roots` 仍兼容）；`--exclude` 去尾斜杠；
+  - `recyclebin.restore` 库层拒绝非 `$I` 前缀 key（只允许回收站列表中的 fallback 条目）；`psDataFile` 改 `wx` + 随机唯一名；`restore.ps1` 唯一名并在执行后清理；`health-run-*` 启动清理过期残留。
+
+> 注入验证：回退 PS 回退拼接、去掉 isDirectory 校验、去掉 `schedule.run` 的 `--report`、去掉 `recyclebin.restore` 前缀校验 → 对应新测试分别变红（均已还原，`cmp` 一致）。
+> 真实环境验证（一次性 Windows Sandbox + v0.11.0 Release 产物）：#3 清空回收站、#5 整理+快捷方式重写+回滚、#8 安装器静默安装/GUI 启动/卸载、#10 计划任务注册/运行/删除、MCP e2e（17 工具）与 hardlink 真实 nlink 1→2→1 全部通过；#9 高 DPI/读屏仍需真人。详见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`。
+
 ### 2026-12-26 v0.11.0 发布后 CI 修复（`0ffaade`、`f9da065`）
 
 #### Fixed
