@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-26 R8 分发与信任准备（`f73f26d`）
+
+#### Added
+- **`scripts/sync-winget.js --dry-run`**：对三份 WinGet 清单执行完整的字段改写与同一套一致性/URL/SHA/日期校验，但**不写任何文件**；用于分发恢复前预览升级（`--version <ver> --sha256 <hex> --date <YYYY-MM-DD> --dry-run`）。同步函数返回 `dryRun:true`，CLI 输出「未写入任何文件」；非法参数/哈希仍被拒绝。`test/winget-manifest.js` 新增 2b 组（函数与 CLI dry-run 不改动三份清单、非法 SHA 仍失败、dry-run 后清单仍内部一致）。
+- **`docs/DISTRIBUTION.md`**：分发渠道状态快照（权威源仍为 `RELEASE-STATUS.json`）与恢复清单——统一前置检查、npm 恢复（权限核验、`npm publish --dry-run` 零写入预演、人工发布/OTP、回填状态、撤回口径）、WinGet 恢复（从 Release 哈希 dry-run 预览 → 同步 → `--check` → 同提交更新 `RELEASE-STATUS` → `winget validate` → 人工 PR → 合并后回填）、代码签名入口与停止条件；明确不自动执行外发动作。
+- **`docs/CODE-SIGNING.md`**：代码签名方案对比（Azure Trusted Signing / OV / EV / 保持不签名）与成本量级（明示未采购、未询价，费用以官方报价为准，不按文档数字下单）、推荐顺序（建议非决定）、接入流程（身份审核、私钥/HSM 保护、构建后签名 + RFC 3161 时间戳、fail-closed、签名后重算哈希、签名门禁与 `SECURITY.md` 来源说明同步）与不做什么。
+- **`installer/winget/PR-CHECKLIST.md`**：人工 PR 提交包——提交前核对（Release 资产可下载、dry-run 确认、`--check`、状态文件一致、临时目录 `winget validate`、不含凭据/隐私）、PR 标题与正文模板、提交路径与提交后回填；`installer/winget/README.md` 同步记录 `--dry-run` 并指向恢复清单/PR 提交包。**清单本身保持 v0.9.0（pending-pr）未改动**，不提交 WinGet PR、不发布 npm、不购买证书。
+- **`docs-consistency` 门禁 P（R8）**：校验 `DISTRIBUTION.md` 必需章节与关键命令/闸门、`CODE-SIGNING.md` 方案/流程/口径、WinGet README 与提交包的一致性，以及 `docs/README.md`/`AGENTS.md` 登记。
+
+> 注入验证：把 `sync-winget.js` 的 `if (o.dryRun)` 改成 `if (false)` → `test/winget-manifest.js` 的 dry-run 断言变红；把 WinGet README 中的 `--dry-run` 改词 → `docs-consistency` 门禁 P 变红（均已还原，`cmp` 一致）。全量 49/49，覆盖率 81.79% / 函数 83.27%。
+
 ### 2026-12-26 R7 用户反馈闭环（`876397b`）
 
 #### Added
