@@ -26,6 +26,7 @@
 | `lib/age.js` / `lib/clean.js` | `--older-than`：duration 解析；mtime+birthtime 任一较新即判否（atime 不参与）；junk-temp 子树年龄展开（全旧才收整目录，混合目录不收）；stale-large/old-files 过滤 | `test/age-clean.js` | **v0.12 注入**：去掉 birthtime 判断 / 关闭展开 / 忽略过滤 → 均变红 |
 | `lib/mcp/tools.js` | `olderThan` 进 `confirmToken` payload；dry-run 展开路径登记进会话账本 | `test/mcp-protocol.js`（A9e） | **v0.12 注入**：payload 丢 `olderThanMs` → A9b 变红；去掉 `ledger.registerPaths` → A9e 变红 |
 | `lib/rules.js` / `lib/clean.js` | 应用缓存规则（Chrome 本地模型 / D3DSCache / NVIDIA DXCache / uv / npm）精确段匹配；`--older-than` 展开项在 whitelist 根目录之下放行 | `test/app-cache-rules.js` | **v0.13 注入**：删 uv 规则 / 放宽 npm 与 uv 条件 / 撤回 underWhitelisted → 均变红 |
+| `lib/programs.js` / `lib/engine-core.js` | 程序使用证据：Prefetch/UserAssist 匹配（高/低置信度）、无证据语义（prefetch-unavailable / no-evidence）、`unused-programs` 只读建议（review，不进清理） | `test/programs-usage.js` | **v0.14 注入**：破坏 `parsePrefetchName` / 去掉 no-evidence 候选 / 禁用 UserAssist 回退 / 去掉引擎 push → 均变红 |
 | `lib/recyclebin.js` | `restore` 拒绝非 `$I` 前缀且不在回收站列表的 key（P3-6） | `test/recyclebin.js`（6d 等行为夹具） | **D1 注入**：去掉前缀校验 → `test/recyclebin.js` 变红 |
 | `lib/recyclebin.js` | fallback `restorable:false`、非绝对原路径拒绝；`$I/$R` 解析与重名改名 | `test/recyclebin.js`（夹具） | 行为断言（不触碰真实回收站） |
 | `lib/restore.js` | `restore.ps1` 唯一临时名 + 执行后清理；还原点失败告警不阻断 | `test/restore.js` | **D1 注入**：不清理 ps1 → 创建后存在断言变红 |

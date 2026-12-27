@@ -1,0 +1,194 @@
+// test/programs-usage.js — v0.14 程序使用证据（lib/programs.js + unused-programs 建议）
+//
+// 覆盖：
+//   1) parsePrefetchName / parseInstallDate / parseRegistryJson / rot13 / parseUserAssistValue /
+//      exeFromUserAssistName 的边界；
+//   2) collectPrefetch 目录夹具（多 .pf 取最新、空目录/不存在 → unavailable）；
+//   3) analyze：Prefetch 高/低置信度匹配、UserAssist 回退、无证据（prefetch-unavailable /
+//      no-evidence）语义——「无数据 ≠ 未使用」；
+//   4) suggestUnusedPrograms：只读建议形状、候选排序、cap 50、无候选/无证据返回 null；
+//   5) 引擎 wiring（stub suggestUnusedPrograms）：scan 报告含该建议、Markdown 表格、execSummary=review；
+//      抛错不影响扫描。
+'use strict';
+require('./_isolate.js');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const programsLib = require('../lib/programs.js');
+const reportLib = require('../lib/report.js');
+const engine = require('../lib/engine.js');
+
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
+function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+
+(async function () {
+  const DAY = programsLib.DAY_MS;
+
+  // ---------------- 1) 纯函数边界 ----------------
+  assert(programsLib.parsePrefetchName('CHROME.EXE-1A2B3C4D.pf') === 'chrome.exe', 'parsePrefetchName 基本');
+  assert(programsLib.parsePrefetchName('notepad.exe-ABCDEF12.PF') === 'notepad.exe', 'parsePrefetchName 大小写');
+  assert(programsLib.parsePrefetchName('foo-bar.exe-1234.pf') === 'foo-bar.exe', '名字含 - 时取最后一个 -');
+  assert(programsLib.parsePrefetchName('x.pf') === null, '无 - → null');
+  assert(programsLib.parsePrefetchName('noext') === null, '非 .pf → null');
+  assert(programsLib.parsePrefetchName('') === null, '空 → null');
+  assert(programsLib.parsePrefetchName('-abc.pf') === null, '- 在开头 → null');
+
+  assert(programsLib.parseInstallDate('20240131') === '2024-01-31', 'InstallDate 正常');
+  assert(programsLib.parseInstallDate('2024-01-31') === null, '带横线 → null');
+  assert(programsLib.parseInstallDate('20241301') === null, '月非法 → null');
+  assert(programsLib.parseInstallDate('') === null && programsLib.parseInstallDate(null) === null, '空 → null');
+
+  const regText = JSON.stringify([
+    { DisplayName: 'App A', DisplayVersion: '1.0', Publisher: 'Pub', InstallDate: '20240131', InstallLocation: 'C:\\AppA', EstimatedSize: 1024 },
+    { DisplayName: '', EstimatedSize: 5 },
+    { DisplayName: 'Sys Comp', SystemComponent: 1 },
+    { DisplayName: 'Child', ParentKeyName: 'Parent' },
+  ]);
+  const reg = programsLib.parseRegistryJson(regText);
+  assert(reg.length === 1 && reg[0].name === 'App A' && reg[0].sizeBytes === 1024 * 1024 &&
+    reg[0].installDate === '2024-01-31' && reg[0].installLocation === 'C:\\AppA', 'parseRegistryJson 过滤与转换：' + JSON.stringify(reg));
+  assert(programsLib.parseRegistryJson(JSON.stringify({ DisplayName: 'One', EstimatedSize: 2 })).length === 1, '单对象 JSON 也兼容');
+  assert(programsLib.parseRegistryJson('not json').length === 0 && programsLib.parseRegistryJson('').length === 0, '坏/空 JSON → []');
+
+  assert(programsLib.rot13('HRZR_EHACNGU') === 'UEME_RUNPATH', 'rot13 已知样例');
+  assert(programsLib.rot13(programsLib.rot13('Abc-Xyz_123')) === 'Abc-Xyz_123', 'rot13 自反');
+
+  // 72 字节 UserAssist 值：offset 4 运行计数 + offset 60 FILETIME 最后运行
+  const t0 = Date.UTC(2026, 0, 1);
+  const ft = BigInt(t0) * 10000n + 116444736000000000n;
+  const uaBuf = Buffer.alloc(72);
+  uaBuf.writeUInt32LE(7, 4);
+  uaBuf.writeBigUInt64LE(ft, 60);
+  const pv = programsLib.parseUserAssistValue(uaBuf.toString('base64'));
+  assert(pv && pv.lastRunMs === t0 && pv.runCount === 7, 'parseUserAssistValue 偏移 60/4：' + JSON.stringify(pv));
+  assert(programsLib.parseUserAssistValue(Buffer.alloc(10).toString('base64')) === null, '过短 → null');
+  assert(programsLib.parseUserAssistValue('') === null, '空 → null');
+
+  assert(programsLib.exeFromUserAssistName('UEME_RUNPATH:C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') === 'chrome.exe', 'exe 名提取');
+  assert(programsLib.exeFromUserAssistName('UEME_RUNPATH:C:\\Tools\\WeChat.EXE') === 'wechat.exe', 'exe 名提取（大写）');
+  assert(programsLib.exeFromUserAssistName('Microsoft.Windows.Explorer') === null, 'UWP 名 → null');
+  assert(programsLib.exeFromUserAssistName('UEME_CTLCUACount:ctor') === null, '非 exe → null');
+
+  // ---------------- 2) collectPrefetch 目录夹具 ----------------
+  {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-prog-pf-'));
+    try {
+      const now = Date.UTC(2026, 5, 1);
+      const f1 = path.join(d, 'FOO.EXE-AAAAAAAA.pf');
+      const f2 = path.join(d, 'FOO.EXE-BBBBBBBB.pf');
+      const f3 = path.join(d, 'BAR.EXE-11111111.pf');
+      fs.writeFileSync(f1, 'x'); fs.writeFileSync(f2, 'x'); fs.writeFileSync(f3, 'x');
+      fs.utimesSync(f1, new Date(now - 10 * DAY), new Date(now - 10 * DAY));
+      fs.utimesSync(f2, new Date(now - 2 * DAY), new Date(now - 2 * DAY));
+      fs.utimesSync(f3, new Date(now - 30 * DAY), new Date(now - 30 * DAY));
+      fs.writeFileSync(path.join(d, 'notes.txt'), 'x');
+      const pf = programsLib.collectPrefetch(d);
+      assert(pf.available === true, '非空目录 available');
+      assert(pf.entries.get('foo.exe').lastRunMs === now - 2 * DAY, '同名多文件应取最新 mtime');
+      assert(pf.entries.get('bar.exe').lastRunMs === now - 30 * DAY, 'bar 取自己的 mtime');
+      assert(pf.entries.size === 2, '只收 .pf（notes.txt 忽略），实际 ' + pf.entries.size);
+      const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-prog-pf-empty-'));
+      assert(programsLib.collectPrefetch(empty).available === false && programsLib.collectPrefetch(empty).reason === 'empty', '空目录 → unavailable/empty');
+      rmrf(empty);
+      assert(programsLib.collectPrefetch(path.join(d, 'nope')).available === false, '不存在目录 → unavailable');
+    } finally { rmrf(d); }
+  }
+
+  // ---------------- 3) analyze：Prefetch + UserAssist + 无证据 ----------------
+  const NOW = Date.UTC(2026, 5, 1);
+  const programs = [
+    { name: 'Google Chrome', version: '1', publisher: 'Google', installDate: '2024-01-01', installLocation: 'C:\\FakeChrome', sizeBytes: 1000 },
+    { name: 'NoMatch App', version: '2', installLocation: 'C:\\FakeNoMatch', sizeBytes: 2000 },
+    { name: 'WeChat', sizeBytes: 500, installLocation: null },
+    { name: 'Recent Tool', installLocation: 'C:\\FakeRecent', sizeBytes: 300 },
+  ];
+  const prefetch = { available: true, entries: new Map([
+    ['chrome.exe', { lastRunMs: NOW - 10 * DAY }],
+    ['wechat.exe', { lastRunMs: NOW - 200 * DAY }],
+    ['recent.exe', { lastRunMs: NOW - 2 * DAY }],
+  ]) };
+  const exeLister = function (dir) {
+    if (dir === 'C:\\FakeChrome') return ['chrome.exe'];
+    if (dir === 'C:\\FakeRecent') return ['recent.exe'];
+    return [];
+  };
+  const res = programsLib.analyze({ programs: programs, prefetch: prefetch, now: NOW, exeLister: exeLister });
+  const by = (r, name) => r.programs.find(function (x) { return x.name === name; });
+  const c = by(res, 'Google Chrome');
+  assert(c.evidence === 'prefetch' && c.confidence === 'high' && c.lastRunDays === 10 && c.candidate === false, 'Chrome：prefetch 高置信度、10 天、非候选：' + JSON.stringify(c));
+  const n = by(res, 'NoMatch App');
+  assert(n.evidence === 'no-evidence' && n.lastRun === null && n.candidate === true, 'NoMatch：no-evidence 仍是候选（无数据 ≠ 未使用）');
+  const w = by(res, 'WeChat');
+  assert(w.evidence === 'prefetch' && w.confidence === 'low' && w.lastRunDays === 200 && w.candidate === true, 'WeChat：显示名回退低置信度、200 天、候选：' + JSON.stringify(w));
+  const rt = by(res, 'Recent Tool');
+  assert(rt.evidence === 'prefetch' && rt.lastRunDays === 2 && rt.candidate === false, 'Recent：非候选');
+
+  // UserAssist 回退（Prefetch 不可用）
+  const ua = new Map([['chrome.exe', { lastRunMs: NOW - 5 * DAY, runCount: 3 }]]);
+  const resUa = programsLib.analyze({ programs: programs, prefetch: { available: false, reason: 'empty', entries: new Map() }, userAssist: ua, now: NOW, exeLister: exeLister });
+  const cUa = by(resUa, 'Google Chrome');
+  assert(cUa.evidence === 'userassist' && cUa.confidence === 'high' && cUa.lastRunDays === 5 && cUa.candidate === false, 'UA 回退：Chrome 有 UA 证据：' + JSON.stringify(cUa));
+  assert(by(resUa, 'NoMatch App').evidence === 'no-evidence' && by(resUa, 'NoMatch App').candidate === true, 'UA 可用时未匹配仍为 no-evidence 候选');
+
+  // 两个来源都没有 → 全 prefetch-unavailable，不出候选
+  const resNone = programsLib.analyze({ programs: programs, prefetch: { available: false, entries: new Map() }, userAssist: new Map(), now: NOW, exeLister: exeLister });
+  assert(resNone.programs.every(function (x) { return x.evidence === 'prefetch-unavailable' && x.candidate === false; }), '无任何证据源 → prefetch-unavailable 且无候选');
+
+  // ---------------- 4) suggestUnusedPrograms ----------------
+  const s = programsLib.suggestUnusedPrograms({ programs: programs, prefetch: prefetch, userAssist: new Map(), now: NOW, exeLister: exeLister });
+  assert(s && s.type === 'unused-programs' && s.estBytes === null && s.risk === 'low', '建议形状：' + JSON.stringify(s && { t: s.type, e: s.estBytes }));
+  assert(s.items.length === 2 && s.items[0].name === 'NoMatch App' && s.items[1].name === 'WeChat', '候选按大小降序：' + JSON.stringify(s.items.map(function (x) { return x.name; })));
+  assert(s.note.indexOf('只读') >= 0 && s.note.indexOf('无数据 ≠ 未使用') >= 0, 'note 必须写清只读与无数据语义');
+  assert(s.items[1].evidence === 'prefetch' && s.items[0].evidence === 'no-evidence', 'items 带 evidence');
+
+  const sRecent = programsLib.suggestUnusedPrograms({ programs: [programs[0], programs[3]], prefetch: prefetch, userAssist: new Map(), now: NOW, exeLister: exeLister });
+  assert(sRecent === null, '全部近期用过 → null');
+  const sNoEv = programsLib.suggestUnusedPrograms({ programs: programs, prefetch: { available: false, entries: new Map() }, userAssist: new Map(), now: NOW, exeLister: exeLister });
+  assert(sNoEv === null, '无证据源 → null');
+
+  // cap 50
+  const many = [];
+  for (let i = 0; i < 60; i++) many.push({ name: 'App ' + i, sizeBytes: 1000 + i });
+  const sMany = programsLib.suggestUnusedPrograms({ programs: many, prefetch: { available: true, entries: new Map([['x.exe', { lastRunMs: NOW }]]) }, userAssist: new Map(), now: NOW, exeLister: function () { return []; } });
+  assert(sMany.items.length === 50 && sMany.note.indexOf('仅列前 50') >= 0, '候选超过 50 应截断并注明，实际 ' + (sMany && sMany.items.length));
+
+  // 注：不再断言 actionForType('unused-programs')==='review'——未知类型默认回落 'review'，
+  // 那会是一条恒真断言（删掉映射也照样绿）。真正的行为断言在下方 execSummary（estBytes null + review）。
+
+  // ---------------- 5) 引擎 wiring（stub） ----------------
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-prog-tree-'));
+  const repFile = path.join(os.tmpdir(), 'dsk-prog-rep-' + process.pid + '-' + Date.now() + '.json');
+  const orig = programsLib.suggestUnusedPrograms;
+  try {
+    fs.writeFileSync(path.join(tree, 'a.txt'), 'x');
+    programsLib.suggestUnusedPrograms = function () {
+      return {
+        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null,
+        items: [{ name: 'Fake App', version: '1.0', publisher: 'P', installDate: '2024-01-01', sizeBytes: 1024, lastRun: '2025-01-01', lastRunDays: 400, evidence: 'prefetch', confidence: 'high' }],
+        note: 'stub',
+      };
+    };
+    const r = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
+    assert(r && r.exitCode === 0, 'scan 应成功，实际 ' + JSON.stringify(r && r.exitCode));
+    const rep = JSON.parse(fs.readFileSync(repFile, 'utf8'));
+    const pu = (rep.suggestions || []).find(function (s2) { return s2.type === 'unused-programs'; });
+    assert(pu && pu.items.length === 1 && pu.items[0].name === 'Fake App', 'scan 报告应纳入 unused-programs 建议');
+    const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
+    assert(md.indexOf('久未使用的程序') >= 0 && md.indexOf('Fake App') >= 0, 'Markdown 应渲染程序表');
+    const es = reportLib.executiveSummary(rep).find(function (x) { return x.type === 'unused-programs'; });
+    assert(es && es.action === 'review' && es.estBytes === null, 'execSummary: review + null 估算');
+
+    programsLib.suggestUnusedPrograms = function () { throw new Error('boom'); };
+    const r2 = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
+    assert(r2 && r2.exitCode === 0, 'suggestUnusedPrograms 抛错不应影响扫描');
+    const rep2 = JSON.parse(fs.readFileSync(repFile, 'utf8'));
+    assert(!(rep2.suggestions || []).some(function (s2) { return s2.type === 'unused-programs'; }), '抛错时应无该建议');
+  } finally {
+    programsLib.suggestUnusedPrograms = orig;
+    rmrf(tree);
+    rmrf(repFile);
+    rmrf(repFile.replace(/\.json$/i, '.md'));
+  }
+
+  console.log('PASS programs-usage.js');
+})().catch(function (e) { console.error(e && e.stack ? e.stack : e); process.exit(1); });

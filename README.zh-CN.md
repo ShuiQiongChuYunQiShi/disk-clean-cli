@@ -282,7 +282,7 @@ disk-clean mcp
 
 | 命令 | 说明 |
 |---|---|
-| `scan [roots...]` | 全盘扫描并给出智能建议（散落目录、重复文件、长期未用大文件、垃圾、空目录）。生成 `report.json` + `report.md`。单个 NTFS 盘符根默认先尝试 MFT 概览预扫（需管理员；任何失败自动降级到纯遍历；概览为粗分类，不作清理决策依据）。可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。 |
+| `scan [roots...]` | 全盘扫描并给出智能建议（散落目录、重复文件、陈旧/老旧大文件、垃圾、空目录、久未使用程序（只读））。生成 `report.json` + `report.md`。单个 NTFS 盘符根默认先尝试 MFT 概览预扫（需管理员；任何失败自动降级到纯遍历；概览为粗分类，不作清理决策依据）。可用 `--no-mft`、`scan.mftPrepass=false`、MCP `mft:false` 或 GUI 复选框关闭。 |
 | `report [file]` | 渲染已保存的报告（终端 + Markdown）。`--history` 列出历史归档（每次扫描自动归档、保留最近 N 份，可用 `retention.reports` 配置；归档为 gzip，读取时自动解压）。 |
 | `organize plan` | 生成整理计划：散落目录 → `<盘符>:\整理区\<分类>\`。`--include-program` 额外加入程序/游戏目录并提示快捷方式修复风险。 |
 | `organize apply [file]` | 执行计划。**默认 dry-run，除非加 `--yes`。** 程序目录必须带 `fixShortcuts`；快捷方式会被重写，回滚时还原。 |
@@ -375,7 +375,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（48 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
+npm test          # 全量测试（49 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
 npm run mcp       # 本地起一个 MCP server
 node scripts/analyze-report.js report.json   # 只读分析报告：「其他」占比、未分类 Top、建议规则
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）

@@ -280,7 +280,7 @@ disk-clean mcp
 
 | Command | Description |
 |---|---|
-| `scan [roots...]` | Full scan with smart suggestions (loose dirs, duplicates, stale large files, junk, empty dirs). Emits `report.json` + `report.md`. On a single NTFS drive root it first tries an MFT overview prepass (needs admin; any failure falls back to pure traversal; overview is coarse and never used for cleanup decisions). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. |
+| `scan [roots...]` | Full scan with smart suggestions (loose dirs, duplicates, stale/old large files, junk, empty dirs, unused programs (read-only)). Emits `report.json` + `report.md`. On a single NTFS drive root it first tries an MFT overview prepass (needs admin; any failure falls back to pure traversal; overview is coarse and never used for cleanup decisions). Disable with `--no-mft`, `scan.mftPrepass=false`, MCP `mft:false`, or the GUI checkbox. |
 | `report [file]` | Render a saved report (terminal + Markdown). `--history` lists the archived reports (every scan is archived and the most recent N are kept, configurable via `retention.reports`; archives are gzip and are read back transparently). |
 | `organize plan` | Generate organize plan: loose dirs → `<drive>:\整理区\<category>\`. `--include-program` adds program/game dirs with a shortcut-fix warning. |
 | `organize apply [file]` | Execute a plan. **Dry-run unless `--yes`.** Program dirs require `fixShortcuts`; shortcuts are rewritten and restored on rollback. |
@@ -374,7 +374,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (48 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (49 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 node scripts/analyze-report.js report.json   # read-only: "Other" share, uncategorized top, rule suggestions
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
