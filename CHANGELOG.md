@@ -13,6 +13,21 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.16.0 安全与正确性收口（5 条 P1 修复，`cfbd490`）
+
+#### Fixed
+- **MFT 盘符形态统一（P1-1）**：`lib/mftscan.js` 的 `scan()` 入口把 `drive` 收敛为 `driveKey`（`C:`）→ `openVolume`/`usn`/`deriveResult`/`tryIncremental`/`makeMeta` 全链路一致；`topDirs`/`dirsFull` 拼接改用 `topFilePath`（不再出现 `C:\\Users` 双反斜杠）。修复引擎 `scan C:` 经 `drives.normalizeRoot` 传入 `C:\`、与 `meta.drive='C:'` 交叉校验不等导致无变更也回退全量的问题。行为变化：`overview.drive` 由 `C:\` 收敛为 `C:`；旧快照因盘符不一致首次回退全量并重建（安全）。
+- **GUI 可执行摘要链路（P1-2）**：`/api/scan/status` 与 `/api/reports?file=` 响应增加与 `lib/report.js` 同源的 `execSummary`（`/api/report` 原有）；`gui/web/boot.js`、`gui/web/home-scan.js`（reloadReport/历史加载）透传 `execSummary`；摘要表新增「风险」列（i18n `rep.execColRisk` zh/en 成对）。此前三条 GUI 路径均不显示 `#execSummaryCard`，V10 的承诺实际未接线。
+- **无报告清空回收站（P1-3）**：`lib/worker-tasks.js` 的 `clean` 任务仅对非 `recycle-bin` 类型要求报告 → MCP/GUI 无报告清空回收站不再在 worker 层失败（与 `clean.validate`/MCP handler/serve 契约一致）。
+- **垃圾规则位置锚 + Edge 缓存（P1-4）**：`lib/rules.js` 13 条 `JUNK_RULES` 改为位置锚定（`users,<用户名>,appdata,(local|roaming|locallow)` 连续链；`windows` 卷根下的 Temp/Prefetch/SoftwareDistribution；`$recycle.bin`/`windows.old` 在 `segs[0]`）；浏览器缓存规则支持标准 `Microsoft\Edge\...\Cache`（`microsoft`+`edge`）。行为变化：`D:\projects\d3dscache`、`D:\backup\appdata\npm-cache` 等非标准位置不再命中（垃圾识别更窄、宁缺勿误）。
+- **清理度量同源（P1-6）**：`lib/clean.js` 新增 `measurePathBytes`（递归统计目录、跳过 symlink、上限 50 万项，不完整时返回/审计 `freedBytesPartial:true`），`execute` 的 `sizeBefore` 对目录递归统计 → 目录型 junk-temp 的 `freedBytes` 不再恒为 0；`lib/engine-core.js` 的 `junkPaths` 改为按根累计字节，`junk-temp` 建议新增 `pathItems:[{path,bytes}]`，`clean.validate` 的 `estBytes` 按传入 paths 对应的 `pathItems` 求和（旧报告无 `pathItems` 时回退 `items` 之和）。
+
+#### Tests
+- `test/mft-cache.js` §5b（`scan('D:\\')` 缓存命中、`drive` 收敛、`topDirs`/`dirsFull`/`topFiles` 无双反斜杠）；`test/gui-e2e.js` 三路径 `#execSummaryCard` 与风险列；`test/serve-integration.js` 三接口 `execSummary` + 无报告 recycle-bin dry-run；`test/task-runner.js` worker 无报告 recycle-bin；`test/mcp-protocol.js` A0 无报告 recycle-bin；`test/app-cache-rules.js` 位置锚反例/系统正例/Edge 正例 + `pathItems`；`test/clean-safety.js` 13c（`measurePathBytes`、estBytes 同源、旧报告回退、注入 runPS 的目录 freedBytes）。
+- `docs/BRANCH-MATRIX.md` 新增/更新 5 行；`npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 82.94%（函数 84.53%）。
+
+> 注入验证：去掉 `mftscan` 入口 `drive = driveKey` → §5b 变红；`boot.js` 不传 `execSummary` → gui-e2e 启动断言变红；worker 恢复无条件 `if (!rep)` → task-runner 变红；D3DSCache 规则改回全局段匹配 → 项目目录反例变红；`sizeBefore` 退回仅文件 → freedBytes 断言变红；禁用 pathItems 分支 → estBytes 断言变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-27 v0.15.0 MFT 正确性（USA fixup 根因）+ 扫描性能（`3ccbf49`）
 
 #### Fixed
