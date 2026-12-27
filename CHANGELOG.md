@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.13.0 应用缓存规则包（`221823a`）
+
+#### Added
+- **`lib/rules.js` 新增 5 条应用缓存 `JUNK_RULES`（精确段匹配，宁缺勿误）**：`Chrome 本地模型`（chrome + optguideondevicemodel）、`DirectX 着色器缓存`（d3dscache）、`NVIDIA 着色器缓存`（nvidia + dxcache，含 PerDriverVersion\DXCache）、`uv 缓存`（appdata + uv + cache）、`npm 缓存`（appdata + npm-cache）。`JUNK_TEMP_LABELS` 升为规则单源（从 engine-core 迁到 rules.js），新增 label 自动进入 junk-temp 建议。
+- **有意不纳入**：ProgramData 下的 LGHUB cache 与 NVIDIA 更新包——`lib/guard.js` 把 `\programdata\` 列为受保护段，加入规则只会产生永远被 guard 过滤的不可达候选；按 AGENTS 权限边界不改 guard，留作人工清理（案例文档已记录）。
+- **`lib/clean.js` 修复**：`--older-than` 展开出的候选若位于「白名单根目录之下」也放行（D3DSCache / OptGuideOnDeviceModel / npm-cache 等根目录名不含 temp 段；旧判定只看精确白名单或 temp 段，会误拒这些缓存的年龄展开）。
+- **测试**：新套件 `test/app-cache-rules.js`（每条正例、9 条反例、junkRootFor 根目录、JUNK_TEMP_LABELS 一致性、合成树扫描、非 temp 段缓存根的 `--older-than`）；注册 `_suites.js`，README 中英套件数 47→48、SAFETY 计数 51/51、BRANCH-MATRIX 与案例文档同步。
+
+> 注入验证：删 uv 规则 → `test/app-cache-rules.js` 变红；放宽 npm 规则 → 变红；去掉 uv 的 appdata 条件 → 反例变红；撤回 clean 的 underWhitelisted 放行 → 变红（均已还原，`cmp` 一致）。`npm run check` PASS；`node test/all.js` 51/51（48 套件 + 3 项）；`npm run coverage:check` PASS 82.14%（函数 83.83%）。
+
 ### 2026-12-27 v0.12.0 按年龄清理（`70fd88c`，案例 `95fe224`）
 
 #### Added
