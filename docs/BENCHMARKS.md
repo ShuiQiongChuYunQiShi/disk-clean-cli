@@ -1,6 +1,6 @@
 # 性能基准库（BENCHMARKS）
 
-> 文档状态：现行 ｜ 最后校验 2026-12-26
+> 文档状态：现行 ｜ 最后校验 2026-12-27
 
 > 目标（L3）：把“MFT 更快 / 引擎够快”从说法变成**可复现的命令与留档数据**。
 > **不是 CI 计时门禁**：耗时受机器、磁盘、缓存与后台负载影响；CI 只验证脚本结果正确性
@@ -68,6 +68,18 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 | `dedup.scan` 4096 文件（无候选） | 41.7 ms | 59.1 ms | 全局信号量（≤16）替代嵌套 pool |
 
 > 这些数字来自隔离临时树，不代表所有磁盘/目录结构；需要新的对比时按 §1 的方法重跑并追加记录。
+
+### 2.3 微基准快照（2026-12-27，v0.15：walk 去掉每目录 realpath）
+
+环境：同 §2.1（Windows x64 / Node v22.21.1）；真实目录 `C:\Windows\WinSxS`（107,503 文件 / 72,197 目录 / 13.76 GB）。`engine.run(['--roots', dir, '--no-mft'])` 实测（同一进程两次）：
+
+| 场景 | 改造前 | 改造后 | 说明 |
+|---|---|---|---|
+| `walk` WinSxS（两次） | 4838 ms / 4793 ms | 4328 ms / 4353 ms | 约 −10%：`processDir` 不再每目录调用 `fsp.realpath` 做 visited 键（junction/symlink 已按 `dirent.isSymbolicLink()` 跳过，不会成环；多根/重复入队仍按归一化字符串去重） |
+
+另记（只读实测，2026-12-27，C: 盘）：
+- `mftscan C: --refresh`（应用 USA fixup 后）：25.3s，2,467,218 文件 / 1,004,472 目录 / 292 GB，无 warnings、`runlistTruncated=false`；随后 `mftscan C:` 走增量（重放 3,559 条变更）15.5s，再跑 15.9s——不再出现旧版 743 万条 `header-record-number-mismatch` 回退。
+- 同机 `walk` `AppData\Local`：968,293 文件 / 646,242 目录 / 158.6s——小文件密集目录的吞吐远低于 WinSxS（磁盘/目录结构差异），不作为回归门禁。
 
 ## 3. 与安全/发布的关系
 

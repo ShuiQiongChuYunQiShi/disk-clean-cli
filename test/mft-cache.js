@@ -678,7 +678,179 @@ try {
     n++;
   }
 
-  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警）');
+  // ================= 11. v0.15：USA fixup / 短读 / 记录号校验 / ATTRIBUTE_LIST 扩展 DATA =================
+  {
+    // 11a. applyFixup：扇区末 2 字节存的是 USN，真实字节在 USA 数组里
+    {
+      const b = Buffer.alloc(1024, 0);
+      b.write('FILE', 0, 'ascii');
+      b.writeUInt16LE(48, 4);   // usaOff
+      b.writeUInt16LE(3, 6);    // usaCnt = 1 USN + 2 扇区
+      b.writeUInt16LE(0x1f62, 48);        // USN
+      b.writeUInt16LE(0x1100, 50);        // 扇区 0 真实末尾 2 字节
+      b.writeUInt16LE(0x0000, 52);        // 扇区 1 真实末尾 2 字节
+      b.writeUInt16LE(0x1f62, 510);
+      b.writeUInt16LE(0x1f62, 1022);
+      assert(mft.applyFixup(b) === true, 'applyFixup 应成功');
+      assert(b.readUInt16LE(510) === 0x1100 && b.readUInt16LE(1022) === 0x0000,
+        'fixup 应还原扇区末 2 字节，实际 ' + b.readUInt16LE(510).toString(16) + '/' + b.readUInt16LE(1022).toString(16));
+      const bad = Buffer.from(b);
+      bad.writeUInt16LE(0x1f62, 510);       // 510 改回 USN（≠ 新 USN）
+      bad.writeUInt16LE(0x7777, 48);        // 新 USN 与扇区尾不符
+      assert(mft.applyFixup(bad) === false, '扇区尾与 USN 不符应返回 false');
+      const noUsa = Buffer.alloc(1024, 0);
+      noUsa.write('FILE', 0, 'ascii');
+      assert(mft.applyFixup(noUsa) === true, '没有 USA 字段的记录应原样通过');
+    }
+
+    // 11b. parseRunsInfo 应用 fixup：runlist 长度压在 510-511（与真实 C: 盘同款场景）
+    {
+      const b = Buffer.alloc(1024, 0);
+      b.write('FILE', 0, 'ascii');
+      b.writeUInt16LE(48, 4); b.writeUInt16LE(3, 6);
+      b.writeUInt16LE(0x1f62, 48); b.writeUInt16LE(0x1100, 50); b.writeUInt16LE(0, 52);
+      b.writeUInt16LE(445, 20);               // firstAttr → DATA 属性起始 445，使 runlist 长度落在 510-511
+      b.writeUInt32LE(0x80, 445);
+      b.writeUInt32LE(72, 449);
+      b.writeUInt8(1, 453);                   // nonResident
+      b.writeBigUInt64LE(0n, 445 + 16);       // startVcn 0
+      b.writeBigUInt64LE(4351n, 445 + 24);    // lastVcn 4351（= 4352 簇 - 1）
+      b.writeUInt16LE(64, 445 + 32);          // runOff
+      b.writeUInt8(0x32, 509);                // header: lenBytes=2, offBytes=3
+      b.writeUInt8(0x62, 510); b.writeUInt8(0x1f, 511);   // 磁盘上被 USN 0x1f62 覆盖
+      b.writeUInt8(0x04, 512); b.writeUInt8(0, 513); b.writeUInt8(0, 514); // lcn 4
+      b.writeUInt8(0, 515);                   // 终止符
+      b.writeUInt32LE(0xFFFFFFFF, 517);
+      b.writeUInt16LE(0x1f62, 1022);
+      const info = mft.parseRunsInfo(b);
+      assert(info.fixupOk === true && info.runs.length === 1 && info.runs[0].lenClusters === 4352 &&
+        info.vcnMismatch === false && info.runs[0].lcn === 4,
+        'fixup 后 runlist 长度应还原为 4352 且 vcnMismatch=false：' + JSON.stringify(info));
+      const b2 = Buffer.from(b);
+      b2.writeUInt16LE(0, 510);               // 扇区尾与 USN 不符
+      const info2 = mft.parseRunsInfo(b2);
+      assert(info2.fixupOk === false && info2.runs.length === 0, 'fixup 失败必须返回 fixupOk:false 且无 runs');
+    }
+
+    // 11c. readChunksWithCancel：短读续读与计数
+    {
+      const chunks = [];
+      const st = mft.readChunksWithCancel({}, 4, function (offset, want) {
+        if (offset === 0) return Math.min(want, 3584);   // 第一次短读 3.5 条记录（消耗 3 条）
+        return Math.min(want, 1024);
+      }, function (n) { chunks.push(n); });
+      assert(chunks.length === 2 && chunks[0] === 3584 && chunks[1] === 1024, '短读后应推进消费量并续读剩余：' + JSON.stringify(chunks));
+      assert(st.shortReads === 1, 'shortReads 应为 1，实际 ' + st.shortReads);
+      const st0 = mft.readChunksWithCancel({}, 4, function () { return 0; }, function () {});
+      assert(st0.zeroReads === 1, '零读应计数并停止');
+      const stHalf = mft.readChunksWithCancel({}, 4, function () { return 512; }, function () {});
+      assert(stHalf.shortReads === 1 && stHalf.zeroReads === 0, '短读到不足一条记录应停止');
+    }
+
+    function fakeImage(sizeClusters) { return Buffer.alloc(sizeClusters * CLUSTER, 0); }
+    function fakeReadFrom(buf) {
+      return function (fd, b, off, len, pos) {
+        if (pos < 0 || pos >= buf.length) return 0;
+        const n = Math.min(len, buf.length - pos);
+        buf.copy(b, off, pos, pos + n);
+        return n;
+      };
+    }
+    const MFT_LCN2 = 10;
+    const MFT_OFF2 = MFT_LCN2 * CLUSTER;
+
+    // 11d. readAllRecords：记录号与槽位不符应跳过并计数（不静默错位）
+    {
+      const vol2 = { fd: 1, bps: BPS, spc: SPC, clusterSize: CLUSTER, mftOff: MFT_OFF2, volumeBytes: 64 * CLUSTER };
+      const imgBuf = fakeImage(64);
+      mkRecord({ recNo: 0, run: { lcn: MFT_LCN2, clusters: 1 } }).copy(imgBuf, MFT_OFF2); // 1 簇 = 4 个槽位
+      mkRecord({ recNo: 1, name: 'a.txt', run: { lcn: 40, clusters: 1 } }).copy(imgBuf, MFT_OFF2 + 1024);
+      const badRec = mkRecord({ recNo: 2, name: 'b.txt', run: { lcn: 41, clusters: 1 } });
+      badRec.writeUInt32LE(99, 44); // header recNo 与槽位 2 不符
+      badRec.copy(imgBuf, MFT_OFF2 + 2048);
+      mkRecord({ recNo: 3, name: 'c.txt', run: { lcn: 42, clusters: 1 } }).copy(imgBuf, MFT_OFF2 + 3072);
+      const r = mft.readAllRecords(vol2, {}, fakeReadFrom(imgBuf));
+      assert(r.recs.size === 2 && !r.recs.has(2) && r.recs.has(1) && r.recs.has(3),
+        'recNo 不符的记录必须跳过（只剩 1、3）：size=' + r.recs.size + ' has2=' + r.recs.has(2));
+      assert(r.readStats.recordMismatch === 1, 'recordMismatch 应为 1，实际 ' + r.readStats.recordMismatch);
+      assert(r.runlistTruncated === false, '正常 run 不应截断');
+    }
+
+    // 11e. ATTRIBUTE_LIST 扩展 DATA extent 合并（VCN 1..2 在扩展记录 2 指向的另一个 LCN）
+    {
+      const totalClusters = 200;
+      const imgBuf = fakeImage(totalClusters);
+      const vol3 = { fd: 1, bps: BPS, spc: SPC, clusterSize: CLUSTER, mftOff: MFT_OFF2, volumeBytes: totalClusters * CLUSTER };
+      // rec0：DATA 第一段 VCN 0（1 簇 @ MFT_LCN2）+ ATTRIBUTE_LIST（resident，2 条 DATA 项）
+      const rec0 = Buffer.alloc(1024, 0);
+      rec0.write('FILE', 0, 'ascii');
+      rec0.writeUInt16LE(0x38, 20);
+      rec0.writeUInt16LE(1, 22);
+      let off = 0x38;
+      rec0.writeUInt32LE(0x80, off);
+      rec0.writeUInt32LE(72, off + 4);
+      rec0.writeUInt8(1, off + 8);
+      rec0.writeUInt16LE(64, off + 32);
+      rec0.writeBigUInt64LE(0n, off + 16);
+      rec0.writeBigUInt64LE(0n, off + 24);
+      rec0.writeBigUInt64LE(BigInt(CLUSTER), off + 40);
+      rec0.writeBigUInt64LE(BigInt(CLUSTER), off + 48);
+      rec0.writeUInt8(0x11, off + 64); rec0.writeUInt8(1, off + 65); rec0.writeUInt8(MFT_LCN2, off + 66); rec0.writeUInt8(0, off + 67);
+      off += 72;
+      const vLen = 64;
+      const aLen = align8(24 + vLen);
+      rec0.writeUInt32LE(0x20, off);
+      rec0.writeUInt32LE(aLen, off + 4);
+      rec0.writeUInt8(0, off + 8);
+      rec0.writeUInt32LE(vLen, off + 16);
+      rec0.writeUInt16LE(24, off + 20);
+      const vp = off + 24;
+      rec0.writeUInt32LE(0x80, vp); rec0.writeUInt16LE(32, vp + 4); rec0.writeUInt16LE(26, vp + 6);
+      rec0.writeBigUInt64LE(0n, vp + 8); rec0.writeBigUInt64LE(0n, vp + 16); rec0.writeUInt16LE(6, vp + 24);
+      rec0.writeUInt32LE(0x80, vp + 32); rec0.writeUInt16LE(32, vp + 36); rec0.writeUInt16LE(26, vp + 38);
+      rec0.writeBigUInt64LE(1n, vp + 40); rec0.writeBigUInt64LE(2n, vp + 48); rec0.writeUInt16LE(7, vp + 56);
+      off += aLen;
+      rec0.writeUInt32LE(0xFFFFFFFF, off);
+      rec0.copy(imgBuf, MFT_OFF2);
+      // slot 2 = 扩展记录：DATA startVcn 1 lastVcn 2，2 簇 @ LCN 100
+      const ext = Buffer.alloc(1024, 0);
+      ext.write('FILE', 0, 'ascii');
+      ext.writeUInt16LE(0x38, 20);
+      ext.writeUInt16LE(1, 22);
+      ext.writeUInt32LE(2, 44);
+      let eo = 0x38;
+      ext.writeUInt32LE(0x80, eo);
+      ext.writeUInt32LE(72, eo + 4);
+      ext.writeUInt8(1, eo + 8);
+      ext.writeUInt16LE(64, eo + 32);
+      ext.writeBigUInt64LE(1n, eo + 16);
+      ext.writeBigUInt64LE(2n, eo + 24);
+      ext.writeBigUInt64LE(BigInt(2 * CLUSTER), eo + 40);
+      ext.writeBigUInt64LE(BigInt(2 * CLUSTER), eo + 48);
+      ext.writeUInt8(0x11, eo + 64); ext.writeUInt8(2, eo + 65); ext.writeUInt8(100, eo + 66); ext.writeUInt8(0, eo + 67);
+      eo += 72;
+      ext.writeUInt32LE(0xFFFFFFFF, eo);
+      ext.copy(imgBuf, MFT_OFF2 + 2 * 1024);
+      // 文件记录：slot 3 @ base（LCN MFT_LCN2），slot 5 @ 扩展 VCN1（LCN 100），slot 10 @ 扩展 VCN2（LCN 101）
+      mkRecord({ recNo: 3, name: 'fileA.txt', run: { lcn: 120, clusters: 1 } }).copy(imgBuf, MFT_OFF2 + 3 * 1024);
+      mkRecord({ recNo: 5, name: 'fileB.txt', run: { lcn: 121, clusters: 1 } }).copy(imgBuf, 100 * CLUSTER + (5 - 4) * 1024);
+      mkRecord({ recNo: 10, name: 'fileC.txt', run: { lcn: 122, clusters: 1 } }).copy(imgBuf, 101 * CLUSTER + (10 - 8) * 1024);
+      const r = mft.readAllRecords(vol3, {}, fakeReadFrom(imgBuf));
+      assert(r.runlistTruncated === false, '可解析的 ATTRIBUTE_LIST 不应再告警截断');
+      assert(r.recs.has(3) && r.recs.has(5) && r.recs.has(10),
+        '扩展 extent 中的记录应被读到：' + JSON.stringify(Array.from(r.recs.keys()).sort()));
+      assert(r.recs.get(5).name === 'fileB.txt' && r.recs.get(10).name === 'fileC.txt', '扩展记录文件名应正确');
+      assert(r.readStats.recordMismatch === 0, '记录号与槽位一致，实际 mismatch=' + r.readStats.recordMismatch);
+      // 扩展记录的 startVcn 与 ATTRIBUTE_LIST 声明不一致 → 保守告警截断
+      const extBad = Buffer.from(imgBuf);
+      extBad.writeBigUInt64LE(5n, MFT_OFF2 + 2 * 1024 + 0x38 + 16);
+      const rb = mft.readAllRecords(vol3, {}, fakeReadFrom(extBad));
+      assert(rb.runlistTruncated === true, '扩展 extent 不匹配必须保守告警截断');
+    }
+    n++;
+  }
+
+  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警/v0.15 fixup+短读+记录号+扩展 extent）');
 } finally {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }

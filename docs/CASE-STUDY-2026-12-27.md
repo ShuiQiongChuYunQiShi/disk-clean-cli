@@ -61,7 +61,7 @@
 | **v0.12.0** | 缺口 2、4 | `lib/age.js`（duration + mtime/birthtime 判定，atime 不参与）；`old-files` 建议 + 年龄分桶；`clean --older-than`（junk-temp 按子树年龄展开、stale-large/old-files 过滤）；junk-temp 候选改「垃圾根目录」；CLI/MCP/GUI 接入 |
 | **v0.13.0** | 缺口 3 | 应用缓存规则包：AppData 下 5 类（Chrome 本地模型 / D3DSCache / NVIDIA DXCache / uv / npm 缓存）精确段匹配 + 反例测试；ProgramData 下的 LGHUB / NVIDIA 更新包因 guard 保护 `\programdata\` 不纳入可清理规则（留作人工清理） |
 | **v0.14.0** | 缺口 4 | 程序使用证据（只读）：注册表卸载项 + Prefetch 最后运行时间，另加 UserAssist 回退（本机 Prefetch 目录为空时仍可用）→ `unused-programs` 建议（只列不删；无数据 ≠ 未使用） |
-| **v0.15.0** | 缺口 1 | MFT 正确性（ATTRIBUTE_LIST/runlist、记录校验、短读告警）+ walk 扫描性能诊断与优化 |
+| **v0.15.0** | 缺口 1 | **真凶是 NTFS USA fixup 未应用**（$MFT record 0 的 runlist 长度字段压在 510–511，被 USN 覆盖成 8034，真实 4352 → 映射偏移 3682 簇）：新增 fixup 还原 + ATTRIBUTE_LIST 扩展 DATA extent 合并 + 记录号/短读校验告警 + 缓存格式升 v2；walk 去掉每目录 `realpath`（WinSxS 实测 −10%） |
 
 ## 五、方法与证据
 
