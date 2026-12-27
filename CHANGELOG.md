@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.14.0 程序使用证据（只读，`09f02ad`）
+
+#### Added
+- **`lib/programs.js`**：程序使用证据的只读分析。证据源：① 注册表卸载项（HKLM 64/32 + HKCU：DisplayName / DisplayVersion / Publisher / InstallDate / InstallLocation / EstimatedSize，PowerShell UTF-8 JSON，失败降级为空）；② **Prefetch**（`%SystemRoot%\Prefetch\*.pf` 文件名 → exe；mtime=最后运行、birthtime=首次运行；目录为空/不可读 → `unavailable`）；③ **UserAssist 回退**（`HKCU\...\Explorer\UserAssist\{GUID}\Count`：值名 ROT13 解码、72 字节值偏移 60 的 FILETIME=最后运行、偏移 4=运行计数）——本机实测 Prefetch 目录为空（Win11 常见），UserAssist 有 60 个 exe 记录。匹配两档：InstallLocation 顶层 `.exe` 名一致（high）/ 显示名去符号包含 exe 基名且非通用名（low）；都匹配不上记 `no-evidence`（**无数据 ≠ 未使用**）。60 秒进程内缓存，避免 GUI 反复扫描重复 spawn PowerShell。
+- **`lib/engine-core.js`**：`--suggest` 模式追加只读建议 `unused-programs`（`risk:'low'`、`estBytes:null`、items ≤50 按大小降序：name/version/publisher/installDate/sizeBytes/lastRun/lastRunDays/evidence/confidence；note 写明只读不卸载、依据与「无数据 ≠ 未使用」）；外层 try/catch，采集失败不影响扫描；Markdown 报告渲染程序表（中英）。
+- **`lib/report.js`**：`ACTION_BY_TYPE['unused-programs'] = 'review'`（只列不删，不进入任何清理类型）。
+- **测试**：新套件 `test/programs-usage.js`（parsePrefetchName / parseInstallDate / parseRegistryJson / rot13 / parseUserAssistValue / exeFromUserAssistName 边界；collectPrefetch 夹具；analyze 的 Prefetch 高/低置信度、UserAssist 回退、无证据语义；suggest 的候选排序/cap 50/无候选 null；引擎 wiring stub：报告含建议、Markdown 表、抛错不影响扫描）；注册 `_suites.js`，README 中英套件数 48→49、SAFETY 计数 52/52、BRANCH-MATRIX 与案例文档同步。
+
+> 注入验证：破坏 `parsePrefetchName` → `test/programs-usage.js` 变红；去掉 no-evidence 候选 → 变红；禁用 UserAssist 回退 → 变红；去掉引擎 push → 变红（均已还原，`cmp` 一致）。`npm run check` PASS；`node test/all.js` 52/52（49 套件 + 3 项）；`npm run coverage:check` PASS 82.65%（函数 84.27%）。只读实测：本机 `suggestUnusedPrograms()` 返回 50 条候选（约 1.4s，含 UserAssist 命中如 Ollama lastRun 2026-06-25 与大量 no-evidence）。
+
 ### 2026-12-27 v0.13.0 应用缓存规则包（`221823a`）
 
 #### Added
