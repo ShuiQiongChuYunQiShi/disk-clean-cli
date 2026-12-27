@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.17.0 门禁与文档治理（`443c2a8`）
+
+#### Fixed
+- **CI 必需步骤防绕过（`test/ci-workflow.js`，P2-9）**：新增 `splitStepBlocks`/`blockBypass` —— 把 build.yml 的 steps 切成块，对 12 个必需步骤逐块断言无 `continue-on-error: true`、无 `if: false`；必需步骤块仅允许两条 attest 步骤既有的 tag/dispatch `if:` 白名单；并加合成 YAML 自检防止门禁恒真。
+- **覆盖率关键模块补登记（`scripts/coverage.js`，P2-11）**：`KEY_FILES` 新增 `lib/age.js` 85、`lib/programs.js` 85、`lib/mcp/ledger.js` 85、`lib/mcp/job-store.js` 85（实测 97–99%）；`docs/COVERAGE-BASELINE.md` 阈值表与校准记录同步（补 v0.12–v0.15 与 v0.16–v0.17 两行）。
+- **AGENTS 文档地图门禁（`test/docs-consistency.js`，J2）**：解析 `docs/README.md` 的「快照」「历史 / 归档」表，断言其中全部 .md（除示例 `demo-report.md`）出现在 `AGENTS.md` 文档地图；`AGENTS.md` 补登 `CASE-STUDY-2026-12-27.md`、`COMPREHENSIVE-REVIEW-2026-12-27.md`，最后校验日期更新。
+- **文档/注释漂移修正**：`CHANGELOG.md` v0.12 条目更正 `rules.DEFAULTS` 实际字段名为 `OLD_MS` / `OLD_MIN`（`config.DEFAULT_CONFIG.thresholds` 才是 `oldMinDays` / `oldMinBytes`）；`ROADMAP.md` 两处「零依赖」表述改为「无第三方运行时依赖/外部依赖」（v0.9.0 起有 jpeg-js/pngjs 两个纯 JS 依赖）；README 中英「最新复盘」链接指向 `docs/COMPREHENSIVE-REVIEW-2026-12-27.md`；`docs/ROADMAP-REVIEW-2026-12-26.md` 的 `docs/ROADMAP.md` 引用改为 `../ROADMAP.md`；`lib/rules.js` 头注释移除已不存在的 `scripts/sync-rules.ps1`；`lib/quota.js` 移除未消费的 `allDirs` 参数；`lib/clean.js` 移除未使用的 `BS`。
+
+> 注入验证：给 `Test suite + coverage gate` 步骤块加 `continue-on-error: true` → `test/ci-workflow.js` 变红；把 `AGENTS.md` 的 `CASE-STUDY-2026-12-27.md` 改名 → `test/docs-consistency.js` 变红（均已还原，`cmp` 一致）。`npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 82.98%（函数 84.62%）。
+
 ### 2026-12-27 v0.16.0 安全与正确性收口（5 条 P1 修复，`cfbd490`）
 
 #### Fixed
