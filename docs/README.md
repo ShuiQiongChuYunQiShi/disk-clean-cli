@@ -47,6 +47,7 @@
 | [PLAN-v0.7.md](PLAN-v0.7.md) | v0.7 迭代计划 | 已完成 |
 | [SOP-UPGRADE-PLAN.md](SOP-UPGRADE-PLAN.md) | 流程约束升级记录 | 历史 |
 | [COMPETITIVE-ANALYSIS-2026-11-12.md](COMPETITIVE-ANALYSIS-2026-11-12.md) | 2026-11-12 竞品分析 | 数据快照；最新见 DIRECTION-REVIEW |
+| [CASE-STUDY-2026-12-27.md](CASE-STUDY-2026-12-27.md) | 2026-12-27 真实 C 盘清理复盘（97.1%→82.1%，约 +75 GB；暴露 4 个产品缺口） | 案例素材；缺口已映射到 v0.12.0–v0.15.0 |
 | [demo-report.md](demo-report.md) / [demo-scan.txt](demo-scan.txt) | 示例输出 | 展示用 |
 
 ## 版本快照（按版本，不可回改）
