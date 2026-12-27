@@ -168,6 +168,10 @@ async function main() {
   assert(/尚无扫描报告/.test(noReport.error) && /disk_scan/.test(noReport.error), 'A0 disk_report 无报告时给出提示');
   const noReportClean = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp' } }));
   assert(/尚无扫描报告/.test(noReportClean.error), 'A0 disk_clean 无报告时拒绝');
+  // P1-3：清空回收站不依赖报告（无报告也必须可用；dry-run 只读回收站规模，不执行清空）
+  const noReportRb = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'recycle-bin' } }));
+  assert(noReportRb.ok === true && noReportRb.dryRun === true && noReportRb.irreversible === true && typeof noReportRb.confirmToken === 'string',
+    'A0 无报告清空回收站 dry-run 应成功并签发 token（P1-3）');
 
   // A1. initialize 握手
   const init = await h.rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '0' } });

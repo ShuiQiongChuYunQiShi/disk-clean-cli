@@ -204,6 +204,14 @@ async function main() {
       const c = await taskRunner.runTask('clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true, reportPath: auditLib.reportFile() });
       assert(c && c.ok === true && c.dryRun === true, 'worker clean dry-run 应成功：' + JSON.stringify(c));
       assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
+      // P1-3：无报告时清空回收站 dry-run 必须成功（worker 不得要求报告）；仅预览，不执行真实清空
+      try { fs.unlinkSync(auditLib.reportFile()); } catch (e) { /* ignore */ }
+      const rbNoRep = await taskRunner.runTask('clean', { type: 'recycle-bin', paths: [], dryRun: true, reportPath: auditLib.reportFile() });
+      assert(rbNoRep && rbNoRep.ok === true && rbNoRep.dryRun === true && rbNoRep.irreversible === true,
+        'worker clean 无报告清空回收站 dry-run 应成功（P1-3）：' + JSON.stringify(rbNoRep));
+      const cleanNoRep = await taskRunner.runTask('clean', { type: 'empty-dirs', paths: [], dryRun: true, reportPath: auditLib.reportFile() });
+      assert(cleanNoRep && cleanNoRep.ok === false && /扫描报告/.test(cleanNoRep.error || ''),
+        'worker clean 无报告非 recycle-bin 仍应报错：' + JSON.stringify(cleanNoRep));
 
       // organizeApply：源不在扫描根 → 在移动前被拒绝；organizeRollback：无记录 → 明确失败
       const orgBad = await taskRunner.runTask('organizeApply', { items: [{ src: path.join(dir, 'loose'), dst: 'C:\\整理区\\其他\\loose', bytes: 0, kind: 'dir' }], roots: [path.join(dir, 'other-root')] });

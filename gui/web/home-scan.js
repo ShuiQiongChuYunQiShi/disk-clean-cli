@@ -316,7 +316,7 @@
     })();
 
     // 可执行摘要：服务端用 lib/report.js 统一派生（与 CLI/Markdown/HTML 同一函数）。
-    // 历史归档响应不带该字段，此时不显示（不从前端重新推导，避免两套口径）。
+    // P1-2：/api/report、/api/scan/status 与历史归档响应都带 execSummary；前端只展示、不重算。
     (function renderExecSummary() {
       var old = $('execSummaryCard');
       if (old) old.remove();
@@ -330,10 +330,11 @@
         'organize': 'rep.action.organize', 'review': 'rep.action.review',
       };
       var tbl = el('table');
-      tbl.innerHTML = '<tr><th>' + esc(t('rep.execColItem')) + '</th><th>' + esc(t('rep.execColSize')) + '</th><th>' + esc(t('rep.execColAction')) + '</th></tr>';
+      tbl.innerHTML = '<tr><th>' + esc(t('rep.execColItem')) + '</th><th>' + esc(t('rep.execColSize')) + '</th><th>' + esc(t('rep.execColRisk')) + '</th><th>' + esc(t('rep.execColAction')) + '</th></tr>';
       list.forEach(function (x) {
         var tr = el('tr');
         tr.innerHTML = '<td>' + esc(x.title) + '</td><td>' + (x.estBytes != null ? fmtBytes(x.estBytes) : '—') + '</td><td>' +
+          esc(x.risk || '—') + '</td><td>' +
           esc(t(ACTION_KEY[x.action] || 'rep.action.review')) + '</td>';
         tbl.appendChild(tr);
       });
@@ -355,7 +356,7 @@
       return;
     }
     api('/api/report').then(function (j) {
-      if (j && j.report) renderReport(j.report, j.provenance);
+      if (j && j.report) renderReport(j.report, j.provenance, { execSummary: j.execSummary });
     }).catch(function (e) {
       if (e && e.status === 404) return;
       toast(t('home.reportLoadFailed', { msg: e && e.message ? e.message : e }), 'err');
@@ -381,7 +382,7 @@
           var name = b.getAttribute('data-name');
           api('/api/reports?file=' + encodeURIComponent(name)).then(function (r) {
             DC.closeModal();
-            renderReport(r.report, r.provenance, { historicalName: name });
+            renderReport(r.report, r.provenance, { historicalName: name, execSummary: r.execSummary });
             var nb = $('reportHistoryBtn');
             if (nb) { try { nb.focus(); } catch (e) { /* ignore */ } }
             toast(t('home.historyLoaded', { name: name }), 'ok');

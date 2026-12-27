@@ -103,7 +103,7 @@ async function main() {
         if (state.scanStatusCalls === 1) {
           return { status: 200, body: { ok: true, done: false, progress: { phase: 'walk', files: 10, dirs: 2, bytes: 1000, totalBytes: 2000, currentPath: 'D:\\data' }, startedAt: new Date().toISOString() } };
         }
-        return { status: 200, body: { ok: true, done: true, cancelled: false, error: null, report: report, provenance: { generatedLocal: '2026-12-22 10:00', ageText: 'now', stale: false, generatedAt: report.generatedAt }, progress: { phase: 'walk', files: 42 }, startedAt: new Date().toISOString() } };
+        return { status: 200, body: { ok: true, done: true, cancelled: false, error: null, report: report, provenance: { generatedLocal: '2026-12-22 10:00', ageText: 'now', stale: false, generatedAt: report.generatedAt }, execSummary: [{ type: 'junk-temp', title: '清理临时与缓存文件', risk: 'low', estBytes: 1000, action: 'clean' }, { type: 'duplicates', title: '删除重复文件', risk: 'medium', estBytes: 2048, action: 'clean' }], progress: { phase: 'walk', files: 42 }, startedAt: new Date().toISOString() } };
       }
       if (p === '/api/clean' && m === 'POST') {
         const b = JSON.parse(req.postData || '{}');
@@ -142,7 +142,7 @@ async function main() {
       if (p === '/api/reports' && m === 'GET') {
         const file = u.searchParams.get('file');
         if (file) {
-          return { status: 200, body: { ok: true, name: file, report: state.historyReport, provenance: { generatedLocal: '2026-12-20 12:00', ageText: '1d', stale: false, generatedAt: state.historyReport.generatedAt } } };
+          return { status: 200, body: { ok: true, name: file, report: state.historyReport, provenance: { generatedLocal: '2026-12-20 12:00', ageText: '1d', stale: false, generatedAt: state.historyReport.generatedAt }, execSummary: [{ type: 'junk-temp', title: '历史临时文件', risk: 'low', estBytes: 1000, action: 'clean' }] } };
         }
         return { status: 200, body: { ok: true, items: [{ name: '20261220-120000-hist.json.gz', generatedLocal: '2026-12-20 12:00', bytes: 1234 }], dir: 'reports' } };
       }
@@ -154,6 +154,11 @@ async function main() {
     assert(await page.text('#statFiles') === '42', '启动应加载真实 /api/report 并显示 statFiles=42');
     assert(await page.count('#categoryChart .chart-row') === 2, '类别分布应渲染 2 行');
     assert(await page.exists('#reportHistoryBtn'), '主页应有历史报告按钮');
+    // P1-2：启动加载 /api/report 的 execSummary 必须渲染为摘要卡片（含风险列）
+    assert(await page.exists('#execSummaryCard'), '启动加载报告后应显示可执行摘要卡片（P1-2）');
+    assert((await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()')).indexOf('风险') >= 0,
+      '可执行摘要表头应含风险列');
+    assert(await page.count('#execSummaryCard table tr') >= 2, '可执行摘要应渲染建议行');
     assert(await page.exists('#liveStatus'), '应存在持久 live region');
     assert(page.errors.length === 0 && page.consoleErrors.length === 0, '启动加载不应有 console/page 错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
 
@@ -226,6 +231,9 @@ async function main() {
     assert(JSON.stringify(sb.roots) === JSON.stringify(['D:', 'C:']), '扫描 roots 应为 D:/C:：' + JSON.stringify(sb.roots));
     assert(JSON.stringify(sb.exclude) === JSON.stringify(['C:\\Skip']) && sb.mft === true && sb.lang === 'zh', '/api/scan 应携带 exclude/mft/lang：' + JSON.stringify(sb));
     assert(await page.evaluate('document.getElementById("app").hasAttribute("inert")') === false, '模态框关闭后 #app 应解除 inert');
+    assert(await page.exists('#execSummaryCard'), '扫描完成后应显示可执行摘要（status 响应带 execSummary）');
+    assert((await page.text('#execSummaryCard')).indexOf('清理临时与缓存文件') >= 0,
+      '扫描完成后的摘要应来自 /api/scan/status 的 execSummary（P1-2）');
 
     // ---- 4. 清理确认 + 回收站不可逆确认门禁 ----
     await page.click('#rtabBtn-clean');
@@ -332,6 +340,8 @@ async function main() {
     assert(await page.evaluate('window.DC.home.isHistorical() === true'), '历史报告模式标记必须为 true');
     assert(await page.evaluate('(function(){ var b = document.querySelector("[data-action=clean]"); return !!(b && b.disabled); })()'),
       '历史报告模式下清理按钮必须禁用');
+    assert(await page.exists('#execSummaryCard') && (await page.text('#execSummaryCard')).indexOf('历史临时文件') >= 0,
+      '历史报告应显示归档响应下发的可执行摘要（P1-2）');
 
     // ---- 9. 高 DPI 视口 + 模态框适配 + AX 语义 ----
     await page.setViewport(960, 640, 2, false);

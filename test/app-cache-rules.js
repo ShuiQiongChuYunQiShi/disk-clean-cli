@@ -86,6 +86,42 @@ function backdate(paths, daysAgo) {
     assert(jr && jr.segs[jr.segs.length - 1] === lastSeg, 'junkRootFor 根目录末段应为 ' + lastSeg + '：' + p + ' → ' + JSON.stringify(jr));
   }
 
+  // ---------------- 2b) 位置锚 + Edge（P1-4） ----------------
+  {
+    // 反例：同名段出现在项目/备份/普通数据目录等非标准位置，不得命中任何垃圾规则
+    for (const p of [
+      'D:\\projects\\d3dscache\\Data',
+      'D:\\backup\\appdata\\npm-cache',
+      'D:\\projects\\uv\\cache\\x',
+      'E:\\data\\windows\\temp\\x',
+      'D:\\work\\chrome\\optguideondevicemodel',
+      'D:\\games\\nvidia\\dxcache',
+      'D:\\backup\\temp\\x',
+    ]) {
+      assert(labelOf(p) === null, '项目/备份等非标准位置的同名段不得命中任何垃圾规则：' + p + ' → ' + labelOf(p));
+    }
+    // 正例：标准 Edge 缓存与系统位置
+    const sysPos = [
+      ['C:\\Users\\X\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache', '浏览器缓存'],
+      ['C:\\Users\\X\\AppData\\Local\\Microsoft\\Edge\\User Data\\Profile 1\\Code Cache', '浏览器缓存'],
+      ['C:\\Windows\\Temp\\x', 'Windows 临时'],
+      ['C:\\Windows\\Prefetch\\a.pf', 'Windows 预读取'],
+      ['C:\\Windows\\SoftwareDistribution\\Download\\x', 'Windows 更新缓存'],
+      ['C:\\$Recycle.Bin\\S-1-5-21-1', '回收站'],
+      ['C:\\Windows.old\\Windows', 'Windows.old'],
+    ];
+    for (const [p, want] of sysPos) {
+      assert(labelOf(p) === want, '标准位置正例应命中 ' + want + '：' + p + ' → ' + labelOf(p));
+    }
+    // Edge 缓存根目录应与 Chrome 一致（最浅前缀到 Cache）
+    const edgeRoot = rules.junkRootFor(segsOf('C:\\Users\\X\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache\\Cache_Data'));
+    assert(edgeRoot && edgeRoot.label === '浏览器缓存' && edgeRoot.segs[edgeRoot.segs.length - 1] === 'cache',
+      'Edge 缓存 junkRootFor 根应为 Cache：' + JSON.stringify(edgeRoot));
+    // 用户临时目录锚定：只认 AppData\(Local|Roaming|LocalLow) 下紧邻的 temp 段
+    assert(labelOf('C:\\Users\\X\\AppData\\Local\\Temp\\sop\\deep') === '用户临时目录', '标准用户临时目录应命中');
+    assert(labelOf('C:\\Users\\X\\AppData\\Local\\foo\\temp\\x') === null, 'AppData 下但非紧邻的 temp 段不得命中用户临时目录');
+  }
+
   // ---------------- 3) JUNK_TEMP_LABELS 一致性 ----------------
   const ruleLabels = new Set(rules.JUNK_RULES.map(function (r) { return r.label; }));
   for (const l of rules.JUNK_TEMP_LABELS) assert(ruleLabels.has(l), 'JUNK_TEMP_LABELS 的 label 必须存在于 JUNK_RULES：' + l);
@@ -135,6 +171,12 @@ function backdate(paths, daysAgo) {
     assert(itemByLabel['NVIDIA 着色器缓存'] === 150, 'NVIDIA 着色器缓存 bytes 应为 150');
     assert(itemByLabel['uv 缓存'] === 120, 'uv 缓存 bytes 应为 120（不得包含 Downloads 的 99）');
     assert(itemByLabel['npm 缓存'] === 110, 'npm 缓存 bytes 应为 110');
+    // P1-6：junk-temp.pathItems 按根累计字节（与 clean.validate estBytes 同源）
+    const pib = {};
+    for (const pi of (jt.pathItems || [])) pib[low(pi.path)] = pi.bytes;
+    for (const pair of [[optRoot, 300], [d3dRoot, 200], [dxRoot, 150], [uvRoot, 120], [npmRoot, 110]]) {
+      assert(pib[low(pair[0])] === pair[1], 'junk-temp.pathItems 应按根累计字节 ' + pair[1] + '：' + pair[0] + ' → ' + JSON.stringify(pib));
+    }
     const jtLow = (jt.paths || []).map(low);
     for (const root of [optRoot, d3dRoot, dxRoot, uvRoot, npmRoot]) {
       assert(jtLow.indexOf(low(root)) >= 0, 'junk-temp 候选应含根目录 ' + root + '，实际 ' + JSON.stringify(jt.paths));

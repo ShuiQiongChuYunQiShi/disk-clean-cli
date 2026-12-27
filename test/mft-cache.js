@@ -493,6 +493,32 @@ try {
     n++;
   }
 
+  // ================= 5b. 盘符形态统一（P1-1：'D:\\' 与 'D:' 等价） =================
+  {
+    const dir = path.join(TMP, 'drive-slash'); fs.mkdirSync(dir, { recursive: true });
+    const img = makeImage(dir, baseRecords());
+    const usn = makeUsn();
+    const scanSlash = function (extra) {
+      return mft.scan('D:\\', Object.assign({
+        openVolume: function () { return openImage(img.file); },
+        usn: usn, cacheFile: img.cache,
+      }, extra || {}));
+    };
+    const r1 = scanSlash({ categoryMap: CAT });
+    assert(r1.ok && r1.cache.mode === 'full' && r1.cache.saved === true, '带尾斜杠盘符首次应全量并写缓存：' + JSON.stringify(r1.cache));
+    assert(r1.drive === 'D:', "带尾斜杠盘符结果应收敛为 'D:'：" + r1.drive);
+    const r2 = scanSlash({ categoryMap: CAT });
+    assert(r2.cache.mode === 'hit', '带尾斜杠盘符第二次应命中缓存（P1-1）：' + JSON.stringify(r2.cache));
+    sameResult(r1, r2, '带尾斜杠盘符命中与全量');
+    const badDirs = (r1.topDirs || []).filter(function (d) { return /\\\\/.test(d.path) || !/^D:\\/.test(d.path); });
+    assert(badDirs.length === 0, 'topDirs 路径不能有双反斜杠且应以 D:\\ 开头：' + JSON.stringify(badDirs.slice(0, 3)));
+    const badFull = (r1.dirsFull || []).filter(function (d) { return /\\\\/.test(d.path) || !/^D:\\/.test(d.path); });
+    assert(badFull.length === 0, 'dirsFull 路径同样不能有双反斜杠：' + JSON.stringify(badFull.slice(0, 3)));
+    const tf = (r1.topFiles || []).filter(function (f) { return /\\\\/.test(f.path) || !/^D:\\/.test(f.path); });
+    assert(tf.length === 0, 'topFiles 路径不能有双反斜杠：' + JSON.stringify(tf.slice(0, 3)));
+    n++;
+  }
+
   // ================= 6. 失效与回退矩阵（集成） =================
   {
     const dir = path.join(TMP, 'inval'); fs.mkdirSync(dir, { recursive: true });

@@ -148,6 +148,42 @@ async function main() {
     assert(ex.dryRun === true, 'dry-run flag returned');
     assert(fs.existsSync(path.join(docs, 'emptydir')), 'dry-run did NOT delete');
 
+    // 13c. P1-6：目录型 junk-temp 的度量同源（estBytes 按 pathItems、freedBytes 递归统计目录）
+    {
+      const metricRoot = path.join(tmp, 'metric-junk');
+      fs.mkdirSync(path.join(metricRoot, 'sub'), { recursive: true });
+      fs.writeFileSync(path.join(metricRoot, 'a.bin'), Buffer.alloc(100, 1));
+      fs.writeFileSync(path.join(metricRoot, 'sub', 'b.bin'), Buffer.alloc(250, 2));
+      const m = clean.measurePathBytes(metricRoot);
+      assert(m.complete === true && m.bytes === 350, 'measurePathBytes 应递归统计目录大小：' + JSON.stringify(m));
+      const metricRep = {
+        summary: { roots: [tmp] },
+        suggestions: [{
+          type: 'junk-temp', estBytes: 9999, items: [{ label: '用户临时目录', bytes: 9999, count: 9 }],
+          paths: [metricRoot], pathItems: [{ path: metricRoot, bytes: 350 }],
+        }],
+        emptyDirSample: [],
+      };
+      const mv = clean.validate('junk-temp', [metricRoot], metricRep);
+      assert(mv.ok && mv.estBytes === 350, 'junk-temp estBytes 应按传入 paths 的 pathItems 同源计算（不取全量 items）：' + JSON.stringify({ est: mv.estBytes, ok: mv.ok }));
+      const legacy = clean.validate('junk-temp', [metricRoot], {
+        summary: { roots: [tmp] },
+        suggestions: [{ type: 'junk-temp', estBytes: 9999, items: [{ label: '用户临时目录', bytes: 9999, count: 9 }], paths: [metricRoot] }],
+        emptyDirSample: [],
+      });
+      assert(legacy.ok && legacy.estBytes === 9999, '无 pathItems 的旧报告应回退 items 之和（兼容）');
+      const injectedRunPS = function (script) {
+        const mm = /ReadAllText\('([^']+)'/.exec(script);
+        const list = JSON.parse(fs.readFileSync(mm[1].replace(/''/g, "'"), 'utf8'));
+        for (const p of list) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+        return { ok: true, out: 'OK ' + list.length, err: '' };
+      };
+      const me = await clean.execute('junk-temp', [metricRoot], metricRep, false, { runPS: injectedRunPS });
+      assert(me.ok === true && me.freedBytes === 350 && me.freedBytesPartial === undefined,
+        '目录型 junk-temp 执行的 freedBytes 应为目录实测字节（P1-6）：' + JSON.stringify(me));
+      assert(!fs.existsSync(metricRoot), '注入 runPS 已模拟移走目录');
+    }
+
     // 13b. 真实执行：0 项成功必须报 ok:false（评审 P0-4）——用不存在的路径安全触发
     const ghost = path.join(docs, 'ghost-dir');
     const rep3 = { summary: { roots: [tmp] }, suggestions: [], emptyDirSample: [ghost], junk: [] };

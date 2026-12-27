@@ -209,6 +209,8 @@ function rawHttp(port, requestText) {
         assert(done.report && /--no-mft/.test(done.report.mftSkippedReason || ''),
           'mft:false 扫描报告应记录 --no-mft 原因，实际：' + (done.report && done.report.mftSkippedReason));
         assert(!done.report.mftOverview, 'mft:false 扫描不应产生 mftOverview');
+        assert(JSON.stringify(done.execSummary || []) === JSON.stringify(reportLib.executiveSummary(done.report)),
+          'scan/status 应带与 report.js 同源的 execSummary（P1-2）');
       } finally {
         try { fs.rmSync(scanTree, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
@@ -329,6 +331,8 @@ function rawHttp(port, requestText) {
       let j = JSON.parse(r.body || '{}');
       assert(r.status === 200 && j.ok && j.name === base && j.report && j.report.marker === 'http-golden' && j.provenance,
         'reports?file= 合法归档应 200 带 report/provenance，实际 ' + r.status + ' ' + r.body.slice(0, 140));
+      assert(JSON.stringify(j.execSummary || []) === JSON.stringify(reportLib.executiveSummary(j.report)),
+        'reports?file= 应带与 report.js 同源的 execSummary（P1-2）');
       r = await req(port, '/api/audit', { headers: auth });
       assert(r.status === 200 && Array.isArray(JSON.parse(r.body || '{}').entries), '/api/audit 应返回 entries 数组');
     }
@@ -338,11 +342,19 @@ function rawHttp(port, requestText) {
       fs.rmSync(auditLib.reportFile(), { force: true });
       r = await postJson('/api/clean', { type: 'empty-dirs', paths: [], dryRun: true });
       assert(r.status === 400 && /未找到扫描报告/.test(r.body), 'clean 无报告应 400，实际 ' + r.status + ' ' + r.body.slice(0, 100));
+      // P1-3：无报告清空回收站是允许的（validate/serve/worker 契约一致）；只走 dryRun 预览不真实清空
+      r = await postJson('/api/clean', { type: 'recycle-bin', dryRun: true });
+      let rbNoRep = JSON.parse(r.body || '{}');
+      assert(r.status === 200 && rbNoRep.ok && rbNoRep.dryRun === true && rbNoRep.irreversible === true,
+        '无报告清空回收站 dry-run 应 200 且标记不可逆（P1-3），实际 ' + r.status + ' ' + r.body.slice(0, 160));
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-clean-http-'));
       try {
         const emptyDir = path.join(root, 'empty');
         fs.mkdirSync(emptyDir);
         auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [root] }, suggestions: [], emptyDirSample: [emptyDir] });
+        const repResp = await req(port, '/api/report', { headers: { Authorization: 'Bearer ' + token } });
+        const repJson = JSON.parse(repResp.body || '{}');
+        assert(repResp.status === 200 && Array.isArray(repJson.execSummary), '/api/report 应带 execSummary 数组（P1-2）');
         r = await postJson('/api/clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true });
         let j = JSON.parse(r.body || '{}');
         assert(r.status === 200 && j.ok && j.dryRun === true,
