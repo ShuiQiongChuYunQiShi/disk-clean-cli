@@ -13,6 +13,26 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.18.0 呈现与文案收口（`c635447`）
+
+#### Added
+- **GUI 概览露出新信号**（`gui/web/home-scan.js`）：新增只读「久未使用的程序」卡片（`#unusedProgramsCard`：程序/版本/安装日期/大小/上次运行/依据四值，最多 20 条 + note，无清理按钮）与「文件年龄分布」5 桶图（`#ageBucketCard`，`ageBuckets`，保留旧年份图）；`suggestionBadge` 支持 `unused-programs`；zh/en 新增 `rep.unused*`/`rep.ev*`/`rep.bucket*`/`home.ageBuckets`/`rep.age24h`/`rep.age1d` 等键。
+- **年龄筛选扩展到三类**（`gui/web/home-report.js`）：`junk-temp`/`stale-large`/`old-files` 卡片都有年龄下拉（全部 / 24h / 1d / 7d / 30d / 1y），与 `--older-than` 后端能力对齐（案例使用的 24h 可在 GUI 选择）。
+- **确认弹窗列路径**：`bulkLowRiskClean` 预览保存并逐项列出实际 paths，执行回传同一份 paths（不再传 `[]` 让服务端重提）；硬链接确认（`view-dedup.js` 全量 + `home-report.js` 单组）列出待合并文件路径（前 10 条 + 更多）；抽出 `pathListHtml` 复用。
+- **MFT / 配额告警可见**（`gui/web/view-mft.js`、`view-quota.js`）：渲染 serve 返回的 `warnings`（`role="status"` notice，i18n `mft.warnings`/`quota.warnings`）。
+- **CLI 建议摘要修正**（`bin/disk-clean.js`）：`duplicates` 建议的计数/大小改从 `groups[].removable` 与 `estBytes` 统计（旧实现读 `items` → 恒显示「0 项」且无大小）。
+
+#### Changed
+- **程序使用证据 Markdown 四值渲染**（`lib/engine-core.js`）：`prefetch` / `userassist` / `no-evidence` / `prefetch-unavailable` 分别输出不同标签（旧实现把 userassist 显示为「无记录」且与上次运行日期自相矛盾）。
+- **移除 `uninstall-orphans` 空占位**（`lib/engine-core.js`）：不再每份报告无条件多一条无检测逻辑的空建议（`lib/report.js` 的 `ACTION_BY_TYPE` 映射保留以兼容旧报告摘要）；`stale-large`/`old-files` 超过 50 项时标 `itemsTruncated` 并在 note 写明截断。
+- **MCP**：`disk_explain_usage` 的 `stale` 包含 `old-files`；`disk_report` 增加 `ageBuckets` section 与默认返回字段；`disk_audit` note 改「实测释放量（旧版本记录或为估算）」。
+- **示例刷新**：用隔离合成树（不在 Temp 下、禁用程序证据采集、不读真实盘）重新生成 `docs/demo-report.md` 与 `docs/demo-scan.txt`（UTF-8，含年龄分桶、四类建议与新缓存规则）。
+
+#### Tests
+- `test/gui-e2e.js`：`#unusedProgramsCard`/无清理按钮/`#ageBucketCard` 断言、一键全清弹窗含路径且执行回传同一 paths、硬链接弹窗含文件路径；`test/programs-usage.js`：userassist 四值 Markdown 断言；`test/mcp-protocol.js`：`disk_explain_usage` stale 含 `old-files`。`npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 82.94%（函数 84.46%）。
+
+> 注入验证：改 `#unusedProgramsCard` id → gui-e2e 变红；一键全清执行改回 `paths: []` → gui-e2e 变红；userassist 标签改回错误值 → programs-usage 变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-27 v0.17.0 门禁与文档治理（`443c2a8`）
 
 #### Fixed
