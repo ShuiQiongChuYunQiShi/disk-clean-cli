@@ -13,6 +13,20 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.15.0 MFT 正确性（USA fixup 根因）+ 扫描性能（`3ccbf49`）
+
+#### Fixed
+- **NTFS USA fixup 未应用（C 盘 351 GB vs 485 GB 与 743 万条 `header-record-number-mismatch` 的根因）**：每条 MFT 记录每个 512 字节扇区最后 2 字节在磁盘上被 USN 覆盖，真实字节存在 USA 数组。`$MFT` record 0 的 DATA runlist 长度字段正好位于字节 510–511：被 USN `0x1f62` 覆盖成 8034（真实 4352）→ run 映射整体偏移 3682 簇。新增 `applyFixup()` 并在 `parseRecord`/`parseRunsInfo` 中还原；`startVCN`/`lastVCN` 按 64 位读取、`runOff` 按 u16 读取；runs 带 `vcn`。
+- **ATTRIBUTE_LIST 扩展 DATA extent 合并**：解析 0x20 属性条目（resident / non-resident），对 DATA 的扩展 extent 读取扩展记录并合并 runlist（各自 startVCN）；只有基础 extent 时不再误报截断；无法解析/记录缺失/startVCN 不一致 → 保守 `runlistTruncated` 告警。
+- **全量读取记录号与槽位校验**：`parsed.recNo !== 槽位` 的记录跳过并计数（`recordMismatch`）；短读只推进已消费记录数并重试剩余（`shortReads`）；读错误计数 `readErrors`；非零时 `attachReadWarnings` 写入 `warnings` 与 `mftReadIssues`。
+- **缓存格式版本 1 → 2**：旧快照由未 fixup 的 runlist 解析生成，版本不匹配即视为无缓存、强制全量重读。
+
+#### Changed
+- **walk 去掉每目录 `fsp.realpath`**：junction/symlink 已在 `dirent.isSymbolicLink()` 处跳过（不会成环），visited 改用归一化字符串路径键；`C:\Windows\WinSxS` 实测 4838/4793 ms → 4328/4353 ms（约 −10%）；多根/重复入队仍去重。
+- **测试**：`test/mft-cache.js` 新增 §11（fixup 单元、fixup 修复 runlist、短读续读、记录号不符、ATTRIBUTE_LIST 扩展 extent 合并与不匹配截断）；`docs/BENCHMARKS.md` §2.3、BRANCH-MATRIX、案例文档同步。
+
+> 注入验证：跳过 `applyFixup` → §11 fixup 断言变红；去掉槽位校验 → §11d 变红；短读退回直接 break → §11c 变红；不合并 ATTRIBUTE_LIST 扩展 → §9 截断告警断言变红（均已还原，`cmp` 一致）。`npm run check` PASS；`node test/all.js` 52/52（49 套件 + 3 项）；`npm run coverage:check` PASS 82.83%（函数 84.41%）。**只读实测**（C:）：`mftscan C: --refresh` 25.3s、2,467,218 文件 / 1,004,472 目录 / 292 GB、无 warnings、`runlistTruncated=false`；`mftscan C:` 增量重放 3,559 条变更 15.5s（不再 743 万 mismatch 回退），再跑 15.9s。口径说明：MFT 总量仍低于卷「已用」统计（目录索引/元数据等不在文件记录内，属既有 口径 差异，非本轮修复范围）。
+
 ### 2026-12-27 v0.14.0 程序使用证据（只读，`09f02ad`）
 
 #### Added
