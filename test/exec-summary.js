@@ -38,6 +38,7 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
   assert(reportLib.executiveSummary(null).length === 0, 'null 报告不得崩溃');
   assert(reportLib.actionForType('some-new-type') === 'review', '未知类型必须保守为人工确认');
   assert(reportLib.actionForType('recycle-bin') === 'empty-recycle-bin', '回收站是独立的不可逆动作');
+  assert(reportLib.actionForType('old-files') === 'clean', 'v0.12 old-files 同样走清理动作映射');
 }
 
 // 3. 与建议顺序一致（摘要不得重排或丢项）

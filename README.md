@@ -285,7 +285,7 @@ disk-clean mcp
 | `organize plan` | Generate organize plan: loose dirs → `<drive>:\整理区\<category>\`. `--include-program` adds program/game dirs with a shortcut-fix warning. |
 | `organize apply [file]` | Execute a plan. **Dry-run unless `--yes`.** Program dirs require `fixShortcuts`; shortcuts are rewritten and restored on rollback. |
 | `organize rollback` | Undo the last batch (moves + shortcuts). **Dry-run unless `--yes`.** |
-| `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`. **Dry-run unless `--yes`.** Items go to the recycle bin (recoverable); only recycle-bin emptying is permanent. |
+| `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `stale-large` \| `old-files` \| `recycle-bin`. Add `--older-than <dur>` (e.g. `24h` / `7d` / `1y`; `junk-temp` / `stale-large` / `old-files` only) to clean only items older than that age (mtime and birthtime must both be older; atime is ignored). **Dry-run unless `--yes`.** Items go to the recycle bin (recoverable); only recycle-bin emptying is permanent. |
 | `recycle list` / `recycle restore <key...>` | List recycle-bin items this tool cleaned (matched via the audit log) and restore them to their original path. Restore previews unless `--yes`; same-name conflicts are renamed, never overwritten. |
 | `fix-shortcuts <pairs.json>` | Rewrite `.lnk` files pointing at moved paths (Desktop / Start Menu / Taskbar). **Preview unless `--yes`.** |
 | `audit` | Show the JSONL audit log. |
@@ -374,7 +374,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (46 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (47 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 node scripts/analyze-report.js report.json   # read-only: "Other" share, uncategorized top, rule suggestions
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)

@@ -560,6 +560,68 @@ async function main() {
       'A9c token Map 不得超过上限，实际 ' + capSess.tokens.size);
   }
 
+  // A9e. olderThan（v0.12）：dry-run 年龄展开 + token 绑定 olderThan + 账本校验
+  {
+    const saved = audit.readJson(audit.reportFile());
+    const base = path.join(path.dirname(os.tmpdir()), 'dsk-mcp-age-' + process.pid + '-' + Date.now());
+    const tempRoot = path.join(base, 'Temp');
+    const extraRoot = path.join(base, 'other', 'Temp');
+    fs.mkdirSync(tempRoot, { recursive: true });
+    fs.mkdirSync(extraRoot, { recursive: true });
+    const oldA = path.join(tempRoot, 'oldA.dat');
+    const oldB = path.join(tempRoot, 'oldB.dat');
+    const newF = path.join(tempRoot, 'new.dat');
+    const extraOld = path.join(extraRoot, 'extra.dat');
+    fs.writeFileSync(oldA, Buffer.alloc(100, 'a'));
+    fs.writeFileSync(oldB, Buffer.alloc(100, 'b'));
+    fs.writeFileSync(newF, Buffer.alloc(100, 'c'));
+    fs.writeFileSync(extraOld, Buffer.alloc(50, 'e'));
+    const ps = [oldA, oldB, extraOld].map(function (p) {
+      const q = p.replace(/'/g, "''");
+      return "$i=Get-Item -LiteralPath '" + q + "' -Force; $i.CreationTime=(Get-Date).AddDays(-3); $i.LastWriteTime=(Get-Date).AddDays(-3);";
+    }).join(' ');
+    require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
+    try {
+      audit.writeJson(audit.reportFile(), {
+        summary: { roots: [base], totalFiles: 4, totalDirs: 2, totalBytes: 350 },
+        suggestions: [{ type: 'junk-temp', estBytes: 200, items: [{ label: '用户临时目录', bytes: 200, count: 2 }], paths: [tempRoot] }],
+        emptyDirSample: [],
+      });
+      toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
+      const dryAge = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', olderThan: '1d' } }));
+      assert(dryAge.dryRun === true && dryAge.olderThan === '1d', 'A9e olderThan dry-run 应回显');
+      assert(dryAge.pathCount === 2, 'A9e 应只展开出 2 个超龄项，实际 ' + JSON.stringify(dryAge.paths));
+      assert((dryAge.paths || []).some(function (p) { return /oldA\.dat$/i.test(p); }) &&
+        !(dryAge.paths || []).some(function (p) { return /new\.dat$/i.test(p); }), 'A9e 展开应含旧文件、不含新文件');
+      assert(typeof dryAge.confirmToken === 'string', 'A9e dry-run 应签发 token');
+      // 展开出的具体路径必须登记进本会话账本（confirm 才能通过 ledger 校验）
+      const ledgerLib = require('../lib/mcp/ledger.js');
+      assert(ledgerLib.has(h.server.session, oldA) && ledgerLib.has(h.server.session, oldB), 'A9e 展开路径应登记进会话账本');
+
+      const tamperedAge = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: dryAge.paths, olderThan: '2d', confirm: true, confirmToken: dryAge.confirmToken },
+      }));
+      assert(/不匹配/.test(tamperedAge.error || ''), 'A9e 篡改 olderThan 后 token 失效（实际：' + tamperedAge.error + '）');
+
+      const unseen = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: [extraOld], olderThan: '1d' },
+      }));
+      assert(/路径不在本会话已见/.test(unseen.error || ''), 'A9e 未登记的输入候选应被账本拒绝（实际：' + JSON.stringify(unseen).slice(0, 160) + '）');
+
+      // 正确 token 必须被接受：先删掉夹具旧文件，让执行器以"没有超过指定年龄的候选"失败，
+      // 但错误绝不能是令牌无效（与 A9b 的 absent 路径手法一致，不真的往回收站丢文件）。
+      fs.unlinkSync(oldA); fs.unlinkSync(oldB);
+      const execAge = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: dryAge.paths, olderThan: '1d', confirm: true, confirmToken: dryAge.confirmToken },
+      }));
+      assert(/没有超过指定年龄/.test(execAge.error || ''), 'A9e 正确 token 应通过校验并进入验证（实际：' + JSON.stringify(execAge).slice(0, 200) + '）');
+      assert(!/confirmToken|无效或已被使用|不匹配/.test(execAge.error || ''), 'A9e 正确 token 不得被令牌门禁拒绝');
+    } finally {
+      audit.writeJson(audit.reportFile(), saved);
+      rmrf(base);
+    }
+  }
+
   // A10. 类型缺少候选时明确报错（不静默跳过）
   const emptyCand = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\nope'] } }));
   assert(/不在空文件夹清单/.test(emptyCand.error), 'A10 empty-dirs 白名单外拒绝');

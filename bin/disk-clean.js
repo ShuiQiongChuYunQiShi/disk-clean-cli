@@ -108,7 +108,7 @@ const suggest = require('../lib/suggest.js');
 // 清理类型与命令清单，作为"最接近匹配"建议的候选（E2/E3）。
 // 这两个清单必须与实现一致：capability-matrix 套件会断言 COMMANDS 与 switch 里的
 // case 完全对应，所以不会出现"建议了一个并不存在的命令"这种更迷惑人的错误。
-const CLEAN_TYPES = ['junk-temp', 'empty-dirs', 'duplicates', 'stale-large', 'recycle-bin'];
+const CLEAN_TYPES = ['junk-temp', 'empty-dirs', 'duplicates', 'stale-large', 'old-files', 'recycle-bin'];
 const COMMANDS = ['scan', 'report', 'organize', 'fix-shortcuts', 'clean', 'recycle', 'audit', 'config',
   'schedule', 'doctor', 'mftscan', 'health', 'drives', 'quota', 'dedup', 'similar', 'oddities', 'serve', 'mcp',
   'build-info', 'version', 'help'];
@@ -531,13 +531,16 @@ async function cmdClean(o) {
     paths = clean.pathsFromReport(type, rep);
     if (paths.length === 0) {
       if (type === 'stale-large') return fail(L('未从报告中提取到陈旧大文件候选，请显式传入：disk-clean clean stale-large <path1> <path2> ...'));
+      if (type === 'old-files') return fail(L('未从报告中提取到老旧文件候选，请显式传入：disk-clean clean old-files <path1> <path2> ...'));
       if (type === 'junk-temp') return fail(L('未从报告中提取到临时/缓存路径，请显式传入：disk-clean clean junk-temp <path1> <path2> ...'));
       return fail(L('未从报告中提取到 {type} 候选路径（可能都被安全闸门过滤），请先重新扫描或显式传入路径', { type: type }));
     }
   }
   const dryRun = hasDryRun(o);
   const yes = hasYes(o);
-  const v = clean.validate(type, paths, rep);
+  const olderThan = o.values['older-than'];
+  const ageOpts = olderThan !== undefined ? { olderThan: olderThan } : undefined;
+  const v = clean.validate(type, paths, rep, ageOpts);
   if (!v.ok) return fail(v.error);
   // 安全默认：无 --yes 一律 dry-run 预览，绝不真实执行
   if (!dryRun && yes && o.flags['restore-point']) {
@@ -545,7 +548,7 @@ async function cmdClean(o) {
     if (rp.ok) console.log(col(C.green, '✔ ' + rp.message));
     else console.log(col(C.yellow, '⚠ ' + rp.message + L('（继续执行，可在审计日志查看）')));
   }
-  const r = await clean.execute(type, v.paths, rep, dryRun || !yes);
+  const r = await clean.execute(type, v.paths, rep, dryRun || !yes, ageOpts);
   if (!r.ok) return fail(r.error);
   if (r.dryRun) {
     console.log(col(C.yellow, r.note));
@@ -1123,8 +1126,9 @@ function help() {
   console.log(L('  oddities [roots...]        问题文件只读检测: 空文件/不可读文件/失效链接 (--json --max-items N --min-age-days N)'));
   console.log(L('  drives                     列出本地盘符与真实容量 (总/已用/可用/使用率)'));
   console.log(col(C.bold, L('── 清理与回收站 ──')));
-  console.log(L('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|recycle-bin'));
-  console.log(L('                              (默认预览, --yes 执行; 前四类移入回收站可恢复，recycle-bin 清空回收站=永久删除)'));
+  console.log(L('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|old-files|recycle-bin'));
+  console.log(L('                              (默认预览, --yes 执行; 前五类移入回收站可恢复，recycle-bin 清空回收站=永久删除)'));
+  console.log(L('      --older-than <dur>     只清理早于该年龄的项 (如 24h / 7d / 30d / 1y; 仅 junk-temp/stale-large/old-files)'));
   console.log(L('  clean / organize apply --restore-point   执行前先建系统还原点 (失败不中断)'));
   console.log(L('  recycle list               列出可恢复项（仅本工具清理过的）'));
   console.log(L('  recycle restore <key...>   恢复到原路径（默认预览, --yes 执行; 同名自动改名）'));

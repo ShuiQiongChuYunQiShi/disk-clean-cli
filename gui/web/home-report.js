@@ -23,7 +23,8 @@
     var defs = [
       { type: 'junk-temp', badge: 'sugg.junk-temp', title: t('sugg.junk-temp') },
       { type: 'empty-dirs', badge: 'sugg.empty-dirs', title: t('sugg.empty-dirs') },
-      { type: 'stale-large', badge: 'sugg.stale-large', title: t('sugg.stale-large') }
+      { type: 'stale-large', badge: 'sugg.stale-large', title: t('sugg.stale-large') },
+      { type: 'old-files', badge: 'sugg.old-files', title: t('sugg.old-files') }
     ];
     defs.forEach(function (def) {
       var s = findSugg(rep, def.type);
@@ -31,6 +32,17 @@
       var head = el('div', 'row gap');
       head.innerHTML = '<span class="sugg-badge">' + esc(t(def.badge)) + '</span>' +
         (s && s.estBytes ? '<span class="est-bytes">≈' + fmtBytes(s.estBytes) + '</span>' : '');
+      var ageSel = null;
+      if (def.type === 'junk-temp') {
+        ageSel = el('select', 'age-select');
+        ageSel.title = t('rep.ageHint');
+        [['', t('rep.ageAll')], ['7d', t('rep.age7d')], ['30d', t('rep.age30d')], ['1y', t('rep.age1y')]].forEach(function (opt) {
+          var op = document.createElement('option');
+          op.value = opt[0]; op.textContent = opt[1];
+          ageSel.appendChild(op);
+        });
+        head.appendChild(ageSel);
+      }
       var btn = el('button', 'btn small primary', t('rep.cleanBtn'));
       btn.dataset.cleanType = def.type;
       btn.dataset.action = 'clean';
@@ -38,7 +50,7 @@
       btn.onclick = function () {
         if (btn.disabled) return;
         btn.disabled = true; btn.textContent = t('rep.cleaning');
-        cleanByType(def.type, def.title);
+        cleanByType(def.type, def.title, (ageSel && ageSel.value) ? { olderThan: ageSel.value } : null);
         // 预览模态框已打开（背景 inert），按钮立即复位即可；不再用固定 1500ms 定时器制造竞态。
         btn.disabled = false; btn.textContent = t('rep.cleanBtn');
       };
@@ -48,7 +60,7 @@
         var paths = [];
         if (def.type === 'junk-temp' && Array.isArray(s.paths)) paths = s.paths;
         else if (def.type === 'empty-dirs') paths = (rep.emptyDirSample || []).slice(0, 200);
-        else if (def.type === 'stale-large') paths = (s.items || []).map(function (it) { return it.path; });
+        else if (def.type === 'stale-large' || def.type === 'old-files') paths = (s.items || []).map(function (it) { return it.path; });
         if (paths.length) {
           var list = el('div', 'item-list collist');
           paths.slice(0, 8).forEach(function (p) { list.appendChild(el('div', 'item-line', '<span class="item-path">' + esc(p) + '</span>')); });
@@ -318,10 +330,12 @@
   }
 
   /* clean with two-step confirm (preview → execute) */
-  function cleanByType(type, label) {
+  function cleanByType(type, label, opts) {
     if (isHistorical()) { toast(t('rep.historicalDisabled'), 'err'); return; }
     var isRecycle = type === 'recycle-bin';
+    var olderThan = opts && opts.olderThan;
     var payload = { type: type, paths: [], dryRun: true };
+    if (olderThan) payload.olderThan = olderThan;
     var previewHint = isRecycle
       ? t('rep.recyclePermanentWarn')
       : t('rep.cleanPreviewHint');
@@ -359,6 +373,7 @@
             if (!rc || !rc.checked) { toast(t('rep.rbMustCheck'), 'err'); return; }
           }
           var body2payload = { type: type, paths: isRecycle ? [] : previewPaths, dryRun: false };
+          if (olderThan) body2payload.olderThan = olderThan;
           if (doRp && !isRecycle) body2payload.restorePoint = true;
           api('/api/clean', body2payload).then(function (r) {
             // 预计 vs 实际：estBytes 来自预览，freedBytes 是执行后的实测值。

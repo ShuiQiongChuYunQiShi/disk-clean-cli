@@ -287,7 +287,7 @@ disk-clean mcp
 | `organize plan` | 生成整理计划：散落目录 → `<盘符>:\整理区\<分类>\`。`--include-program` 额外加入程序/游戏目录并提示快捷方式修复风险。 |
 | `organize apply [file]` | 执行计划。**默认 dry-run，除非加 `--yes`。** 程序目录必须带 `fixShortcuts`；快捷方式会被重写，回滚时还原。 |
 | `organize rollback` | 撤销上一批（移动 + 快捷方式）。**默认 dry-run，除非加 `--yes`。** |
-| `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `recycle-bin`。**默认 dry-run，除非加 `--yes`。** 项目移入回收站（可恢复）；仅回收站清空为永久删除。 |
+| `clean <type> [paths...]` | `junk-temp` \| `empty-dirs` \| `duplicates` \| `stale-large` \| `old-files` \| `recycle-bin`。可加 `--older-than <时长>`（如 `24h` / `7d` / `1y`；仅 `junk-temp` / `stale-large` / `old-files`）：只清理早于该年龄的项（mtime 与 birthtime 都更早才算旧；atime 不参与）。**默认 dry-run，除非加 `--yes`。** 项目移入回收站（可恢复）；仅回收站清空为永久删除。 |
 | `recycle list` / `recycle restore <key...>` | 列出本工具清理过的回收站项（按审计日志匹配）并恢复到原路径。restore 默认预览，`--yes` 执行；同名冲突自动改名，绝不覆盖。 |
 | `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。**默认预览，除非加 `--yes`。** |
 | `audit` | 显示 JSONL 审计日志。 |
@@ -375,7 +375,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（46 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
+npm test          # 全量测试（47 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
 npm run mcp       # 本地起一个 MCP server
 node scripts/analyze-report.js report.json   # 只读分析报告：「其他」占比、未分类 Top、建议规则
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）

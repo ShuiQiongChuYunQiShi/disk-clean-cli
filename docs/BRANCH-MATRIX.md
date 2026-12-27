@@ -23,6 +23,8 @@
 | `lib/clean.js` | 白名单外路径/受保护/云同步/越界拒绝；`recycle-bin` 不依赖报告；未知类型拒绝 | `test/clean-safety.js`、`test/safety-gates.js`（B4） | 行为断言；部分路径逐项拒绝 |
 | `lib/clean.js` | 0 项成功 `ok:false`；部分成功 `partial:true` + `freedBytes` 只计实测项；MCP `ok:false+partial:true` | `test/clean-safety.js`（0 项）、`test/safety-gates.js`（B4） | **D6 注入**：`partial` 恒 false → B4 变红 |
 | `lib/clean.js` | 近似重复组（`approx`）拒绝清理；便携白名单逃生通道只认精确临时段 | `test/clean-safety.js`、`test/safety-gates.js` | 行为断言 |
+| `lib/age.js` / `lib/clean.js` | `--older-than`：duration 解析；mtime+birthtime 任一较新即判否（atime 不参与）；junk-temp 子树年龄展开（全旧才收整目录，混合目录不收）；stale-large/old-files 过滤 | `test/age-clean.js` | **v0.12 注入**：去掉 birthtime 判断 / 关闭展开 / 忽略过滤 → 均变红 |
+| `lib/mcp/tools.js` | `olderThan` 进 `confirmToken` payload；dry-run 展开路径登记进会话账本 | `test/mcp-protocol.js`（A9e） | **v0.12 注入**：payload 丢 `olderThanMs` → A9b 变红；去掉 `ledger.registerPaths` → A9e 变红 |
 | `lib/recyclebin.js` | `restore` 拒绝非 `$I` 前缀且不在回收站列表的 key（P3-6） | `test/recyclebin.js`（6d 等行为夹具） | **D1 注入**：去掉前缀校验 → `test/recyclebin.js` 变红 |
 | `lib/recyclebin.js` | fallback `restorable:false`、非绝对原路径拒绝；`$I/$R` 解析与重名改名 | `test/recyclebin.js`（夹具） | 行为断言（不触碰真实回收站） |
 | `lib/restore.js` | `restore.ps1` 唯一临时名 + 执行后清理；还原点失败告警不阻断 | `test/restore.js` | **D1 注入**：不清理 ps1 → 创建后存在断言变红 |

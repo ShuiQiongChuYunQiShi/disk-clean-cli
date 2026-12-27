@@ -11,6 +11,7 @@ module.exports = [
   'engine-edge.js',
   'bench-scan.js',
   'clean-safety.js',
+  'age-clean.js',
   'organize-safety.js',
   'organize-plan.js',
   'junction-guard.js',

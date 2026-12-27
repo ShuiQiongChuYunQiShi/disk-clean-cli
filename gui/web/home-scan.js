@@ -432,6 +432,7 @@
       case 'recycle-bin': return t('sugg.recycle-bin');
       case 'empty-dirs': return t('sugg.empty-dirs');
       case 'junk-temp': return t('sugg.junk-temp');
+      case 'old-files': return t('sugg.old-files');
       default: return type;
     }
   }
