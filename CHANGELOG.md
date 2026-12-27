@@ -13,6 +13,19 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-27 v0.12.0 按年龄清理（`70fd88c`，案例 `95fe224`）
+
+#### Added
+- **`lib/age.js`**：`parseDuration`（`24h / 7d / 2w / 1y`，正整数 + 单位、上限 50 年、非法返回 null）；`isOldEnough`（mtime 与 birthtime 有效时必须**都**早于 cutoff，任一较新不算旧；atime 不参与——Windows 默认关闭/延迟更新）；`bucketKey`（`<30d / 30-90d / 90-365d / 365-730d / >730d` 5 个分桶）。
+- **扫描与报告**：新建议类型 `old-files`（用户区、非云同步、mtime 超过 `thresholds.oldMinDays` 默认 365 天且 ≥ `thresholds.oldMinBytes` 默认 50MB，按大小 Top 50，items 带 `ageDays`；`ACTION_BY_TYPE → clean`）；报告新增 `ageBuckets`（按 mtime 分桶字节+文件数，JSON + Markdown「文件年龄分布」）；`stale-large` / `created-old` 的 note 改为读取实际阈值（不再写死 730 天 / 500MB）；`config.DEFAULT_CONFIG.thresholds` 与 `rules.DEFAULTS` 增加 `oldMinDays` / `oldMinBytes`。
+- **junk-temp 候选改「垃圾根目录」**：`rules.junkRootFor(segs)` 取最浅命中前缀（如 `AppData\Local\Temp`、`...\Default\Cache`、`Windows\Prefetch`），engine 记录根目录而不是采样命中的深层子目录（EXT_JUNK 的 .tmp/.dmp 仍记文件）。**行为变化**：`clean junk-temp` 现在清理根目录整体（可恢复），不再只覆盖采样目录。
+- **`clean --older-than <dur>`**：`junk-temp` 按子树年龄展开（目录整棵子树都旧才整目录收，否则只看直接子项；跳过 junction/symlink；上限 500；`estBytes` 实测）；`stale-large` / `old-files` 按文件实测时间过滤；其它类型明确报「不支持 --older-than」；非法 duration 报错；审计记录 `olderThan`。
+- **MCP**：`disk_clean` 新增 `olderThan` 参数（`CLEAN_TYPES` 加 `old-files`）；`confirmToken` payload 增加 `olderThanMs`（篡改即失效）；dry-run 展开出的候选路径登记进会话账本（`ledger.registerPaths`）。
+- **CLI / GUI / serve**：CLI `clean <type> --older-than <dur>`（help 与 en 文案同步）；GUI 清理中心新增「老旧文件」卡片与 junk-temp 年龄下拉（全部 / 7 天 / 30 天 / 1 年前）；`/api/clean` 接受可选 `olderThan`。
+- **文档**：`docs/CASE-STUDY-2026-12-27.md`（2026-12-27 真实 C 盘清理复盘：97.1%→82.1%、约 +75 GB、4 个产品缺口 → v0.12.0–v0.15.0）；README 中英 `clean` 命令表、SAFETY 计数、BRANCH-MATRIX 分支行同步。
+
+> 注入验证：去掉 `isOldEnough` 的 birthtime 判断 → `test/age-clean.js` 变红；关闭 old-files 采集 → 变红；把 junk 根目录改回采样目录 → 变红；关闭 junk-temp 年龄展开 → 变红；忽略 stale-large/old-files 年龄过滤 → 变红；token payload 丢掉 `olderThanMs` → `test/mcp-protocol.js` 变红；去掉 `ledger.registerPaths` → A9e 变红（均已还原，`cmp` 一致）。`npm run check` PASS；`node test/all.js` 50/50（47 套件 + 3 项）；`npm run coverage:check` PASS 82.11%（函数 83.53%）。
+
 ### 2026-12-26 CI 干净 checkout 引用门禁修复（`59bdb9a`）
 
 #### Fixed
