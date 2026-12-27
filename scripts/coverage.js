@@ -66,6 +66,11 @@ const KEY_FILES = {
   'lib/recyclebin.js': 55,     // 实测 61.6%（真实回收站路径不可在 CI 复现）
   'lib/restore.js': 80,        // 实测 85.0%（还原点）
   'lib/audit.js': 90,          // 实测 98.1%（审计是"动过什么"的证据）
+  // v0.16 复盘：v0.12–v0.15 新增的安全/协议模块纳入关键清单（实测 97–99%，阈值 85 留余量）
+  'lib/age.js': 85,            // 实测 97.3%（年龄判定 + duration 解析单源）
+  'lib/programs.js': 85,       // 实测 99.7%（程序使用证据：注册表/Prefetch/UserAssist）
+  'lib/mcp/ledger.js': 85,     // 实测 97.1%（MCP 会话路径账本）
+  'lib/mcp/job-store.js': 85,  // 实测 98.8%（MCP 任务持久化）
   'bin/disk-clean.js': 50,     // 实测 58.4%（命令分发壳，大量分支靠集成测试）
   'scripts/approval.js': 55,   // 实测 58.7%
 };

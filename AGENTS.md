@@ -1,7 +1,7 @@
 
 # AGENTS.md
 
-> 维护元数据：最后校验 2026-12-26 ｜ 维护人：仓库维护者
+> 维护元数据：最后校验 2026-12-27 ｜ 维护人：仓库维护者
 
 ## 项目概述
 
@@ -45,9 +45,10 @@ node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树�
   `RELEASE-STATUS.json`（发布状态机读源）。
 - 快照（当时事实，不代表现状）：`DIRECTION-REVIEW-2026-12-12.md`、`RETROSPECTIVE-2026-12-21.md`、
   `RETROSPECTIVE-2026-12-21-POST-RELEASE.md`、`COMPREHENSIVE-REVIEW-2026-12-22.md`、
-  `ROADMAP-REVIEW-2026-12-26.md`（最新）。
+  `ROADMAP-REVIEW-2026-12-26.md`、`COMPREHENSIVE-REVIEW-2026-12-27.md`（最新）。
 - 历史归档：`OPTIMIZATION-PLAN.md`、`PROCESS-REVIEW.md`、`PRODUCT-REVIEW.md`、`GUI-PLAN.md`、
-  `PLAN-v0.7.md`、`SOP-UPGRADE-PLAN.md`、`COMPETITIVE-ANALYSIS-2026-11-12.md`。
+  `PLAN-v0.7.md`、`SOP-UPGRADE-PLAN.md`、`COMPETITIVE-ANALYSIS-2026-11-12.md`、
+  `CASE-STUDY-2026-12-27.md`。
 - 版本记录：`CHANGELOG.md`、`docs/RELEASE_NOTES-v<ver>.md`、`docs/release-guide-v<ver>.md`。
 
 ## 工作规则

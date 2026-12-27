@@ -392,7 +392,7 @@ powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹
 
 ## Roadmap
 
-见 [ROADMAP.md](ROADMAP.md) —— Phase 0–18 均已完成，本文件保留为能力建设史（health 摘要一项未排期）；后续方向见 [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) 与最新复盘 [docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md](docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md)。
+见 [ROADMAP.md](ROADMAP.md) —— Phase 0–18 均已完成，本文件保留为能力建设史（health 摘要一项未排期）；后续方向见 [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) 与最新复盘 [docs/COMPREHENSIVE-REVIEW-2026-12-27.md](docs/COMPREHENSIVE-REVIEW-2026-12-27.md)。
 
 ## 许可证
 

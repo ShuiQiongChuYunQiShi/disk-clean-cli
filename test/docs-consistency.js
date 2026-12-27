@@ -768,6 +768,30 @@ const releaseDocs = require('../scripts/release-docs.js');
   }
 }
 
+// ---------------------------------------------------------------- J2. AGENTS 文档地图与 docs/README 一致（v0.17）
+// docs/README 的「快照」「历史 / 归档」表是文档分类的单源；AGENTS.md 的文档地图必须列出
+// 其中的全部 .md（示例文档 demo-*.md 除外），否则新会话按 AGENTS 找不到最新复盘/案例。
+{
+  const idx = read('docs/README.md');
+  const agents = read('AGENTS.md');
+  const section = function (title) {
+    const m = new RegExp('## ' + title + '[\\s\\S]*?(?=\\n## |$)').exec(idx);
+    return m ? m[0] : '';
+  };
+  const tables = section('快照') + '\n' + section('历史 / 归档');
+  const names = [];
+  const re = /\]\(([A-Za-z0-9._-]+\.md)\)/g;
+  let mm;
+  while ((mm = re.exec(tables))) {
+    if (names.indexOf(mm[1]) < 0) names.push(mm[1]);
+  }
+  assert(names.length >= 5, 'docs/README 快照/归档表解析失败（仅 ' + names.length + ' 个文档）');
+  const mustList = names.filter(function (f) { return f !== 'demo-report.md'; });
+  for (const f of mustList) {
+    assert(agents.indexOf(f) >= 0, 'AGENTS.md 文档地图缺少 docs/README 已登记的文档：' + f);
+  }
+}
+
 // ---------------------------------------------------------------- K. 文档状态块规范
 // 每份 docs/*.md 顶部必须有统一的「文档状态：现行|版本快照|历史归档|示例」块，
 // 读者与门禁才能区分"现行依据"与"当时事实"。

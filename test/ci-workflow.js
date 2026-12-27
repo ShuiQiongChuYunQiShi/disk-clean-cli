@@ -14,6 +14,45 @@ const path = require('path');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
+// 必需步骤块解析与防绕过（P2-9）：只看「步骤文本存在」时，给步骤加 continue-on-error: true
+// 或 if: false 就能让 CI 在测试失败时仍然绿。按 `- ` 列表项把 steps 切成块，逐块检查。
+function splitStepBlocks(yamlText) {
+  const lines = String(yamlText || '').split(/\r?\n/);
+  const blocks = [];
+  let cur = null;
+  for (const line of lines) {
+    if (/^ {6}-\s/.test(line)) {
+      if (cur) blocks.push(cur);
+      cur = { text: line };
+    } else if (cur) {
+      if (/^ {4}\S/.test(line) && !/^ {4}steps:\s*$/.test(line)) { blocks.push(cur); cur = null; }
+      else cur.text += '\n' + line;
+    }
+  }
+  if (cur) blocks.push(cur);
+  return blocks;
+}
+function blockBypass(blockText) {
+  const hits = [];
+  if (/^\s*continue-on-error:\s*(true|'true'|"true")\s*$/mi.test(blockText)) hits.push('continue-on-error: true');
+  if (/^\s*if:\s*(false|'false'|"false"|\$\{\{\s*false\s*\}\})\s*$/mi.test(blockText)) hits.push('if: false');
+  return hits;
+}
+// 允许在必需步骤块里出现的 if:（仅两条 attest 步骤的 tag/dispatch 条件）
+const ALLOWED_REQUIRED_IF = /^if:\s*github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)\)\s*$/;
+{
+  // 自检：块切分与绕过识别本身（防止门禁恒真）
+  const sample = ['jobs:', '  build:', '    steps:', '      - name: A', '        run: npm ci',
+    '      - name: B', '        if: false', '        run: node x.js',
+    '      - name: C', '        continue-on-error: true', '        run: y'].join('\n');
+  const bs = splitStepBlocks(sample);
+  assert(bs.length === 3, '自检 splitStepBlocks 应切出 3 个 step 块，实际 ' + bs.length);
+  assert(blockBypass(bs[0].text).length === 0, '自检 正常步骤不应判绕过');
+  assert(blockBypass(bs[1].text).indexOf('if: false') >= 0, '自检 if: false 必须识别');
+  assert(blockBypass(bs[2].text).indexOf('continue-on-error: true') >= 0, '自检 continue-on-error: true 必须识别');
+  assert(blockBypass('        continue-on-error: false').length === 0, '自检 continue-on-error: false 不算绕过');
+}
+
 const wfDir = path.join(__dirname, '..', '.github', 'workflows');
 const files = fs.readdirSync(wfDir).filter(f => /\.ya?ml$/i.test(f));
 assert(files.length > 0, '.github/workflows 下应有工作流文件');
@@ -151,6 +190,17 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
     [/name:\s*Upload artifact/, 'artifact upload'],
   ]) {
     assert(step[0].test(buildCode), 'build.yml 缺少必需步骤：' + step[1]);
+    const blocks = splitStepBlocks(buildCode);
+    const matched = blocks.filter(function (bl) { return step[0].test(bl.text); });
+    assert(matched.length > 0, 'build.yml 必需步骤块未定位：' + step[1] + '（无法做防绕过检查）');
+    for (const bl of matched) {
+      const hits = blockBypass(bl.text);
+      assert(hits.length === 0, 'build.yml 必需步骤 ' + step[1] + ' 含可绕过写法：' + hits.join(', '));
+      const ifLines = bl.text.split(/\r?\n/).filter(function (l) { return /^\s*if:\s*/.test(l); });
+      for (const il of ifLines) {
+        assert(ALLOWED_REQUIRED_IF.test(il.trim()), 'build.yml 必需步骤 ' + step[1] + ' 带非白名单 if: 条件：' + il.trim());
+      }
+    }
   }
   // P3-3：不允许再单独跑一遍 test/all.js（coverage:check 内部已经跑全量并判定失败）。
   assert(!/run:\s*node test\/all\.js/.test(buildCode),

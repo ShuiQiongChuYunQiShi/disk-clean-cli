@@ -4,7 +4,7 @@
 >
 > 范围：基线 `master` = `2be00e0`（2026-12-26，v0.11.0 已发布 + D1–D6 已完成并本地提交）；
 > 对照 `docs/COMPREHENSIVE-REVIEW-2026-12-22.md` §10 的 M1–M6 / L1–L5 路线图与
-> `docs/ROADMAP.md` 的能力建设史，以及 D1–D6 的 CHANGELOG 与测试证据。
+> `../ROADMAP.md` 的能力建设史，以及 D1–D6 的 CHANGELOG 与测试证据。
 > 方法：主代理逐项阅读代码、文档、测试与 CHANGELOG，按“事实 / 推断 / 建议”显式标注；
 > 未执行任何发布、push、删除、外发动作（D7 工作区清理因用户“所有涉及删除一律禁止”而取消）。
 > 本文件是新增快照，不覆盖任何历史报告。
@@ -99,7 +99,7 @@
 
 - 发布与阶段证据：`docs/RELEASE-STATUS.json`、`CHANGELOG.md` `[Unreleased]`（D1–D6 条目）、
   `docs/REAL-ENVIRONMENT-CHECKLIST.md`、`docs/COVERAGE-BASELINE.md`。
-- 路线图来源：`docs/COMPREHENSIVE-REVIEW-2026-12-22.md` §10（M1–M6 / L1–L5）、`docs/ROADMAP.md`、
+- 路线图来源：`docs/COMPREHENSIVE-REVIEW-2026-12-22.md` §10（M1–M6 / L1–L5）、`../ROADMAP.md`、
   `docs/DIRECTION-REVIEW-2026-12-12.md`。
 - 代码/测试证据：`test/all.js` 47/47（44 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
   （80.66% lines / 82.44% functions）、各版本 CHANGELOG 中的注入验证记录。

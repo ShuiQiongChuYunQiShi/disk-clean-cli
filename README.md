@@ -391,7 +391,7 @@ See [docs/RELEASE-PLAYBOOK.md](docs/RELEASE-PLAYBOOK.md) — the step-by-step SO
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete as a history of capability development (the optional health-summary item remains unscheduled). Next steps are in [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) and the latest retrospective [docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md](docs/RETROSPECTIVE-2026-12-21-POST-RELEASE.md).
+See [ROADMAP.md](ROADMAP.md) — Phase 0–18 are complete as a history of capability development (the optional health-summary item remains unscheduled). Next steps are in [docs/DIRECTION-REVIEW-2026-12-12.md](docs/DIRECTION-REVIEW-2026-12-12.md) and the latest retrospective [docs/COMPREHENSIVE-REVIEW-2026-12-27.md](docs/COMPREHENSIVE-REVIEW-2026-12-27.md).
 
 ## License
 
