@@ -12,6 +12,7 @@ module.exports = [
   'bench-scan.js',
   'clean-safety.js',
   'age-clean.js',
+  'app-cache-rules.js',
   'organize-safety.js',
   'organize-plan.js',
   'junction-guard.js',
