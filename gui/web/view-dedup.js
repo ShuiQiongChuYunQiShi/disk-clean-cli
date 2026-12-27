@@ -101,9 +101,20 @@
         return a + (g.size || 0) * Math.max(0, (g.files || []).length - 1);
       }, 0);
       var rangeTxt = S.lastScanRoots.length ? S.lastScanRoots.join('、') : t('dedup.recentReportRange');
+      // v0.18：硬链接确认列实际路径（前 10 条 + 总数），与「执行前看清单」的引导一致
+      var hPaths = [];
+      (dedupGroups || []).forEach(function (g) {
+        (g.files || []).forEach(function (f) { if (f && f.path) hPaths.push(f.path); });
+      });
+      var hList = hPaths.length
+        ? '<ul class="item-list" style="max-height:160px;overflow:auto">' +
+          hPaths.slice(0, 10).map(function (p) { return '<li class="item-path">' + esc(p) + '</li>'; }).join('') +
+          (hPaths.length > 10 ? '<li class="muted">' + esc(t('rep.moreItems', { n: hPaths.length - 10 })) + '</li>' : '') +
+          '</ul>'
+        : '';
       confirmModal(t('dedup.hardConfirmTitle'),
         '<p>' + esc(t('dedup.hardConfirmBody', { range: rangeTxt })) + '</p>' +
-        '<p>' + esc(t('dedup.hardConfirmBody2', { bytes: fmtBytes(saveBytes) })) + '</p>' +
+        '<p>' + esc(t('dedup.hardConfirmBody2', { bytes: fmtBytes(saveBytes) })) + '</p>' + hList +
         '<p class="muted">' + esc(t('dedup.hardConfirmHint')) + '</p>', t('common.run'), function () {
         hardBtn.disabled = true;
         actionBox.innerHTML = '';

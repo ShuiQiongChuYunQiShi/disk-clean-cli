@@ -178,6 +178,25 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
     const es = reportLib.executiveSummary(rep).find(function (x) { return x.type === 'unused-programs'; });
     assert(es && es.action === 'review' && es.estBytes === null, 'execSummary: review + null 估算');
 
+    // v0.18：证据四值渲染（userassist 不得显示为「无记录」；prefetch-unavailable 与 no-evidence 区分）
+    programsLib.suggestUnusedPrograms = function () {
+      return {
+        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null,
+        items: [
+          { name: 'UA App', version: '1', publisher: 'P', installDate: '2024-01-01', sizeBytes: 10, lastRun: '2025-01-01', lastRunDays: 400, evidence: 'userassist', confidence: 'high' },
+          { name: 'Unk App', version: '1', publisher: 'P', installDate: '2024-01-01', sizeBytes: 10, lastRun: null, lastRunDays: null, evidence: 'prefetch-unavailable', confidence: null },
+        ],
+        note: 'stub',
+      };
+    };
+    const r3 = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
+    assert(r3 && r3.exitCode === 0, 'scan(userassist) 应成功');
+    const md3 = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
+    const uaRow = (md3.split(/\r?\n/).find(function (l) { return l.indexOf('UA App') >= 0; }) || '');
+    assert(uaRow.indexOf('UserAssist') >= 0 && uaRow.indexOf('无记录') < 0, 'Markdown 对 userassist 应显示 UserAssist 而非无记录（v0.18）：' + uaRow);
+    const unkRow = (md3.split(/\r?\n/).find(function (l) { return l.indexOf('Unk App') >= 0; }) || '');
+    assert(unkRow.indexOf('无 Prefetch 数据') >= 0, 'Markdown 对 prefetch-unavailable 应单独标注（v0.18）：' + unkRow);
+
     programsLib.suggestUnusedPrograms = function () { throw new Error('boom'); };
     const r2 = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
     assert(r2 && r2.exitCode === 0, 'suggestUnusedPrograms 抛错不应影响扫描');

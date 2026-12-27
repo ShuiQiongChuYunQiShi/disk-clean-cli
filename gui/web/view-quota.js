@@ -50,6 +50,12 @@
         out.appendChild(el('div', 'muted', esc(t('quota.summary', {
           drive: j.drive || drive, total: fmtBytes(total), system: fmtBytes(j.systemBytes), records: j.mftRecords || 0,
         }))));
+        if (Array.isArray(j.warnings) && j.warnings.length) {
+          var qWarn = el('div', 'notice');
+          qWarn.setAttribute('role', 'status');
+          qWarn.textContent = t('quota.warnings', { n: j.warnings.length }) + j.warnings.join('；');
+          out.appendChild(qWarn);
+        }
         (j.users || []).forEach(function (u) {
           var card = el('div', 'card');
           var pct = total > 0 ? ((u.bytes / total) * 100).toFixed(1) : '0.0';

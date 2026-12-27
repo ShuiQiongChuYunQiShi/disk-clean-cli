@@ -342,6 +342,60 @@
       $('rtab-overview').appendChild(card);
     })();
 
+    // v0.18：只读的久未使用程序卡片（unused-programs；只列不删，无清理按钮）
+    (function renderUnusedPrograms() {
+      var old = $('unusedProgramsCard');
+      if (old) old.remove();
+      var up = (rep.suggestions || []).find(function (s) { return s.type === 'unused-programs'; });
+      if (!up || !Array.isArray(up.items) || !up.items.length) return;
+      var card = el('div', 'card');
+      card.id = 'unusedProgramsCard';
+      card.appendChild(el('div', 'card-title', t('rep.unusedTitle', { n: up.items.length })));
+      function evLabel(ev) {
+        if (ev === 'prefetch') return t('rep.evPrefetch');
+        if (ev === 'userassist') return t('rep.evUserAssist');
+        if (ev === 'prefetch-unavailable') return t('rep.evPrefetchUnavailable');
+        return t('rep.evNoEvidence');
+      }
+      var tbl = el('table');
+      tbl.innerHTML = '<tr><th>' + esc(t('rep.unusedColName')) + '</th><th>' + esc(t('rep.unusedColVersion')) + '</th><th>' + esc(t('rep.unusedColInstalled')) + '</th><th>' + esc(t('rep.unusedColSize')) + '</th><th>' + esc(t('rep.unusedColLastRun')) + '</th><th>' + esc(t('rep.unusedColEvidence')) + '</th></tr>';
+      up.items.slice(0, 20).forEach(function (it) {
+        var tr = el('tr');
+        var run = it.lastRun ? (it.lastRun + (it.lastRunDays != null ? t('rep.unusedDaysAgo', { n: it.lastRunDays }) : '')) : '—';
+        tr.innerHTML = '<td>' + esc(it.name || '') + '</td><td>' + esc(it.version || '—') + '</td><td>' + esc(it.installDate || '—') + '</td><td>' +
+          (it.sizeBytes != null ? fmtBytes(it.sizeBytes) : '—') + '</td><td>' + esc(run) + '</td><td>' + esc(evLabel(it.evidence)) + '</td>';
+        tbl.appendChild(tr);
+      });
+      card.appendChild(tbl);
+      if (up.note) card.appendChild(el('div', 'muted', esc(up.note)));
+      $('rtab-overview').appendChild(card);
+    })();
+
+    // v0.18：文件年龄分布（ageBuckets 5 桶，按 mtime）；与旧年份图并列展示
+    (function renderAgeBuckets() {
+      var old = $('ageBucketCard');
+      if (old) old.remove();
+      var ab = Array.isArray(rep.ageBuckets) ? rep.ageBuckets.filter(function (b) { return b && b.bytes > 0; }) : [];
+      if (!ab.length) return;
+      var maxB = 1; ab.forEach(function (b) { if (b.bytes > maxB) maxB = b.bytes; });
+      var LABEL = {
+        '<30d': 'rep.bucketLt30d', '30-90d': 'rep.bucket30_90d', '90-365d': 'rep.bucket90_365d',
+        '365-730d': 'rep.bucket365_730d', '>730d': 'rep.bucketGt730d',
+      };
+      var card = el('div', 'card');
+      card.id = 'ageBucketCard';
+      card.innerHTML = '<div class="card-title">' + esc(t('home.ageBuckets')) + '</div>';
+      ab.forEach(function (b) {
+        var row = el('div', 'chart-row');
+        var pct = Math.round((b.bytes / maxB) * 100);
+        row.innerHTML = '<div class="chart-label">' + esc(t(LABEL[b.bucket] || b.bucket)) + '</div>' +
+          '<div class="chart-track"><div class="chart-fill" style="width:' + pct + '%;background:#4dd0e1"></div></div>' +
+          '<div class="chart-val">' + fmtBytes(b.bytes) + '</div>';
+        card.appendChild(row);
+      });
+      $('rtab-overview').appendChild(card);
+    })();
+
     switchReportTab(currentRepTab);
     DC.homeReport.renderCleanCenter(rep);
     DC.homeReport.renderDupesPane(rep);
@@ -434,6 +488,7 @@
       case 'empty-dirs': return t('sugg.empty-dirs');
       case 'junk-temp': return t('sugg.junk-temp');
       case 'old-files': return t('sugg.old-files');
+      case 'unused-programs': return t('sugg.unused-programs');
       default: return type;
     }
   }

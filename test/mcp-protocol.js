@@ -676,6 +676,23 @@ async function main() {
   const exText = JSON.stringify(explainNoRep.result);
   assert(explainNoRep.result.isError === true || /disk_scan/.test(exText),
     'A11c 无报告时应报错并指引先 disk_scan，实际：' + exText.slice(0, 200));
+  // v0.18：explain_usage 的 stale 包含 old-files（此前只认 stale-large / created-old）
+  {
+    const savedRep = audit.readJson(audit.reportFile());
+    try {
+      audit.writeJson(audit.reportFile(), {
+        summary: { roots: ['C:\\TempZone'], totalBytes: 4096 },
+        suggestions: [{ type: 'old-files', title: '清理老旧文件（用户区）', risk: 'medium', estBytes: 2048, items: [{ path: 'C:\\TempZone\\old.bin', bytes: 2048 }] }],
+        category: [], junk: [],
+      });
+      const exOld = toolOk(await h.rpc('tools/call', { name: 'disk_explain_usage', arguments: { section: 'stale' } }));
+      assert(exOld.ok === true && Array.isArray(exOld.stale) && exOld.stale.some(function (s) { return s.type === 'old-files'; }),
+        'A11c explain_usage stale 应包含 old-files（v0.18）：' + JSON.stringify(exOld).slice(0, 200));
+    } finally {
+      if (savedRep) audit.writeJson(audit.reportFile(), savedRep);
+      else { try { require('fs').unlinkSync(audit.reportFile()); } catch (e) { /* ignore */ } }
+    }
+  }
 
   // A9d. R2：会话内路径约束——破坏性工具只接受本会话 scan/report/plan 返回过的路径
   {

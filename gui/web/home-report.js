@@ -12,6 +12,16 @@
   // 历史报告是只读视图：破坏性操作会作用于当前 report.json，而不是界面上的归档。
   function isHistorical() { return !!(DC.home && DC.home.isHistorical && DC.home.isHistorical()); }
 
+  // 确认弹窗里的路径清单（v0.18：单类型清理 / 一键全清 / 硬链接共用，最多 n 条 + 更多提示）
+  function pathListHtml(paths, max) {
+    var n = max || 15;
+    if (!Array.isArray(paths) || !paths.length) return '';
+    return '<ul class="item-list" style="max-height:160px;overflow:auto">' +
+      paths.slice(0, n).map(function (p) { return '<li class="item-path">' + esc(p) + '</li>'; }).join('') +
+      (paths.length > n ? '<li class="muted">' + esc(t('rep.moreItems', { n: paths.length - n })) + '</li>' : '') +
+      '</ul>';
+  }
+
   /* ---------- Tab：清理中心 ---------- */
   function renderCleanCenter(rep) {
     var box = $('rtab-clean');
@@ -33,10 +43,11 @@
       head.innerHTML = '<span class="sugg-badge">' + esc(t(def.badge)) + '</span>' +
         (s && s.estBytes ? '<span class="est-bytes">≈' + fmtBytes(s.estBytes) + '</span>' : '');
       var ageSel = null;
-      if (def.type === 'junk-temp') {
+      if (def.type === 'junk-temp' || def.type === 'stale-large' || def.type === 'old-files') {
         ageSel = el('select', 'age-select');
         ageSel.title = t('rep.ageHint');
-        [['', t('rep.ageAll')], ['7d', t('rep.age7d')], ['30d', t('rep.age30d')], ['1y', t('rep.age1y')]].forEach(function (opt) {
+        ageSel.dataset.ageSelect = def.type;
+        [['', t('rep.ageAll')], ['24h', t('rep.age24h')], ['1d', t('rep.age1d')], ['7d', t('rep.age7d')], ['30d', t('rep.age30d')], ['1y', t('rep.age1y')]].forEach(function (opt) {
           var op = document.createElement('option');
           op.value = opt[0]; op.textContent = opt[1];
           ageSel.appendChild(op);
@@ -166,10 +177,11 @@
     function nextPreview(){
       if (idx >= types.length) {
         var note = previews.map(function(p,i){
-          return esc(t('rep.previewLine', { label: labels[i], note: p.note || '' })) + (p.estBytes ? ' ≈' + fmtBytes(p.estBytes) : '');
-        }).join('<br>');
+          return '<div><div>' + esc(t('rep.previewLine', { label: labels[i], note: p.note || '' })) + (p.estBytes ? ' ≈' + fmtBytes(p.estBytes) : '') + '</div>' +
+            pathListHtml(p.paths, 10) + '</div>';
+        }).join('');
         confirmModal(t('rep.bulkConfirmTitle'),
-          '<p>' + note + '</p><p class="muted">' + esc(t('rep.bulkConfirmBody')) + '</p>' +
+          '<div>' + note + '</div><p class="muted">' + esc(t('rep.bulkConfirmBody')) + '</p>' +
           '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpBulk" checked> ' + esc(t('rep.restorePointCheck')) + '</label>',
           t('common.run'), function(){
           var doRp=false; try{var c=document.getElementById('rpBulk'); if(c) doRp=c.checked;}catch(e){}
@@ -180,7 +192,8 @@
               else { toast('✔ ' + t('rep.bulkDone'), 'ok'); toast(t('msg.staleStats'),''); }
               return;
             }
-            var body={type: types[seq], paths: [], dryRun: false};
+            // v0.18：执行与预览同一份计划（回传预览返回的 paths，而非 [] 让服务端重提）
+            var body={type: types[seq], paths: (previews[seq] && Array.isArray(previews[seq].paths)) ? previews[seq].paths : [], dryRun: false};
             if(doRp && seq===0) body.restorePoint=true;
             api('/api/clean', body).then(function(j){
               if (j.partial) { failed++; toast(t('rep.bulkPartial', { label: labels[seq], note: j.note || '' }), 'err'); }
@@ -192,7 +205,11 @@
         });
         return;
       }
-      api('/api/clean', {type: types[idx], paths: [], dryRun: true}).then(function(j){ previews.push(j); idx++; nextPreview(); }).catch(function(e){ previews.push({note: t('rep.previewFailed', { msg: e.message }), estBytes:0}); idx++; nextPreview(); });
+      api('/api/clean', {type: types[idx], paths: [], dryRun: true}).then(function(j){
+        var pvPaths = Array.isArray(j.paths) ? j.paths : (j.result && Array.isArray(j.result.paths) ? j.result.paths : []);
+        previews.push({ note: j.note || '', estBytes: j.estBytes || 0, paths: pvPaths });
+        idx++; nextPreview();
+      }).catch(function(e){ previews.push({note: t('rep.previewFailed', { msg: e.message }), estBytes:0, paths: []}); idx++; nextPreview(); });
     }
     nextPreview();
   }
@@ -266,7 +283,8 @@
           hardBtn2.dataset.action = 'hardlink-one';
           hardBtn2.disabled = isHistorical();
           hardBtn2.onclick = function(){
-            confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>', t('common.run'), function(){
+            var gPaths = (g.files || []).map(function (f) { return (f && typeof f === 'object') ? f.path : f; }).filter(Boolean);
+            confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>' + pathListHtml(gPaths, 10), t('common.run'), function(){
               hardBtn2.disabled = true;
               api('/api/dedup', { roots: roots, hardlink: true, groups: [g], dryRun: false }).then(function(r){
                 hardBtn2.disabled = false;
@@ -346,12 +364,7 @@
           : (j.result && Array.isArray(j.result.paths) ? j.result.paths : []);
         // 预览与执行必须针对同一份计划：把预览返回的路径原样带回执行，
         // 而不是让服务端在两次请求之间各自重新提取（用户可能在此期间换了报告）。
-        var pathList = previewPaths.length
-          ? '<ul class="item-list" style="max-height:160px;overflow:auto">' +
-            previewPaths.slice(0, 15).map(function (p) { return '<li class="item-path">' + esc(p) + '</li>'; }).join('') +
-            (previewPaths.length > 15 ? '<li class="muted">' + esc(t('rep.moreItems', { n: previewPaths.length - 15 })) + '</li>' : '') +
-            '</ul>'
-          : '';
+        var pathList = pathListHtml(previewPaths, 15);
         var body2, okLabel;
         if (isRecycle) {
           body2 = '<p>' + esc(note) + '</p><p class="muted" style="color:var(--danger)">' + esc(t('rep.recycleIrreversible')) + '</p>' +

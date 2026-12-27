@@ -51,12 +51,16 @@ async function main() {
       summary: { roots: [fixtureRoot], totalFiles: 42, totalDirs: 7, totalBytes: 123456789, emptyDirs: 2 },
       category: [{ label: '文档', bytes: 50000000 }, { label: '其他', bytes: 73456789 }],
       timeBuckets: { modified: { '2024': 123456, '2025': 234567 } },
+      ageBuckets: [{ bucket: '<30d', bytes: 1000, files: 1 }, { bucket: '>730d', bytes: 5000, files: 2 }],
       suggestions: [
         { type: 'junk-temp', estBytes: 1000, items: [{ bytes: 1000 }], paths: [junkPath] },
         { type: 'stale-large', estBytes: 500, items: [{ path: stalePath, bytes: 500 }] },
         { type: 'empty-dirs', estBytes: 0 },
         { type: 'recycle-bin', estBytes: 4096 },
-        { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: dupKeep, removable: [dupDel], scope: 'user' }] }
+        { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: dupKeep, removable: [dupDel], scope: 'user' }] },
+        { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null, items: [
+          { name: 'OldApp', version: '1.0', installDate: '2020-01-01', sizeBytes: 123456, lastRun: '2020-06-01', lastRunDays: 2000, evidence: 'userassist', confidence: 'high' },
+        ], note: '只读提示，不自动卸载。' }
       ],
       emptyDirSample: [path.join(fixtureRoot, 'empty')],
       organizeCandidates: [{ path: loosePath, bytes: 2048, cat: '其他' }],
@@ -159,6 +163,12 @@ async function main() {
     assert((await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()')).indexOf('风险') >= 0,
       '可执行摘要表头应含风险列');
     assert(await page.count('#execSummaryCard table tr') >= 2, '可执行摘要应渲染建议行');
+    // v0.18：unused-programs 只读卡片 + ageBuckets 图
+    assert(await page.exists('#unusedProgramsCard') && (await page.text('#unusedProgramsCard')).indexOf('OldApp') >= 0,
+      '概览应显示 unused-programs 只读卡片（v0.18）');
+    assert(!(await page.exists('#unusedProgramsCard button')), 'unused-programs 卡片不得提供清理按钮（只读）');
+    assert(await page.exists('#ageBucketCard') && await page.count('#ageBucketCard .chart-row') === 2,
+      '概览应渲染 ageBuckets 5 桶图（v0.18）');
     assert(await page.exists('#liveStatus'), '应存在持久 live region');
     assert(page.errors.length === 0 && page.consoleErrors.length === 0, '启动加载不应有 console/page 错误：' + JSON.stringify({ e: page.errors, c: page.consoleErrors }));
 
@@ -274,6 +284,25 @@ async function main() {
     const execJunk = state.cleanBodies.filter(function (b) { return b.type === 'junk-temp' && b.dryRun === false; });
     assert(execJunk.length === 1 && execJunk[0].restorePoint === true, 'junk-temp 执行应携带 restorePoint:true：' + JSON.stringify(execJunk));
 
+    // ---- 4b. 一键全清：确认弹窗列预览路径，执行回传同一份 paths（v0.18）----
+    {
+      const bulkStartIdx = state.cleanBodies.length;
+      await page.click('[data-action="bulk-clean"]');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("一键全清") >= 0', 8000, 'bulk confirm modal');
+      const bulkBody = await page.text('#modalBody');
+      assert(bulkBody.indexOf(junkPath) >= 0, '一键全清确认弹窗应列出预览返回的路径（v0.18）：' + bulkBody.slice(0, 200));
+      await page.click('#modalOk');
+      await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'bulk modal closed');
+      const deadlineBulk = Date.now() + 8000;
+      while (Date.now() < deadlineBulk && state.cleanBodies.length < bulkStartIdx + 2) await sleep(100);
+      const bulkExec = state.cleanBodies.slice(bulkStartIdx);
+      assert(bulkExec.length === 2, '一键全清应依次发出 junk-temp 与 empty-dirs 两条执行请求，实际 ' + JSON.stringify(bulkExec.map(function (b) { return b.type; })));
+      assert(bulkExec[0].type === 'junk-temp' && Array.isArray(bulkExec[0].paths) && bulkExec[0].paths.indexOf(junkPath) >= 0,
+        '一键全清 junk-temp 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[0]));
+      assert(bulkExec[1].type === 'empty-dirs' && Array.isArray(bulkExec[1].paths) && bulkExec[1].paths.length >= 1,
+        '一键全清 empty-dirs 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[1]));
+    }
+
     // ---- 5. 整理页：取消全选后 Preview 不得调用 apply ----
     await page.evaluate('document.querySelector(\'.nav-item[data-view="organize"]\').click()');
     await page.waitFor('!!document.querySelector("[data-org-action=\\"plan\\"]")', 5000, 'organize view');
@@ -301,6 +330,7 @@ async function main() {
     await page.click('[data-action="dedup-hardlink"]');
     await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink confirm modal');
     assert((await page.text('#modalTitle')).indexOf('硬链接合并') >= 0, '硬链接确认弹窗标题');
+    assert((await page.text('#modalBody')).indexOf(dupDel) >= 0, '硬链接确认弹窗应列出待合并的文件路径（v0.18）：' + (await page.text('#modalBody')).slice(0, 200));
     await page.click('#modalCancel');
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink modal closed');
 

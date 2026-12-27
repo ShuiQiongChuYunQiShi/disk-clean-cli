@@ -45,6 +45,12 @@
         goBtn.disabled = false;
         box.innerHTML = '';
         box.appendChild(row);
+        if (Array.isArray(j.warnings) && j.warnings.length) {
+          var mftWarn = el('div', 'notice');
+          mftWarn.setAttribute('role', 'status');
+          mftWarn.textContent = t('mft.warnings', { n: j.warnings.length }) + j.warnings.join('；');
+          box.appendChild(mftWarn);
+        }
         var s = j.summary || {};
         // 缓存模式可见：命中/增量/全量 + 上次快照时间，让“为什么这么快”可感知。
         if (j.cache) {

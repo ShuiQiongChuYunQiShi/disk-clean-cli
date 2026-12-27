@@ -264,9 +264,15 @@ function printSuggestSummary(rep) {
   };
   console.log(col(C.cyan, '\n' + L('── 智能建议 ──')));
   for (const s of sugg) {
-    const n = (s.items || []).length;
+    let n = (s.items || []).length;
     let b = 0;
     for (const it of (s.items || [])) b += it.bytes || 0;
+    // v0.18：duplicates 建议的候选在 groups[]（不在 items[]）——旧实现显示「0 项」且无大小；
+    // 改为统计可移除副本数与 estBytes，与 HTTP/Markdown 的语义一致。
+    if (s.type === 'duplicates' && Array.isArray(s.groups)) {
+      n = s.groups.reduce(function (a, g) { return a + ((g && g.removable) ? g.removable.length : 0); }, 0);
+      if (!b && typeof s.estBytes === 'number') b = s.estBytes;
+    }
     const tag = col(C.yellow, '[' + (s.type || '?') + ']');
     const count = L('{n} 项', { n: n });
     const act = ACTION_TXT[reportLib.actionForType(s.type)] || '';
