@@ -13,6 +13,20 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-28 v0.22.0 定向快速垃圾扫描 `--quick`（`2163ffd`，M2 后半）
+
+#### Added
+- **定向快速垃圾扫描**（`lib/quick-roots.js` + `lib/engine-core.js`）：按 `lib/rules.js` 位置锚枚举现存垃圾根——每用户 profile 的 `AppData\{Local,Roaming,LocalLow}\Temp`、开发缓存根（`ms-playwright`/`pip\Cache`/`uv\cache`/`npm-cache`/`D3DSCache`/`NVIDIA\DXCache`/`LocalLow\NVIDIA\PerDriverVersion\DXCache`/Chrome `OptGuideOnDeviceModel`）、浏览器 profile 缓存（Chrome/Edge/Chromium `<User Data>\<profile>\{Cache,Code Cache,GPUCache}`），以及卷根 `Windows\Temp`、`Windows\Prefetch`、`Windows\SoftwareDistribution\Download`；跳过 `Public`/`Default` 等系统 profile、不枚举只读 AI 模型目录；`maxProfiles=50`/`maxRoots=200` 截断保护。
+- **CLI/MCP 入口**：`scan <根> --quick`、`disk_scan quick:true`（恰好一个扫描根）把该根替换为枚举出的垃圾根，用现有 walk 产出正常 schema 报告并标 `quick:true`、`quickScope {inputRoot, drive, profiles, rootsFound, truncated, note}`、`summary.roots`=垃圾根；quick 模式不做 MFT 概览预扫；`clean` 仍走同一套白名单/guard/token/回收站（不做 MFT 驱动清理——MFT 粗分类/无目录语境/约 98%+ 覆盖，不能作为清理白名单来源；理由写入 BENCHMARKS §2.4）。
+- 参数边界：多根/无垃圾根/非目录根明确报错；CLI `--quick` 为布尔开关（不吞根）；help 与 en 译文同步（5 条）。
+
+#### Tests / Docs
+- 新套件 `test/quick-scan.js`（注册进 `test/_suites.js`，套件数 49→50）：enumerate 正反例（只读模型目录、Public、Temp-old、普通目录不入选）、`maxRoots`/`maxProfiles` 截断、engine `--quick` 端到端（quick/quickScope/summary.roots/MFT 预扫跳过/junk-temp 候选）、`clean.validate` 安全边界不放宽、多根与空根报错、CLI 解析；`test/mcp-protocol.js` A9h（`disk_scan quick:true` 返回 quick/quickScope/summary.roots 且可直接 `disk_clean` dry-run，多根拒绝）。
+- `docs/BRANCH-MATRIX.md` 新增 1 行；`docs/CAPABILITY-MATRIX.md` 扫描行；`docs/SAFETY.md` 补「定向快速扫描不绕过闸门」；`docs/BENCHMARKS.md` §2.4 记不用 MFT 驱动的理由；README 中英 scan 行与套件数同步。
+- `npm run check` PASS 134 files；`node test/all.js` 53/53（50 套件 + 3 项）；`npm run coverage:check` PASS 83.41%（函数 85.08%）。
+
+> 注入验证：`quick-roots` 把 `.ollama\models` 加入枚举 → `test/quick-scan.js` 变红；engine 去掉 `out.quick=true` → 变红；去掉 `--quick` 多根拒绝 → 变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-28 v0.21.0 MFT 边界加固 + 性能（`aff7463`，M2 前半；`--quick` 拆分到 v0.22.0）
 
 #### Fixed
