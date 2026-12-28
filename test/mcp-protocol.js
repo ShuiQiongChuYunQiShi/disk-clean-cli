@@ -626,6 +626,125 @@ async function main() {
     }
   }
 
+  // A9f. v0.19 续跑游标：cursor 过滤 + 进 token payload + token 绑定 cutoffMs
+  {
+    const saved = audit.readJson(audit.reportFile());
+    const base = path.join(path.dirname(os.tmpdir()), 'dsk-mcp-cursor-' + process.pid + '-' + Date.now());
+    const tempRoot = path.join(base, 'Temp');
+    fs.mkdirSync(tempRoot, { recursive: true });
+    const files = [];
+    for (let i = 1; i <= 5; i++) {
+      const fp = path.join(tempRoot, 'c' + i + '.dat');
+      fs.writeFileSync(fp, Buffer.alloc(10 * i, 'x'));
+      files.push(fp);
+    }
+    const ps = files.map(function (p) {
+      const q = p.replace(/'/g, "''");
+      return "$i=Get-Item -LiteralPath '" + q + "' -Force; $i.CreationTime=(Get-Date).AddDays(-3); $i.LastWriteTime=(Get-Date).AddDays(-3);";
+    }).join(' ');
+    require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
+    const cleanLib = require('../lib/clean.js');
+    try {
+      const crep = {
+        summary: { roots: [base], totalFiles: 5, totalDirs: 1, totalBytes: 150 },
+        suggestions: [{ type: 'junk-temp', estBytes: 150, items: [{ label: '用户临时目录', bytes: 150, count: 5 }], paths: [tempRoot] }],
+        emptyDirSample: [],
+      };
+      audit.writeJson(audit.reportFile(), crep);
+      toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
+      // 用 buildPlan 算前 2 项的游标（等价于上一批的 nextCursor）
+      const p1 = cleanLib.buildPlan('junk-temp', [tempRoot], crep, { olderThan: '1d', limit: 2 });
+      assert(p1.ok && p1.paths.length === 2 && typeof p1.nextCursor === 'string', 'A9f 基准计划应有 2 项 + nextCursor');
+      const cur = p1.nextCursor;
+      const dry2 = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', olderThan: '1d', cursor: cur } }));
+      assert(dry2.dryRun === true && dry2.cursor === cur && dry2.pathCount === 3 && dry2.remaining === 0 && dry2.truncated === false,
+        'A9f cursor dry-run 应只返回游标之后的 3 项：' + JSON.stringify({ n: dry2.pathCount, r: dry2.remaining, c: dry2.cursor, tr: dry2.truncated }));
+      assert(dry2.paths.every(function (p) { return p.toLowerCase() > p1.paths[1].toLowerCase(); }), 'A9f cursor 之后应为排序在后的文件');
+      // token 记录必须绑定 cutoffMs 与 cursor（confirm 用同一个 cutoff 复算，避免 Date.now() 漂移）
+      const rec = h.server.session.tokens.get(dry2.confirmToken);
+      assert(rec && rec.data && typeof rec.data.cutoffMs === 'number' && rec.data.cursor === cur,
+        'A9f token 应绑定 cutoffMs 与 cursor：' + JSON.stringify(rec && rec.data));
+      // token payload 绑定 cursor：用同一解码键的非规范编码（大小写不同）伪造 cursor → 必须不匹配。
+      // 若 cursor 不进 payload，该请求会通过 consume 进入执行器（错误将是「没有超过指定年龄」而非「不匹配」）。
+      const keyRaw = Buffer.from(cur.slice(3), 'base64').toString('utf8');
+      const altCur = 'k1:' + Buffer.from(keyRaw.toUpperCase(), 'utf8').toString('base64');
+      assert(altCur !== cur, 'A9f 非规范编码应不同于原 cursor');
+      // 先删掉本批文件：这样即使注入「cursor 不进 payload」让 consume 放行，也只会走到
+      // 「没有超过指定年龄」的业务失败，不会真的把夹具移入回收站。
+      for (const p of dry2.paths) fs.unlinkSync(p);
+      const altTry = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: dry2.paths, olderThan: '1d', cursor: altCur, confirm: true, confirmToken: dry2.confirmToken },
+      }));
+      assert(/不匹配/.test(altTry.error || ''), 'A9f 篡改 cursor 编码后 token 应不匹配（cursor 进 payload）：' + JSON.stringify(altTry).slice(0, 200));
+      // 正确 cursor + token 必须通过门禁并进入验证（0 候选业务失败），而非令牌错误
+      const exec2 = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: dry2.paths, olderThan: '1d', cursor: cur, confirm: true, confirmToken: dry2.confirmToken },
+      }));
+      assert(/没有超过指定年龄/.test(exec2.error || ''), 'A9f 正确 cursor + token 应通过门禁进入验证：' + JSON.stringify(exec2).slice(0, 200));
+      assert(!/confirmToken|无效或已被使用|不匹配/.test(exec2.error || ''), 'A9f 正确 cursor 不得被令牌门禁拒绝');
+      // 游标之后已无候选（剩余 2 项都在游标之前）→ 明确报错，不静默返回旧批次
+      const stale = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', olderThan: '1d', cursor: cur } }));
+      assert(/cursor 之后/.test(stale.error || ''), 'A9f 游标之后无候选应明确报错：' + JSON.stringify(stale).slice(0, 200));
+    } finally {
+      audit.writeJson(audit.reportFile(), saved);
+      rmrf(base);
+    }
+  }
+
+  // A9g. v0.19 账本校验先于 token.consume：账本拒绝不消耗一次性 token；peek 不消费
+  {
+    const saved = audit.readJson(audit.reportFile());
+    try {
+      audit.writeJson(audit.reportFile(), synthReport());
+      toolOk(await h.rpc('tools/call', { name: 'disk_report', arguments: {} }));
+      const dryL = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'] } }));
+      const tokenLib = require('../lib/mcp/token.js');
+      // 用未登记的路径（含 temp 段 → 白名单逃生通道放行，但不在会话账本）触发账本拒绝
+      const rejected = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp\\unseen-sub'], confirm: true, confirmToken: dryL.confirmToken },
+      }));
+      assert(/路径不在本会话已见/.test(rejected.error || ''), 'A9g 未登记路径应被账本拒绝：' + JSON.stringify(rejected).slice(0, 160));
+      // token 必须仍有效（未被消费）：原样重试应通过令牌门禁，进入执行器（路径不存在 → 0 项业务失败）
+      const retry = toolError(await h.rpc('tools/call', {
+        name: 'disk_clean', arguments: { type: 'junk-temp', paths: ['C:\\TempZone\\Temp'], confirm: true, confirmToken: dryL.confirmToken },
+      }));
+      assert(/没有文件被移入回收站/.test(retry.error || ''), 'A9g 账本拒绝后 token 应仍可用（未被消耗）：' + JSON.stringify(retry).slice(0, 200));
+      assert(!/confirmToken|无效或已被使用/.test(retry.error || ''), 'A9g 重试不得报 token 无效/已使用');
+      // peek 校验基础项但不消费；consume 才删除
+      const sess = { id: 'unit-peek', tokens: new Map() };
+      const tk = tokenLib.issue(sess, { tool: 'disk_clean', action: 'clean', payload: { type: 'x' } });
+      const pk = tokenLib.peek(sess, tk, { tool: 'disk_clean', action: 'clean' });
+      assert(pk.ok === true && sess.tokens.has(tk), 'A9g peek 不应消费 token');
+      const cs = tokenLib.consume(sess, tk, { tool: 'disk_clean', action: 'clean', payload: { type: 'x' } });
+      assert(cs.ok === true && !sess.tokens.has(tk), 'A9g consume 后才删除 token');
+      // planOptsForClean：confirm 复算计划优先用 token 绑定的 cutoffMs（不被 now 覆盖）
+      const { planOptsForClean } = require('../lib/mcp/tools.js');
+      const po = planOptsForClean({ olderThan: '1d', cursor: 'k1:abc' }, { data: { cutoffMs: 123456 } });
+      assert(po.olderThan === '1d' && po.cursor === 'k1:abc' && po.cutoffMs === 123456, 'A9g planOptsForClean 应带 token cutoffMs：' + JSON.stringify(po));
+      const po2 = planOptsForClean({ olderThan: '1d' }, { data: { cutoffMs: null } });
+      assert(po2.olderThan === '1d' && po2.cutoffMs === undefined, 'A9g 无 cutoffMs 的 token 不应注入假阈值');
+      // 漂移模拟：token 绑定旧 cutoff 时，即使 now 晚很多，展开仍按旧阈值（新文件不被纳入）
+      const cleanLib = require('../lib/clean.js');
+      const driftBase = path.join(path.dirname(os.tmpdir()), 'dsk-mcp-drift-' + process.pid + '-' + Date.now());
+      const driftRoot = path.join(driftBase, 'Temp');
+      fs.mkdirSync(driftRoot, { recursive: true });
+      try {
+        const f1 = path.join(driftRoot, 'edge.dat');
+        fs.writeFileSync(f1, 'x');
+        const ps1 = "$i=Get-Item -LiteralPath '" + f1.replace(/'/g, "''") + "' -Force; $i.CreationTime=(Get-Date).AddDays(-2); $i.LastWriteTime=(Get-Date).AddDays(-2);";
+        require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps1], { timeout: 120000, windowsHide: true });
+        const stF = fs.statSync(f1);
+        const cutoffOld = stF.mtimeMs + 1; // 仅比 f1 的 mtime 晚 1ms：f1 算旧、别的都算新
+        const drep = { summary: { roots: [driftBase] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [driftRoot] }], emptyDirSample: [] };
+        const fixed = cleanLib.buildPlan('junk-temp', [driftRoot], drep, { olderThan: '1d', cutoffMs: cutoffOld, now: stF.mtimeMs + 1000 * 24 * 3600 * 1000 });
+        assert(fixed.ok === true && fixed.paths.length === 1 && fixed.cutoffMs === cutoffOld,
+          'A9g 绑定 cutoffMs 时 now 再晚也只展开阈值内的旧文件：' + JSON.stringify({ n: fixed.paths && fixed.paths.length, c: fixed.cutoffMs }));
+        const fresh = cleanLib.buildPlan('junk-temp', [driftRoot], drep, { olderThan: '1d', now: stF.mtimeMs + 1000 * 24 * 3600 * 1000 });
+        assert(fresh.ok === false || fresh.paths.length === 1, 'A9g 对照：无 cutoffMs 时按 now 重新计算');
+      } finally { rmrf(driftBase); }
+    } finally { audit.writeJson(audit.reportFile(), saved); }
+  }
+
   // A10. 类型缺少候选时明确报错（不静默跳过）
   const emptyCand = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\nope'] } }));
   assert(/不在空文件夹清单/.test(emptyCand.error), 'A10 empty-dirs 白名单外拒绝');

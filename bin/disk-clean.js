@@ -546,17 +546,22 @@ async function cmdClean(o) {
   const yes = hasYes(o);
   const olderThan = o.values['older-than'];
   const ageOpts = olderThan !== undefined ? { olderThan: olderThan } : undefined;
-  const v = clean.validate(type, paths, rep, ageOpts);
-  if (!v.ok) return fail(v.error);
+  const doContinue = hasFlag(o, ['continue']);
+  if (doContinue && type === 'recycle-bin') return fail(L('recycle-bin 不支持 --continue（清空回收站是一次性操作）'));
+  // v0.19：先算一份完整的清理计划（cutoff 快照 + 排序候选 + 每批 500 项上限）。
+  // --continue 时复用同一份计划逐批切片执行，不重复遍历磁盘，也不重算年龄阈值。
+  const planOpts = ageOpts ? Object.assign({}, ageOpts) : {};
+  const fullPlan = clean.buildPlan(type, paths, rep, planOpts);
+  if (!fullPlan.ok) return fail(fullPlan.error);
   // 安全默认：无 --yes 一律 dry-run 预览，绝不真实执行
   if (!dryRun && yes && o.flags['restore-point']) {
     const rp = restoreLib.create('disk-clean clean ' + type);
     if (rp.ok) console.log(col(C.green, '✔ ' + rp.message));
     else console.log(col(C.yellow, '⚠ ' + rp.message + L('（继续执行，可在审计日志查看）')));
   }
-  const r = await clean.execute(type, v.paths, rep, dryRun || !yes, ageOpts);
-  if (!r.ok) return fail(r.error);
-  if (r.dryRun) {
+  if (dryRun || !yes) {
+    const r = await clean.execute(type, fullPlan.paths, rep, true, Object.assign({}, planOpts, { plan: fullPlan }));
+    if (!r.ok) return fail(r.error);
     console.log(col(C.yellow, r.note));
     // v7-4 附带：dry-run 是破坏性操作唯一的安全闸门，只说"将清理 N 个路径"却不说是哪些，
     // 用户无从判断。MCP 侧一直返回 paths 清单，CLI 此前没有 —— 这里补齐（与 MCP 一致）。
@@ -566,15 +571,54 @@ async function cmdClean(o) {
       for (const p of list.slice(0, 20)) console.log('    ' + p);
       if (list.length > 20) console.log(col(C.gray, L('    … 其余 {n} 项见报告', { n: list.length - 20 })));
     }
+    if (fullPlan.truncated) {
+      console.log(col(C.yellow, L('  共 {total} 项候选：本批 {batch} 项，剩余 {rem} 项。', { total: fullPlan.totalCount, batch: list.length, rem: fullPlan.remaining }) +
+        (doContinue
+          ? L('加 --yes 将自动分批续跑（每批最多 {max} 项，最多 {batches} 批）。', { max: clean.MAX_CLEAN_PATHS, batches: clean.MAX_CLEAN_BATCHES })
+          : L('加 --continue --yes 可分批续跑。'))));
+    }
     console.log(col(C.gray, '  ' + L('确认执行请加 --yes')));
     return 0;
   }
-  if (r.partial) {
+  // 执行：默认只执行当前一批；--continue 按 nextCursor 逐批续跑（最多 MAX_CLEAN_BATCHES 批）。
+  let page = fullPlan;
+  const total = fullPlan.totalCount || fullPlan.paths.length;
+  let done = 0, freed = 0, batches = 0, anyPartial = false, batchTotal = 0;
+  while (page && page.paths.length) {
+    batches++;
+    const r = await clean.execute(type, page.paths, rep, false, Object.assign({}, planOpts, { plan: page }));
+    if (!r.ok) {
+      if (batches === 1) return fail(r.error);
+      return fail(L('第 {b} 批清理失败：{msg}', { b: batches, msg: r.error }));
+    }
+    done += r.executed || 0;
+    freed += r.freedBytes || 0;
+    batchTotal += r.total || page.paths.length;
+    if (r.partial) anyPartial = true;
+    if (!page.nextCursor) break;
+    if (batches >= clean.MAX_CLEAN_BATCHES) {
+      console.log(col(C.yellow, L('⚠ 已达到单次 --continue 最大批次数（{max}）：已处理 {done}/{total}，剩余 {rem} 项；再次运行可继续。',
+        { max: clean.MAX_CLEAN_BATCHES, done: done, total: total, rem: page.remaining })));
+      return 2;
+    }
+    if (!doContinue) {
+      console.log(col(C.yellow, L('⚠ 本次只处理了第一批 {b} 项，剩余 {rem} 项未处理（共 {total} 项）；加 --continue 可分批续跑。',
+        { b: page.paths.length, rem: page.remaining, total: total })));
+      return 2;
+    }
+    console.log(col(C.gray, L('  批次 {b} 完成：已处理 {d}/{t}，剩余 {r} 项', { b: batches, d: done, t: total, r: page.remaining })));
+    const next = clean.pagePlan(fullPlan, { cursor: page.nextCursor });
+    if (!next.ok) return fail(next.error);
+    page = next;
+  }
+  if (anyPartial) {
     // 部分成功必须以非 0 退出码上报：脚本和用户都不该把它当成全部完成。
-    console.log(col(C.yellow, '⚠ ' + r.note));
+    console.log(col(C.yellow, '⚠ ' + L('已移入回收站 {exec}/{tot} 项；其余 {fail} 项失败（可能被占用或权限不足），未全部完成',
+      { exec: done, tot: batchTotal, fail: batchTotal - done })));
     return 2;
   }
-  console.log(col(C.green, '✔ ' + r.note));
+  console.log(col(C.green, '✔ ' + L('已移入回收站 {exec}/{tot} 项', { exec: done, tot: batchTotal }) +
+    (batches > 1 ? L('（{b} 批）', { b: batches }) : '') + (freed > 0 ? L('，实测释放 {bytes}', { bytes: fmtBytes(freed) }) : '')));
   return 0;
 }
 
@@ -1135,6 +1179,7 @@ function help() {
   console.log(L('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|old-files|recycle-bin'));
   console.log(L('                              (默认预览, --yes 执行; 前五类移入回收站可恢复，recycle-bin 清空回收站=永久删除)'));
   console.log(L('      --older-than <dur>     只清理早于该年龄的项 (如 24h / 7d / 30d / 1y; 仅 junk-temp/stale-large/old-files)'));
+  console.log(L('      --continue             候选超过每批 500 项上限时自动分批续跑 (需配 --yes 才执行; 逐批显示已处理/剩余)'));
   console.log(L('  clean / organize apply --restore-point   执行前先建系统还原点 (失败不中断)'));
   console.log(L('  recycle list               列出可恢复项（仅本工具清理过的）'));
   console.log(L('  recycle restore <key...>   恢复到原路径（默认预览, --yes 执行; 同名自动改名）'));

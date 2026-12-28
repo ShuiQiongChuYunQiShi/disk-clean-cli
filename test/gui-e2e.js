@@ -78,6 +78,7 @@ async function main() {
       scanStatusCalls: 0,
       dedupError: false,
       similarError: false,
+      continueMode: false,
       historyReport: {
         generatedAt: new Date(Date.now() - 86400000).toISOString(),
         elapsedMs: 50,
@@ -111,6 +112,17 @@ async function main() {
       }
       if (p === '/api/clean' && m === 'POST') {
         const b = JSON.parse(req.postData || '{}');
+        // v0.19 分批续跑 stub：truncated 预览 → 执行后显示剩余与「继续清理」→ 带 cursor 预览下一批
+        if (state.continueMode && b.type === 'junk-temp') {
+          state.cleanBodies.push(b);
+          if (b.dryRun !== false) {
+            if (!b.cursor) {
+              return { status: 200, body: { ok: true, dryRun: true, note: '（dry-run 预览）将清理 1 个路径', estBytes: 1024, paths: [junkPath], pathCount: 1, totalCount: 2, remaining: 1, truncated: true, nextCursor: 'k1:YzpcZGF0YVx0ZW1wXGEudG1w', estPartial: true, result: { note: '预览' } } };
+            }
+            return { status: 200, body: { ok: true, dryRun: true, note: '（dry-run 预览）将清理 1 个路径', estBytes: 512, paths: [junkPath], pathCount: 1, totalCount: 1, remaining: 0, truncated: false, estPartial: false, result: { note: '预览' } } };
+          }
+          return { status: 200, body: { ok: true, dryRun: false, note: '已移入回收站 1/1 项', partial: false, executed: 1, total: 1, result: { partial: false } } };
+        }
         // P2-9：junk-temp 的 dry-run 预览走**真实** /api/clean（读隔离报告、白名单校验、
         // 子进程执行器、返回真实路径清单）；只有执行（dryRun:false，避免真实删除）与
         // 回收站（读取本机真实回收站规模）继续用 stub。
@@ -301,6 +313,39 @@ async function main() {
         '一键全清 junk-temp 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[0]));
       assert(bulkExec[1].type === 'empty-dirs' && Array.isArray(bulkExec[1].paths) && bulkExec[1].paths.length >= 1,
         '一键全清 empty-dirs 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[1]));
+    }
+
+    // ---- 4c. v0.19 分批续跑：truncated 预览 → 执行后显示剩余与「继续清理」→ 带 cursor 预览下一批 ----
+    {
+      state.continueMode = true;
+      const startIdx = state.cleanBodies.length;
+      const CURSOR = 'k1:YzpcZGF0YVx0ZW1wXGEudG1w';
+      await page.click('[data-action="clean"][data-clean-type="junk-temp"]');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("预览") >= 0', 5000, 'continue preview modal');
+      await page.click('#modalOk'); // 预览
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'continue confirm modal');
+      const cBody = await page.text('#modalBody');
+      assert(cBody.indexOf('剩余 1 项') >= 0, '分批预览确认弹窗应显示剩余项（v0.19）：' + cBody.slice(0, 200));
+      await page.click('#modalOk'); // 执行本批
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("继续清理") >= 0', 5000, 'continue modal');
+      const contBody = await page.text('#modalBody');
+      assert(contBody.indexOf('还有 1 项') >= 0 && (await page.text('#modalOk')) === '继续清理',
+        '执行后应显示剩余与「继续清理」（v0.19）：' + contBody.slice(0, 200));
+      await page.click('#modalOk'); // 继续清理 → 以 nextCursor 重新预览下一批
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("预览") >= 0', 5000, 'second batch preview modal');
+      await page.click('#modalOk'); // 预览第二批
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'second batch confirm modal');
+      await page.click('#modalOk'); // 执行第二批（无更多 → 不再弹继续）
+      await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'second batch modal closed');
+      await sleep(150);
+      const bodies = state.cleanBodies.slice(startIdx);
+      const cs = bodies.filter(function (b) { return b.dryRun !== false; });
+      const ex = bodies.filter(function (b) { return b.dryRun === false; });
+      assert(cs.length === 2 && cs[0].cursor === undefined && cs[1].cursor === CURSOR,
+        '「继续清理」应以 nextCursor 重新预览下一批（v0.19）：' + JSON.stringify(cs));
+      assert(ex.length === 2 && ex[0].paths.indexOf(junkPath) >= 0 && ex[1].cursor === CURSOR,
+        '第二批执行应回传 cursor（v0.19）：' + JSON.stringify(ex));
+      state.continueMode = false;
     }
 
     // ---- 5. 整理页：取消全选后 Preview 不得调用 apply ----

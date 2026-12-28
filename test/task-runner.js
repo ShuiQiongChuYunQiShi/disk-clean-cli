@@ -204,6 +204,34 @@ async function main() {
       const c = await taskRunner.runTask('clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true, reportPath: auditLib.reportFile() });
       assert(c && c.ok === true && c.dryRun === true, 'worker clean dry-run 应成功：' + JSON.stringify(c));
       assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
+      // v0.19：worker 沿用父进程传入的 cutoffMs（不在子进程里 Date.now() 重算阈值）。
+      // 用远早于文件年龄的 cutoffMs 让旧文件不算「超过 1d」→ 必须报没有候选；
+      // 若 worker 忽略 cutoffMs 按当前时间算，会错误地通过并返回 1 项。
+      {
+        const oldDir = path.join(dir, 'oldjunk');
+        fs.mkdirSync(oldDir, { recursive: true });
+        const oldFile = path.join(oldDir, 'old.dat');
+        fs.writeFileSync(oldFile, 'x');
+        // Windows 上 fs.utimes 改不了 CreationTime；用一段 PowerShell 把两个时间戳一起回拨
+        const ps = "foreach ($p in @('" + oldFile.replace(/'/g, "''") + "','" + oldDir.replace(/'/g, "''") + "')) { $i=Get-Item -LiteralPath $p -Force; $i.CreationTime=(Get-Date).AddDays(-3); $i.LastWriteTime=(Get-Date).AddDays(-3); }";
+        spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
+        auditLib.writeJson(auditLib.reportFile(), {
+          summary: { roots: [dir] },
+          suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [oldDir] }],
+          emptyDirSample: [],
+        });
+        const noCut = await taskRunner.runTask('clean', {
+          type: 'junk-temp', paths: [oldDir], dryRun: true, olderThan: '1d', reportPath: auditLib.reportFile(),
+        });
+        assert(noCut && noCut.ok === true && noCut.paths && noCut.paths.length === 1,
+          'worker 不传 cutoffMs 应按当前时间判定旧文件：' + JSON.stringify(noCut));
+        const fixedCut = await taskRunner.runTask('clean', {
+          type: 'junk-temp', paths: [oldDir], dryRun: true, olderThan: '1d',
+          cutoffMs: Date.now() - 365 * 24 * 3600 * 1000, reportPath: auditLib.reportFile(),
+        });
+        assert(fixedCut && fixedCut.ok === false && /没有超过指定年龄/.test(fixedCut.error || ''),
+          'worker 应使用传入的 cutoffMs（不被 Date.now() 重算）：' + JSON.stringify(fixedCut));
+      }
       // P1-3：无报告时清空回收站 dry-run 必须成功（worker 不得要求报告）；仅预览，不执行真实清空
       try { fs.unlinkSync(auditLib.reportFile()); } catch (e) { /* ignore */ }
       const rbNoRep = await taskRunner.runTask('clean', { type: 'recycle-bin', paths: [], dryRun: true, reportPath: auditLib.reportFile() });

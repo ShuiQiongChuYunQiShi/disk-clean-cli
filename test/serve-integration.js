@@ -7,6 +7,7 @@ const os = require('os');
 const http = require('http');
 const net = require('net');
 const { PNG } = require('pngjs');
+const { spawnSync } = require('child_process');
 const serve = require('../lib/serve.js');
 const auditLib = require('../lib/audit.js');
 const reportLib = require('../lib/report.js');
@@ -362,6 +363,42 @@ function rawHttp(port, requestText) {
         assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
         r = await postJson('/api/clean', { type: 'zzz', paths: [emptyDir], dryRun: true });
         assert(r.status === 400 && /未知清理类型/.test(r.body), 'clean 非法类型应 400 未知清理类型，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+      } finally {
+        try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    // 7i-b. v0.19 /api/clean 分批计划：>500 候选返回 nextCursor/remaining，cursor 续跑取剩余
+    {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-clean-page-'));
+      try {
+        const junkRoot = path.join(root, 'junkroot');
+        fs.mkdirSync(junkRoot, { recursive: true });
+        for (let i = 0; i < 505; i++) fs.writeFileSync(path.join(junkRoot, 'f' + String(i).padStart(4, '0') + '.dat'), 'x');
+        const ps = "$t=(Get-Date).AddDays(-3); Get-ChildItem -LiteralPath '" + junkRoot.replace(/'/g, "''") +
+          "' -File | ForEach-Object { $_.CreationTime=$t; $_.LastWriteTime=$t }";
+        const pr = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
+        assert(pr.status === 0, '7i-b 回拨时间戳失败：' + String(pr.stderr || '').slice(0, 200));
+        auditLib.writeJson(auditLib.reportFile(), {
+          summary: { roots: [root] },
+          suggestions: [{ type: 'junk-temp', estBytes: 505, items: [{ label: '用户临时目录', bytes: 505, count: 505 }], paths: [junkRoot] }],
+          emptyDirSample: [],
+        });
+        let rr = await postJson('/api/clean', { type: 'junk-temp', paths: [junkRoot], olderThan: '1d', dryRun: true });
+        const jb1 = JSON.parse(rr.body || '{}');
+        assert(rr.status === 200 && jb1.ok && jb1.truncated === true && jb1.paths.length === 500 && jb1.remaining === 5 &&
+          jb1.totalCount === 505 && typeof jb1.nextCursor === 'string',
+          '7i-b 首批应 500 项 + remaining 5 + nextCursor：' + rr.status + ' ' +
+          JSON.stringify({ n: jb1.paths && jb1.paths.length, rem: jb1.remaining, tr: jb1.truncated, c: !!jb1.nextCursor }));
+        assert(jb1.estPartial === true && jb1.paths.length === 500, '7i-b 首批应标 estPartial:true');
+        rr = await postJson('/api/clean', { type: 'junk-temp', paths: [junkRoot], olderThan: '1d', cursor: jb1.nextCursor, dryRun: true });
+        const jb2 = JSON.parse(rr.body || '{}');
+        assert(rr.status === 200 && jb2.ok && jb2.paths.length === 5 && jb2.remaining === 0 && jb2.truncated === false && !jb2.nextCursor,
+          '7i-b cursor 续跑应返回剩余 5 项且结束：' + JSON.stringify({ n: jb2.paths && jb2.paths.length, rem: jb2.remaining, tr: jb2.truncated, c: jb2.nextCursor }));
+        const p1Set = new Set(jb1.paths.map(function (p) { return p.toLowerCase(); }));
+        assert(!jb2.paths.some(function (p) { return p1Set.has(p.toLowerCase()); }), '7i-b 第二批与第一批不得重叠');
+        rr = await postJson('/api/clean', { type: 'junk-temp', paths: [junkRoot], olderThan: '1d', cursor: 'bogus', dryRun: true });
+        assert(rr.status === 400 && /无效的 cursor/.test(rr.body), '7i-b 非法 cursor 应 400：' + rr.status + ' ' + rr.body.slice(0, 100));
       } finally {
         try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }

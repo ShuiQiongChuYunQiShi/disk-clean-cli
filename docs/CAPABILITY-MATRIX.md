@@ -1,6 +1,6 @@
 # 能力矩阵（CAPABILITY-MATRIX）
 
-> 文档状态：现行 ｜ 最后校验 2026-12-26
+> 文档状态：现行 ｜ 最后校验 2026-12-28
 
 > 本文件回答一个具体问题：**同一件事，在三个面上能不能做？**
 > 由 `test/capability-matrix.js` 守门——矩阵里写的入口必须真实存在，
@@ -39,7 +39,7 @@
 | 占用解释与可释放量（决策级） | — | `disk_explain_usage` | — |
 | 路径安全自检（删除前判定） | — | `disk_safety_check` | — |
 | 盘符与真实容量 | `drives` | `disk_drives` | `/api/drives` |
-| 清理（垃圾/空目录/重复/回收站） | `clean` | `disk_clean` | `/api/clean` |
+| 清理（垃圾/空目录/重复/回收站；超过每批 500 项可续跑） | `clean`（--continue 分批续跑） | `disk_clean`（cursor / nextCursor 续跑） | `/api/clean` |
 | 目录整理（计划/执行/回滚） | `organize` | `disk_organize` | `/api/organize` |
 | 重复文件检测与硬链接合并 | `dedup` | `disk_dedup` | `/api/dedup` |
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
@@ -68,7 +68,7 @@
 |---|---|
 | MCP 没有定时扫描（`schedule`）、快捷方式修复（`fix-shortcuts`）、系统还原点（`--restore-point`） | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。 |
 | MCP 没有交互式扫描范围确认 | MCP 的扫描/任务进度已通过 `notifications/progress`（`disk_scan` 轮询进度文件、只读工具经 `taskOpts` 转发）与 `disk_job` 的 `status.progress` 提供；但**交互式确认**不在协议内：扫描范围由单次调用的 roots 显式给出并在结果中回显，确认弹窗属于客户端职责（P2-10 已更正旧版“无扫描进度”的过时表述）。 |
-| MCP 破坏性工具需要两阶段确认 | `confirm:true` 之外还必须有 dry-run 签发的 `confirmToken`（一次性、10 分钟过期、绑定 type/paths/报告指纹与会话）。它证明“执行的就是预览过的内容”，是有意的调用契约，不是兼容性缺陷。**R2 会话路径约束**：破坏性工具（clean/organize/dedup/recycle restore）还只接受本会话 `disk_scan`/`disk_report`/`disk_organize plan`/`disk_dedup scan`/`disk_recycle list` 实际返回过的路径/键（`lib/mcp/ledger.js`，仅内存、随会话结束），跨会话或自造路径被拒绝。 |
+| MCP 破坏性工具需要两阶段确认 | `confirm:true` 之外还必须有 dry-run 签发的 `confirmToken`（一次性、10 分钟过期、绑定 type/paths/olderThan/cursor/报告指纹与会话；token 记录还绑定 dry-run 的 `cutoffMs`，confirm 按同一阈值复算展开，避免时间漂移）。它证明“执行的就是预览过的内容”，是有意的调用契约，不是兼容性缺陷。**R2 会话路径约束**：破坏性工具（clean/organize/dedup/recycle restore）还只接受本会话 `disk_scan`/`disk_report`/`disk_organize plan`/`disk_dedup scan`/`disk_recycle list` 实际返回过的路径/键（`lib/mcp/ledger.js`，仅内存、随会话结束），跨会话或自造路径被拒绝；账本校验先于 token 消费（账本拒绝不消耗一次性 token）。 |
 | CLI 的扫描范围确认 | 多根目录扫描（如 `scan C:\ D:\`）会先打印将扫描的范围与各盘容量，必须加 --yes 才执行（bin/disk-clean.js 的多根检查）；单根扫描不需要。GUI 之所以用弹窗，是因为它默认勾选盘符、可能一键全盘。 |
 | CLI 与 GUI 没有占用解释与可释放量、路径安全自检 | **明确口径（2026-12-26，P2-10）**：这两个是 MCP 专属的决策级只读工具（`disk_explain_usage` / `disk_safety_check`），面向 AI 代理在删除前调用；CLI 用户用 `clean` / `organize` 的默认 dry-run 预览查看判定与候选，GUI 的清理确认弹窗列出实际路径、不可逆提示并复用同一 `lib/guard.js` 过滤受保护/云同步路径。不新增独立 CLI/GUI 入口，避免再维护第四份判定展示。 |
 | GUI 没有独立的快捷方式修复入口 | 整理移动程序目录时自动重写快捷方式（`organize.apply` 的 `fixShortcuts`，GUI 与 CLI 共用实现）；CLI 的 `fix-shortcuts` 是给 `pairs.json` 单独修复用的诊断命令。 |

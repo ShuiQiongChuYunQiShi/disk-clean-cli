@@ -352,8 +352,10 @@
     if (isHistorical()) { toast(t('rep.historicalDisabled'), 'err'); return; }
     var isRecycle = type === 'recycle-bin';
     var olderThan = opts && opts.olderThan;
+    var cursor = opts && opts.cursor;
     var payload = { type: type, paths: [], dryRun: true };
     if (olderThan) payload.olderThan = olderThan;
+    if (cursor) payload.cursor = cursor;
     var previewHint = isRecycle
       ? t('rep.recyclePermanentWarn')
       : t('rep.cleanPreviewHint');
@@ -362,6 +364,11 @@
         var note = j.note || (j.result && j.result.note) || '';
         var previewPaths = Array.isArray(j.paths) ? j.paths
           : (j.result && Array.isArray(j.result.paths) ? j.result.paths : []);
+        // v0.19：候选超过单批 500 项时后端返回 nextCursor/remaining/truncated；执行完本批后
+        // 提供「继续清理」入口（用 nextCursor 重新预览下一批）。
+        var previewNextCursor = j.nextCursor || null;
+        var previewRemaining = (typeof j.remaining === 'number') ? j.remaining : 0;
+        var previewTotal = (typeof j.totalCount === 'number') ? j.totalCount : previewPaths.length;
         // 预览与执行必须针对同一份计划：把预览返回的路径原样带回执行，
         // 而不是让服务端在两次请求之间各自重新提取（用户可能在此期间换了报告）。
         var pathList = pathListHtml(previewPaths, 15);
@@ -374,7 +381,11 @@
           body2 = '<p>' + esc(j.estBytes != null
             ? t('rep.dryRunNote', { note: j.note || '', bytes: fmtBytes(j.estBytes) })
             : t('rep.dryRunNoteNoBytes', { note: j.note || '' })) +
-            '</p>' + pathList + '<p class="muted">' + esc(t('rep.cleanConfirmAgain')) + '</p>' +
+            '</p>' + pathList +
+            ((j.truncated || previewNextCursor)
+              ? '<p class="muted">' + esc(t('rep.truncatedNote', { total: previewTotal, batch: previewPaths.length, remaining: previewRemaining })) + '</p>'
+              : '') +
+            '<p class="muted">' + esc(t('rep.cleanConfirmAgain')) + '</p>' +
             '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rpCheck" checked> ' + esc(t('rep.restorePointCheck')) + '</label>';
           okLabel = t('common.run');
         }
@@ -387,6 +398,7 @@
           }
           var body2payload = { type: type, paths: isRecycle ? [] : previewPaths, dryRun: false };
           if (olderThan) body2payload.olderThan = olderThan;
+          if (cursor) body2payload.cursor = cursor;
           if (doRp && !isRecycle) body2payload.restorePoint = true;
           api('/api/clean', body2payload).then(function (r) {
             // 预计 vs 实际：estBytes 来自预览，freedBytes 是执行后的实测值。
@@ -396,6 +408,15 @@
             else toast('✔ ' + (r.note || t('rep.cleanDefaultNote')) + cmp, 'ok');
             if (r.restorePointWarning) toast(t('rep.restorePointWarn', { msg: r.restorePointWarning }), 'err');
             toast(t('msg.staleStats'), '');
+            if (!isRecycle && previewNextCursor) {
+              confirmModal(t('rep.continueTitle', { remaining: previewRemaining }),
+                '<p>' + esc(t('rep.continueBody', { remaining: previewRemaining })) + '</p>',
+                t('rep.continueBtn'), function () {
+                  var nextOpts = { cursor: previewNextCursor };
+                  if (olderThan) nextOpts.olderThan = olderThan;
+                  cleanByType(type, label, nextOpts);
+                }, false);
+            }
           }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
         }, isRecycle);
         if (isRecycle) {

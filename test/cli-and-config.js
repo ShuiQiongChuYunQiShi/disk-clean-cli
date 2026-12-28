@@ -417,6 +417,9 @@ function runCli(args, home) {
       assert(hasYes(p5) && p5._.join('|') === 'clean|junk-temp', 'T14 -y 等价 --yes');
       const p6 = parseOpts(['scan', '--no-mft', 'D:\\']);
       assert(p6.flags['no-mft'] && p6._.join('|') === 'scan|D:\\', 'T14 --no-mft 解析');
+      const p7 = parseOpts(['clean', '--continue', 'junk-temp']);
+      assert(p7.flags.continue === true && p7._.join('|') === 'clean|junk-temp',
+        'T14 --continue 是布尔开关，不得吞掉后面的清理类型：' + JSON.stringify(p7));
       // 端到端：--dry-run 放在位置参数前仍按预览处理（旧解析会报缺少清理类型）
       const jtDir = path.join(tree, 'Temp');
       const jtPath = path.join(jtDir, 'candidate.tmp');

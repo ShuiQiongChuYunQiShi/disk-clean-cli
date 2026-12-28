@@ -213,6 +213,84 @@ function runCliFail(args, home) {
     const ex = await clean.execute('junk-temp', [jroot], jrep, true, { olderThan: '1d' });
     assert(ex.ok && ex.dryRun && ex.paths.length === 2 && /仅 1d 前/.test(ex.note), 'execute dry-run 应带 olderThan 提示：' + ex.note);
 
+    // ---------------- 5b. v0.19：计划快照（now / cutoffMs 可注入）+ 游标续跑 ----------------
+    // cutoff 边界：isOldEnough 要求 mtime 严格小于 cutoff（恰好等于不算旧）。
+    const stOld = fs.statSync(oldF);
+    const pBoundary = clean.buildPlan('junk-temp', [jroot], jrep, { olderThan: '1d', now: stOld.mtimeMs + DAY });
+    assert(pBoundary.ok === false && /没有超过指定年龄/.test(pBoundary.error),
+      'cutoff 恰好等于 mtime 不算旧（注入 now）：' + JSON.stringify(pBoundary));
+    const pJustOld = clean.buildPlan('junk-temp', [jroot], jrep, { olderThan: '1d', now: stOld.mtimeMs + DAY + 1 });
+    assert(pJustOld.ok === true && pJustOld.paths.map(low).indexOf(low(oldF)) >= 0, 'cutoff 比 mtime 大 1ms 即算旧');
+    assert(pJustOld.cutoffMs === stOld.mtimeMs + 1, 'plan.cutoffMs 应等于 now - ms：' + pJustOld.cutoffMs);
+    assert(Object.isFrozen(pJustOld), 'buildPlan 返回的计划对象不可变');
+    // 显式 cutoffMs 优先于 now：即使 now 很晚，阈值仍固定在 token 绑定的那一刻（防漂移）
+    const pFixed = clean.buildPlan('junk-temp', [jroot], jrep, { olderThan: '1d', cutoffMs: stOld.mtimeMs + 1, now: stOld.mtimeMs + 1000 * DAY });
+    assert(pFixed.ok && pFixed.cutoffMs === stOld.mtimeMs + 1 &&
+      JSON.stringify(pFixed.paths) === JSON.stringify(pJustOld.paths),
+      '显式 cutoffMs 应覆盖 now（展开结果与绑定时刻一致）：' + JSON.stringify({ c: pFixed.cutoffMs, n: pFixed.paths && pFixed.paths.length }));
+
+    // 游标续跑：7 个旧文件 + 1 个新文件；limit=3 分 3 批（3+3+1）
+    const croot = path.join(tmp, 'clean2', 'AppData', 'Local', 'Temp');
+    fs.mkdirSync(croot, { recursive: true });
+    const oldFiles = [];
+    for (let i = 1; i <= 7; i++) {
+      const fp = path.join(croot, 'f' + String(i).padStart(2, '0') + '.dat');
+      fs.writeFileSync(fp, Buffer.alloc(100 * i, 1));
+      oldFiles.push(fp);
+    }
+    const freshFile = path.join(croot, 'fresh.dat');
+    fs.writeFileSync(freshFile, Buffer.alloc(10, 2));
+    backdate(oldFiles, 2);
+    const crep = { summary: { roots: [tmp] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [croot] }], emptyDirSample: [] };
+    const full = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', limit: 3 });
+    assert(full.ok && full.paths.length === 3 && full.totalCount === 7 && full.remaining === 4 &&
+      full.truncated === true && full.estPartial === true,
+      '首批应 3/7 项且标记 truncated/estPartial：' + JSON.stringify({ n: full.paths && full.paths.length, t: full.totalCount, r: full.remaining, tr: full.truncated }));
+    assert(typeof full.nextCursor === 'string' && full.nextCursor.indexOf('k1:') === 0, 'nextCursor 应为可续跑游标');
+    assert(full.estBytes === 100 * (1 + 2 + 3), 'estBytes 应只统计本批 3 项：' + full.estBytes);
+    const p2 = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', limit: 3, cursor: full.nextCursor });
+    assert(p2.ok && p2.paths.length === 3 && p2.remaining === 1 && p2.truncated === true &&
+      p2.paths.every(function (p) { return low(p) > low(full.paths[2]); }), '第二批应 3 项且接在首批之后');
+    const p3 = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', limit: 3, cursor: p2.nextCursor });
+    assert(p3.ok && p3.paths.length === 1 && p3.remaining === 0 && p3.truncated === false &&
+      p3.estPartial === false && p3.nextCursor === null, '第三批应 1 项且结束');
+    const seenAll = full.paths.concat(p2.paths, p3.paths).map(low);
+    assert(new Set(seenAll).size === 7 && oldFiles.every(function (p) { return seenAll.indexOf(low(p)) >= 0; }),
+      '三批并集应恰好覆盖 7 个旧文件（不重不漏）');
+    // pagePlan 复用同一份计划切片（不重新遍历磁盘），结果应与重建一致（同 limit）
+    const pg2 = clean.pagePlan(full, { cursor: full.nextCursor, limit: 3 });
+    assert(pg2.ok && JSON.stringify(pg2.paths) === JSON.stringify(p2.paths), 'pagePlan 切片应与 buildPlan 一致');
+    const pgAll = clean.pagePlan(full, { cursor: full.nextCursor });
+    assert(pgAll.ok && pgAll.paths.length === 4 && pgAll.remaining === 0 && pgAll.nextCursor === null,
+      'pagePlan 默认 limit=500 应一次取完游标之后的 4 项');
+    // 非法 / 过期游标
+    const badCur = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', cursor: 'not-a-cursor' });
+    assert(!badCur.ok && /无效的 cursor/.test(badCur.error), '非法 cursor 应报错');
+    const beyond = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', cursor: clean.encodeCursor(oldFiles[6]) });
+    assert(!beyond.ok && /cursor 之后/.test(beyond.error), 'cursor 之后无候选应报错（不静默 ok）');
+    // 逐批执行（注入 runPS 模拟移走，不触碰真实回收站）
+    const removed = [];
+    const fakeRunPS = function (script) {
+      const mm = /ReadAllText\('([^']+)'/.exec(script);
+      const list = JSON.parse(fs.readFileSync(mm[1].replace(/''/g, "'"), 'utf8'));
+      for (const p of list) { try { fs.rmSync(p, { force: true }); removed.push(p); } catch (e) { /* ignore */ } }
+      return { ok: true, out: 'OK ' + list.length, err: '' };
+    };
+    let page = full;
+    let execTotal = 0, execFreed = 0, guardLoop = 0;
+    while (page && page.paths.length) {
+      guardLoop++;
+      const rr = await clean.execute('junk-temp', page.paths, crep, false, { olderThan: '1d', cutoffMs: full.cutoffMs, plan: page, runPS: fakeRunPS });
+      assert(rr.ok && !rr.partial, '逐批执行应成功：' + JSON.stringify(rr));
+      execTotal += rr.executed;
+      execFreed += rr.freedBytes;
+      if (!page.nextCursor) break;
+      page = clean.pagePlan(full, { cursor: page.nextCursor, limit: 3 });
+    }
+    assert(guardLoop === 3 && execTotal === 7 && removed.length === 7 && execFreed === 100 * (1 + 2 + 3 + 4 + 5 + 6 + 7),
+      '逐批执行应处理全部 7 项且实测释放 2800：' + JSON.stringify({ guardLoop, execTotal, removed: removed.length, execFreed }));
+    assert(oldFiles.every(function (p) { return !fs.existsSync(p); }) && fs.existsSync(freshFile), '旧文件已移走、新文件保留');
+
     // ---------------- 6) CLI 端到端（隔离 HOME，仅 dry-run） ----------------
     const home = process.env.USERPROFILE;
     const repCli = path.join(tmp, 'cli-rep.json');
@@ -224,6 +302,12 @@ function runCliFail(args, home) {
     assert(out2.indexOf(jroot) >= 0, 'CLI 不带 olderThan 应输出根目录');
     const bad = runCliFail(['clean', 'junk-temp', '--older-than', 'abc', '--report', repCli], home);
     assert(bad.status !== 0 && /不支持的年龄格式/.test(bad.err + bad.out), 'CLI 非法年龄应非零退出并报错：' + (bad.err + bad.out).slice(0, 200));
+    // v0.19：--continue 作为布尔开关（不吞掉类型）并可预览；recycle-bin 不支持 --continue
+    const out3 = runCli(['clean', 'junk-temp', '--dry-run', '--older-than', '1d', '--continue', '--report', repCli], home);
+    assert(out3.indexOf(path.join(jroot, 'oldDir')) >= 0 && out3.indexOf('确认执行请加 --yes') >= 0,
+      'CLI --continue dry-run 应正常预览：' + out3.slice(0, 300));
+    const badRb = runCliFail(['clean', 'recycle-bin', '--continue', '--report', repCli], home);
+    assert(badRb.status !== 0 && /不支持 --continue/.test(badRb.err + badRb.out), 'recycle-bin --continue 应明确拒绝：' + (badRb.err + badRb.out).slice(0, 200));
   } finally {
     rmrf(tmp);
   }
