@@ -144,6 +144,8 @@ function cacheText(c) {
 async function cmdScan(o) {
   const roots = (o._.length ? o._ : await listDrives());
   if (roots.length === 0) return fail(L('未指定扫描根目录'));
+  const quick = !!o.flags.quick;
+  if (quick && roots.length !== 1) return fail(L('--quick 需要且仅需要一个扫描根（如 C:）'), L('用法：disk-clean scan C: --quick'));
   const reportPath = o.values.report || audit.reportFile();
   const progressPath = path.join(os.tmpdir(), 'dsk-progress-' + process.pid + '.json');
   const ex = (o.values.exclude || '').split(';').filter(Boolean);
@@ -155,6 +157,8 @@ async function cmdScan(o) {
   if (o.flags['no-mft']) argv.push('--no-mft');
   // --refresh：MFT 概览忽略增量缓存，强制全量重读（walk 本来就不读缓存）。
   if (o.flags.refresh) argv.push('--refresh');
+  // --quick：定向快速垃圾扫描（枚举垃圾根，只遍历这些目录；仍用同一套 walk/schema）
+  if (quick) argv.push('--quick');
   // --oddities：扫描后附带一次只读“问题文件”体检，结果写进报告（默认关闭）。
   if (o.flags.oddities) argv.push('--oddities');
   argv.push('--report', reportPath, '--progress', progressPath);
@@ -181,6 +185,7 @@ async function cmdScan(o) {
     return fail(L('多范围扫描需要确认'), L('确认无误后加 --yes 重跑：disk-clean scan {roots} --yes', { roots: roots.join(' ') }));
   }
   console.log(col(C.cyan, L('▶ 正在扫描:')) + ' ' + col(C.bold, roots.join(', ')));
+  if (quick) console.log(col(C.cyan, '  ' + L('▶ 定向快速垃圾扫描：枚举垃圾根并只遍历这些目录（不扫全盘）')));
   // 后台子进程跑引擎（SEA/pkg 环境下自我调用 --internal-scan），主进程轮询进度
   const selfArgs = IS_SEA ? ['--internal-scan'] : [__filename, '--internal-scan'];
   const proc = spawn(process.execPath, selfArgs.concat(argv), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -238,6 +243,12 @@ async function cmdScan(o) {
   console.log('  ' + L('根目录') + '   : ' + (s.roots || []).join(', '));
   console.log('  ' + L('总大小') + '   : ' + col(C.bold, fmtBytes(s.totalBytes)));
   console.log('  ' + L('文件') + '     : ' + (s.totalFiles || 0) + '  ' + L('目录') + ': ' + (s.totalDirs || 0) + '  ' + L('空目录') + ': ' + (s.emptyDirs || 0));
+  if (rep.quick && rep.quickScope) {
+    console.log(col(C.gray, '  ' + L('定向范围：{n} 个垃圾根（{p} 个用户 profile）', {
+      n: rep.quickScope.rootsFound || (Array.isArray(s.roots) ? s.roots.length : 0),
+      p: rep.quickScope.profiles || 0,
+    })));
+  }
   // T2：报告是全局单例，会一直被下一次扫描覆盖。把生成时间打在输出里，
   // 用户才可能意识到自己手里这份是新是旧（clean/organize 的候选就取自"最近报告"）。
   const prov = require('../lib/report.js').describe(rep);
@@ -1166,6 +1177,7 @@ function help() {
   console.log(L('                              示例: disk-clean scan C:\\ D:\\'));
   console.log(L('      --no-mft               关闭默认的 MFT 概览预扫（单盘符根默认尝试）'));
   console.log(L('      --refresh              忽略 MFT 增量缓存与程序证据缓存，强制全量重读/重采（mftscan/quota/scan 概览）'));
+  console.log(L('      --quick                定向快速垃圾扫描: 只遍历按规则锚点枚举的现存垃圾根 (不扫全盘)'));
   console.log(L('  report [file]              读取报告并渲染 (终端 + Markdown)'));
   console.log(L('      --history              列出报告历史（每次扫描自动归档，保留最近 N 份）'));
   console.log(L('      --html                 额外导出一份单文件 HTML（可分享、可存档）'));

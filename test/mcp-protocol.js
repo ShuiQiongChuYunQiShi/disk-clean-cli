@@ -745,6 +745,33 @@ async function main() {
     } finally { audit.writeJson(audit.reportFile(), saved); }
   }
 
+  // A9h. v0.22 定向快速垃圾扫描（disk_scan quick:true）
+  {
+    const saved = audit.readJson(audit.reportFile());
+    const base = path.join(path.dirname(path.dirname(path.dirname(os.tmpdir()))), 'dsk-mcp-quick-' + process.pid + '-' + Date.now());
+    const tempDir = path.join(base, 'Users', 'QuickUser', 'AppData', 'Local', 'Temp');
+    const tempFile = path.join(tempDir, 'q.tmp');
+    fs.mkdirSync(tempDir, { recursive: true });
+    fs.writeFileSync(tempFile, 'x'.repeat(64));
+    try {
+      const qr = toolOk(await h.rpc('tools/call', { name: 'disk_scan', arguments: { roots: [base], quick: true, suggest: true, mft: false } }));
+      assert(qr.ok === true && qr.quick === true && qr.quickScope && qr.quickScope.rootsFound === 1 && qr.quickScope.profiles === 1,
+        'A9h quick:true 应返回 quick:true 与 quickScope：' + JSON.stringify({ ok: qr.ok, quick: qr.quick, scope: qr.quickScope, err: qr.error }).slice(0, 240));
+      assert(Array.isArray(qr.summary.roots) && qr.summary.roots.length === 1 && qr.summary.roots[0].toLowerCase() === tempDir.toLowerCase(),
+        'A9h quick 报告 summary.roots 应为枚举出的垃圾根：' + JSON.stringify(qr.summary && qr.summary.roots));
+      const qidx = (qr.suggestionIndex || []).find(function (s) { return s.type === 'junk-temp'; });
+      assert(qidx && qidx.estBytes >= 64, 'A9h quick 报告应含 junk-temp 建议：' + JSON.stringify(qr.suggestionIndex));
+      const qd = toolOk(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'junk-temp' } }));
+      assert(qd.dryRun === true && qd.pathCount === 1 && qd.paths[0].toLowerCase() === tempFile.toLowerCase(),
+        'A9h quick 报告可直接进入 disk_clean dry-run（白名单/guard 仍生效）：' + JSON.stringify(qd).slice(0, 200));
+      const badQuick = toolError(await h.rpc('tools/call', { name: 'disk_scan', arguments: { roots: [base, base], quick: true, suggest: true, mft: false } }));
+      assert(/quick|仅需要一个扫描根/.test(badQuick.error || ''), 'A9h quick 多根应被拒绝：' + JSON.stringify(badQuick).slice(0, 160));
+    } finally {
+      audit.writeJson(audit.reportFile(), saved);
+      rmrf(base);
+    }
+  }
+
   // A10. 类型缺少候选时明确报错（不静默跳过）
   const emptyCand = toolError(await h.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\nope'] } }));
   assert(/不在空文件夹清单/.test(emptyCand.error), 'A10 empty-dirs 白名单外拒绝');

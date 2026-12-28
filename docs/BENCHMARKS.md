@@ -91,6 +91,8 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 | 程序使用证据采集（每次未缓存 scan 的同步 PowerShell 开销） | 注册表 ~758 ms + UserAssist ~257 ms（约 1.0 s/次） | 24h 内命中落盘缓存 ≈ 0 ms（只读一个 JSON）；`--refresh` 强制重采 | 本机实测 207 个卸载项 / 60 个 UserAssist 记录；旧实现只靠 60s 进程内缓存，CLI/GUI 每次 scan 都是新进程 → 每次都要付约 1 s |
 
 > `staleFiles` 收集即按 `STALE_LARGE_MIN` 过滤是内存上界优化（避免老旧小文件无界进数组），行为等价，不单独给耗时对比。
+>
+> **为什么定向快速扫描（v0.22）不用 MFT 驱动**：MFT 只按扩展名粗分类、没有目录语境、对碎片化 `$MFT` 覆盖约 98%+，不能作为清理白名单来源（SAFETY「MFT 不参与清理决策」不变量保持不变）。`--quick` 改为按规则锚点枚举现存垃圾根（每 profile Temp/开发缓存/浏览器 profile 缓存 + Windows Temp·Prefetch·Update 缓存）后交给现有 walk 产出正常 schema 报告；清理仍须走白名单/guard/token/回收站。
 
 ## 3. 与安全/发布的关系
 

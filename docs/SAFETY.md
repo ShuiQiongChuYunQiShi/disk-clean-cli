@@ -78,6 +78,9 @@
   GUI 关窗前等待在途写任务；serve 退出时只硬杀只读任务。
 - **性能能力不改变决策路径**：MFT 概览与增量缓存只是首屏加速（`test/mft-twophase.js` 守门），
   walk 与 clean/organize/dedup 的决策绝不读缓存；缓存任何不确定都回退全量。
+- **定向快速扫描不绕过闸门**（v0.22）：`scan --quick` / `disk_scan quick:true` 只是按规则锚点把
+  扫描范围缩小到枚举出的现存垃圾根（每 profile Temp/开发缓存/浏览器 profile 缓存 + Windows
+  Temp·Prefetch·Update 缓存），报告仍走同一 schema 与白名单/guard/token/回收站；不做 MFT 驱动清理。
 
 ---
 
@@ -102,7 +105,7 @@
 
 ## 如何验证
 
-- 全量：`npm run check`、`node test/all.js`（52/52 = 49 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
+- 全量：`npm run check`、`node test/all.js`（53/53 = 50 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
   （阈值与关键模块见 [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md)）。
 - 分支级：见 [BRANCH-MATRIX.md](BRANCH-MATRIX.md)（关键模块的决策分支 → 触发测试 → 注入验证记录）。
 - 真实环境：`docs/REAL-ENVIRONMENT-CHECKLIST.md`（Windows Sandbox 实测记录；高 DPI/读屏仍需真人）。

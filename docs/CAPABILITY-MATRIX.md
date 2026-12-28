@@ -30,7 +30,7 @@
 
 | 能力 | CLI | MCP | GUI |
 |---|---|---|---|
-| 磁盘扫描（分类/大文件/垃圾/空目录） | `scan` | `disk_scan` | `/api/scan` |
+| 磁盘扫描（分类/大文件/垃圾/空目录；--quick 直达枚举垃圾根） | `scan`（--quick） | `disk_scan`（quick） | `/api/scan` |
 | 扫描进度反馈 | 状态行轮询 | `disk_scan`、`disk_job` 以及各长工具（起始与阶段 progress 通知） | `/api/scan/status`、`/api/scan/cancel` |
 | 扫描范围确认（防误扫） | `scan`（多根时需加 --yes） | — | 前端弹窗（无独立端点） |
 | 报告渲染与读取 | `report` | `disk_report` | `/api/report` |
