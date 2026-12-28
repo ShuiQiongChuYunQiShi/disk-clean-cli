@@ -1165,7 +1165,7 @@ function help() {
   console.log(L('  scan [roots...]            扫描磁盘/目录，生成报告 (JSON+Markdown)'));
   console.log(L('                              示例: disk-clean scan C:\\ D:\\'));
   console.log(L('      --no-mft               关闭默认的 MFT 概览预扫（单盘符根默认尝试）'));
-  console.log(L('      --refresh              忽略 MFT 增量缓存，强制全量重读（mftscan/quota/scan 概览）'));
+  console.log(L('      --refresh              忽略 MFT 增量缓存与程序证据缓存，强制全量重读/重采（mftscan/quota/scan 概览）'));
   console.log(L('  report [file]              读取报告并渲染 (终端 + Markdown)'));
   console.log(L('      --history              列出报告历史（每次扫描自动归档，保留最近 N 份）'));
   console.log(L('      --html                 额外导出一份单文件 HTML（可分享、可存档）'));

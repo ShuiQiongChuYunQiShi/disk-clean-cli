@@ -152,6 +152,72 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
   const sMany = programsLib.suggestUnusedPrograms({ programs: many, prefetch: { available: true, entries: new Map([['x.exe', { lastRunMs: NOW }]]) }, userAssist: new Map(), now: NOW, exeLister: function () { return []; } });
   assert(sMany.items.length === 50 && sMany.note.indexOf('仅列前 50') >= 0, '候选超过 50 应截断并注明，实际 ' + (sMany && sMany.items.length));
 
+  // ---------------- 6) v0.21 落盘 TTL 缓存（collectSignals / readDiskSignals） ----------------
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-prog-cache-'));
+    const cacheFile = path.join(tmpDir, 'signals.json');
+    const T0 = Date.UTC(2026, 5, 1);
+    const fakeSig = {
+      at: T0,
+      programs: [{ name: 'Cached App', version: '9.9', publisher: 'P', installDate: '2024-01-01', installLocation: 'C:\\CachedApp', sizeBytes: 4096 }],
+      prefetch: { available: true, reason: null, entries: new Map([['cached.exe', { lastRunMs: T0 - 300 * DAY, firstRunMs: T0 - 600 * DAY }]]) },
+      userAssist: new Map([['cached.exe', { lastRunMs: T0 - 250 * DAY, runCount: 2 }]]),
+    };
+    try {
+      programsLib.resetSignalsCache();
+      const w = programsLib.writeDiskSignals(cacheFile, fakeSig);
+      assert(w === true && fs.existsSync(cacheFile), 'writeDiskSignals 应原子写入缓存文件');
+      const doc = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      assert(doc.version === 1 && doc.at === T0 && Array.isArray(doc.programs), '缓存文件应带版本号与时间戳');
+      const fresh = programsLib.readDiskSignals(cacheFile, T0 + 3600 * 1000, programsLib.SIGNALS_DISK_TTL_MS);
+      assert(fresh && fresh.prefetch.entries instanceof Map && fresh.prefetch.entries.get('cached.exe').lastRunMs === T0 - 300 * DAY &&
+        fresh.userAssist instanceof Map && fresh.userAssist.get('cached.exe').runCount === 2,
+        'readDiskSignals 应还原 Map 结构（prefetch/userAssist）');
+      assert(programsLib.readDiskSignals(cacheFile, T0 + programsLib.SIGNALS_DISK_TTL_MS + 1, programsLib.SIGNALS_DISK_TTL_MS) === null,
+        '超过 24h TTL 应失效');
+      assert(programsLib.readDiskSignals(cacheFile, T0 - 1000, programsLib.SIGNALS_DISK_TTL_MS) === null, '时间戳在未来应失效');
+      fs.writeFileSync(cacheFile, '{bad json', 'utf8');
+      assert(programsLib.readDiskSignals(cacheFile, T0 + 1000, programsLib.SIGNALS_DISK_TTL_MS) === null, '损坏缓存应安全返回 null');
+      fs.writeFileSync(cacheFile, JSON.stringify({ version: 99, at: T0 }), 'utf8');
+      assert(programsLib.readDiskSignals(cacheFile, T0 + 1000, programsLib.SIGNALS_DISK_TTL_MS) === null, '版本不符应无效');
+      let calls = 0;
+      const collectors = {
+        registry: function () { calls++; return fakeSig.programs; },
+        prefetch: function () { calls++; return fakeSig.prefetch; },
+        userAssist: function () { calls++; return fakeSig.userAssist; },
+      };
+      programsLib.resetSignalsCache();
+      const s1 = programsLib.collectSignals({ cacheFile: cacheFile, now: T0 + 5000, ttlMs: programsLib.SIGNALS_DISK_TTL_MS, collectors: collectors });
+      assert(calls === 3 && s1.programs[0].name === 'Cached App', '首次无有效缓存应调用 collectors');
+      programsLib.resetSignalsCache();
+      let boom = 0;
+      const noCollect = {
+        registry: function () { boom++; return []; },
+        prefetch: function () { boom++; return { available: false, entries: new Map() }; },
+        userAssist: function () { boom++; return new Map(); },
+      };
+      const s2 = programsLib.collectSignals({ cacheFile: cacheFile, now: T0 + 6000, ttlMs: programsLib.SIGNALS_DISK_TTL_MS, collectors: noCollect });
+      assert(boom === 0 && s2.programs[0].name === 'Cached App' && s2.prefetch.entries.get('cached.exe').lastRunMs === T0 - 300 * DAY,
+        'TTL 内应命中磁盘缓存且不调用 collectors：boom=' + boom);
+      const newSig = { at: T0 + 7000, programs: [{ name: 'Refreshed App', sizeBytes: 1 }], prefetch: { available: false, reason: 'empty', entries: new Map() }, userAssist: new Map() };
+      const s3 = programsLib.collectSignals({
+        cacheFile: cacheFile, now: T0 + 7000, refresh: true,
+        collectors: { registry: function () { calls++; return newSig.programs; }, prefetch: function () { return newSig.prefetch; }, userAssist: function () { return newSig.userAssist; } },
+      });
+      assert(s3.programs[0].name === 'Refreshed App' && calls === 4, 'refresh:true 应跳过缓存重采');
+      programsLib.resetSignalsCache();
+      const s4 = programsLib.collectSignals({ cacheFile: cacheFile, now: T0 + 8000, ttlMs: programsLib.SIGNALS_DISK_TTL_MS, collectors: noCollect });
+      assert(boom === 0 && s4.programs[0].name === 'Refreshed App', 'refresh 后磁盘缓存应已更新');
+      programsLib.resetSignalsCache();
+      const expiredNow = T0 + programsLib.SIGNALS_DISK_TTL_MS + 10000;
+      const s5 = programsLib.collectSignals({ cacheFile: cacheFile, now: expiredNow, ttlMs: programsLib.SIGNALS_DISK_TTL_MS, collectors: collectors });
+      assert(calls >= 6 && s5.programs[0].name === 'Cached App', '缓存过期应重新采集：calls=' + calls);
+    } finally {
+      programsLib.resetSignalsCache();
+      rmrf(tmpDir);
+    }
+  }
+
   // 注：不再断言 actionForType('unused-programs')==='review'——未知类型默认回落 'review'，
   // 那会是一条恒真断言（删掉映射也照样绿）。真正的行为断言在下方 execSummary（estBytes null + review）。
 

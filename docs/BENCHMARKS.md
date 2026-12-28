@@ -81,6 +81,17 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 - `mftscan C: --refresh`（应用 USA fixup 后）：25.3s，2,467,218 文件 / 1,004,472 目录 / 292 GB，无 warnings、`runlistTruncated=false`；随后 `mftscan C:` 走增量（重放 3,559 条变更）15.5s，再跑 15.9s——不再出现旧版 743 万条 `header-record-number-mismatch` 回退。
 - 同机 `walk` `AppData\Local`：968,293 文件 / 646,242 目录 / 158.6s——小文件密集目录的吞吐远低于 WinSxS（磁盘/目录结构差异），不作为回归门禁。
 
+### 2.4 微基准快照（2026-12-28，v0.21：MFT 派生聚合 / 程序证据落盘缓存）
+
+环境：同 §2.1（Windows x64 / Node v22.21.1）。合成数据，隔离临时 HOME。
+
+| 场景 | 改造前 | 改造后 | 说明 |
+|---|---|---|---|
+| `mft.deriveResult` 40,041 记录（20 层深目录链 + 40,000 文件） | 43.2 ms | 26.3 ms | 路径解析沿途祖先一并写 `nameCache` + 目录按深度逆序聚合（旧实现每文件逐级上溯全部祖先）；同脚本同进程 3 次取最好值；30 棵随机合成树（含环/断链/系统目录）新旧输出逐字段相等（0 diff） |
+| 程序使用证据采集（每次未缓存 scan 的同步 PowerShell 开销） | 注册表 ~758 ms + UserAssist ~257 ms（约 1.0 s/次） | 24h 内命中落盘缓存 ≈ 0 ms（只读一个 JSON）；`--refresh` 强制重采 | 本机实测 207 个卸载项 / 60 个 UserAssist 记录；旧实现只靠 60s 进程内缓存，CLI/GUI 每次 scan 都是新进程 → 每次都要付约 1 s |
+
+> `staleFiles` 收集即按 `STALE_LARGE_MIN` 过滤是内存上界优化（避免老旧小文件无界进数组），行为等价，不单独给耗时对比。
+
 ## 3. 与安全/发布的关系
 
 - 基准脚本不参与清理/整理决策，只读；输出文件写 `logs/`（git 忽略）或用户指定 `--out`。

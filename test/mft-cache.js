@@ -876,7 +876,141 @@ try {
     n++;
   }
 
-  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警/v0.15 fixup+短读+记录号+扩展 extent）');
+  // ================= 12. v0.21：MFT 边界加固（USA 越界/属性头越界/512 簇拒绝/ATTRIBUTE_LIST 超限/zeroReads） =================
+  {
+    // 12a. applyFixup 越界/畸形 USA 返回 false（旧实现返回 true → 调用方按无 fixup 继续解析垃圾数据）
+    {
+      const b = Buffer.alloc(1024, 0);
+      b.write('FILE', 0, 'ascii');
+      b.writeUInt16LE(48, 4); b.writeUInt16LE(3, 6);
+      b.writeUInt16LE(0x1f62, 48); b.writeUInt16LE(0x1100, 50); b.writeUInt16LE(0, 52);
+      b.writeUInt16LE(0x1f62, 510); b.writeUInt16LE(0x1f62, 1022);
+      const secOver = Buffer.from(b); secOver.writeUInt16LE(9, 6);
+      assert(mft.applyFixup(secOver) === false, 'USA 扇区数超过缓冲区应返回 false');
+      const arrOver = Buffer.from(b); arrOver.writeUInt16LE(1020, 4);
+      assert(mft.applyFixup(arrOver) === false, 'USA 数组越界应返回 false');
+      const shortBuf = Buffer.alloc(200, 0); shortBuf.write('FILE', 0, 'ascii'); shortBuf.writeUInt16LE(48, 4); shortBuf.writeUInt16LE(3, 6);
+      assert(mft.applyFixup(shortBuf) === false, '短缓冲区 + USA 越界应返回 false');
+    }
+
+    // 12b. parseRecord / parseRunsInfo 属性头/len 越界保护（不得抛 RangeError）
+    {
+      const bad1 = Buffer.alloc(1024, 0);
+      bad1.write('FILE', 0, 'ascii'); bad1.writeUInt16LE(1, 22); bad1.writeUInt32LE(7, 44);
+      bad1.writeUInt16LE(1016, 20);
+      bad1.writeUInt32LE(0x80, 1016); bad1.writeUInt32LE(60000, 1020);
+      assert(mft.parseRecord(bad1) === null, '越界属性 len 应安全返回 null（不抛错）');
+      const bad2 = Buffer.alloc(1024, 0);
+      bad2.write('FILE', 0, 'ascii'); bad2.writeUInt16LE(1, 22); bad2.writeUInt32LE(8, 44);
+      bad2.writeUInt16LE(980, 20);
+      bad2.writeUInt32LE(0x80, 980); bad2.writeUInt32LE(44, 984);
+      bad2.writeUInt8(1, 988);
+      assert(mft.parseRecord(bad2) === null, '非驻留 DATA 头越界应安全返回 null（旧实现 readBigUInt64LE 会 RangeError）');
+      const bad3 = Buffer.alloc(1024, 0);
+      bad3.write('FILE', 0, 'ascii'); bad3.writeUInt16LE(1, 22); bad3.writeUInt32LE(9, 44);
+      bad3.writeUInt16LE(1017, 20);
+      assert(mft.parseRecord(bad3) === null, '属性头起点越界应安全返回 null');
+      const bad4 = Buffer.alloc(1024, 0);
+      bad4.write('FILE', 0, 'ascii'); bad4.writeUInt16LE(1, 22); bad4.writeUInt32LE(10, 44);
+      bad4.writeUInt16LE(1010, 20);
+      bad4.writeUInt32LE(0x30, 1010); bad4.writeUInt32LE(14, 1014); bad4.writeUInt8(0, 1018);
+      assert(mft.parseRecord(bad4) === null, 'resident FILE_NAME 头越界应安全返回 null');
+      const runsBad = Buffer.alloc(1024, 0);
+      runsBad.write('FILE', 0, 'ascii'); runsBad.writeUInt16LE(1, 22); runsBad.writeUInt32LE(11, 44);
+      runsBad.writeUInt16LE(1000, 20);
+      runsBad.writeUInt32LE(0x80, 1000); runsBad.writeUInt32LE(24, 1004); runsBad.writeUInt8(1, 1008);
+      const ri = mft.parseRunsInfo(runsBad);
+      assert(ri.fixupOk === true && ri.runs.length === 0, 'parseRunsInfo 属性头越界不得抛错（runs 为空）');
+    }
+
+    // 12c. ATTRIBUTE_LIST 条目超过 256：截断并标 truncated（merge 必须透传为保守告警）
+    {
+      const N_ENTRIES = 257, ENTRY = 26, LCN = 3;
+      const real = N_ENTRIES * ENTRY;
+      const buf = Buffer.alloc(4096 * 6, 0);
+      for (let i = 0; i < N_ENTRIES; i++) {
+        const p = LCN * CLUSTER + i * ENTRY;
+        buf.writeUInt32LE(0x80, p);
+        buf.writeUInt16LE(ENTRY, p + 4);
+        buf.writeBigUInt64LE(BigInt(i), p + 8);
+        buf.writeBigUInt64LE(BigInt(i), p + 16);
+      }
+      const rec = Buffer.alloc(1024, 0);
+      rec.write('FILE', 0, 'ascii');
+      rec.writeUInt16LE(1, 22); rec.writeUInt32LE(0, 44);
+      rec.writeUInt16LE(0x38, 20);
+      const off = 0x38;
+      rec.writeUInt32LE(0x20, off);
+      rec.writeUInt32LE(72, off + 4);
+      rec.writeUInt8(1, off + 8);
+      rec.writeBigUInt64LE(0n, off + 16);
+      rec.writeUInt16LE(64, off + 32);
+      rec.writeBigUInt64LE(BigInt(real), off + 48);
+      rec.writeUInt8(0x11, off + 64); rec.writeUInt8(5, off + 65); rec.writeUInt8(LCN, off + 66); rec.writeUInt8(0, off + 67);
+      rec.writeUInt32LE(0xFFFFFFFF, off + 72);
+      const volS = { fd: -1, bps: BPS, spc: SPC, clusterSize: CLUSTER, mftOff: 0, volumeBytes: buf.length, volumeSerial: '3' };
+      const readSync = function (fd, b, o, len, pos) {
+        if (pos < 0 || pos >= buf.length) return 0;
+        const n = Math.min(len, buf.length - pos); buf.copy(b, o, pos, pos + n); return n;
+      };
+      const entries = mft.readAttributeListEntries(rec, readSync, volS);
+      assert(Array.isArray(entries) && entries.length === 256 && entries.truncated === true,
+        'ATTRIBUTE_LIST 条目超过 256 应截断并标 truncated：' + JSON.stringify({ len: entries && entries.length, tr: entries && entries.truncated }));
+      const merged = mft.mergeAttributeListData(rec, mft.parseRunsInfo(rec), readSync, volS);
+      assert(merged.truncated === true, 'entries 截断时 mergeAttributeListData 必须告警 truncated');
+    }
+
+    // 12d. zeroReads 进 warnings / mftReadIssues
+    {
+      const total = 40, LCN = 12;
+      const img = Buffer.alloc(total * CLUSTER, 0);
+      mkRecord({ recNo: 0, run: { lcn: 20, clusters: 1 } }).copy(img, LCN * CLUSTER);
+      const readSync = function (fd, b, off, len, pos) {
+        if (pos === LCN * CLUSTER && len === 1024) { img.copy(b, off, pos, pos + 1024); return 1024; }
+        return 0;
+      };
+      const vol = { fd: -1, bps: BPS, spc: SPC, clusterSize: CLUSTER, mftOff: LCN * CLUSTER, volumeBytes: total * CLUSTER, volumeSerial: '1' };
+      const out = mft.scan('D:', {
+        openVolume: function () { return vol; }, readSync: readSync, cache: false,
+        usn: { queryJournal: function () { return { ok: false }; }, readChanges: function () { return { ok: false }; } },
+      });
+      assert(out.ok === true, 'zeroReads 场景 scan 仍应返回结果：' + JSON.stringify(out && out.error));
+      assert(out.mftReadIssues && out.mftReadIssues.zeroReads === 1, 'mftReadIssues 应记录 zeroReads=1：' + JSON.stringify(out.mftReadIssues));
+      assert(Array.isArray(out.warnings) && out.warnings.some(function (w) { return /零读/.test(w) && /zeroReads=1/.test(w); }),
+        'warnings 应包含零读告警：' + JSON.stringify(out.warnings));
+    }
+
+    // 12e. clusterSize < 1024 显式拒绝（1KB 记录跨簇无法安全解析）
+    {
+      const volSmall = { fd: -1, bps: 512, spc: 1, clusterSize: 512, mftOff: 0, volumeBytes: 1024 * 1024, volumeSerial: '2' };
+      const out = mft.scan('D:', {
+        openVolume: function () { return volSmall; }, readSync: function () { return 0; }, cache: false,
+        usn: { queryJournal: function () { return { ok: false }; }, readChanges: function () { return { ok: false }; } },
+      });
+      assert(out.ok === false && /簇大小/.test(out.error || '') && /1024/.test(out.error || ''),
+        '512 字节簇应显式拒绝：' + JSON.stringify(out));
+    }
+
+    // 12f. deriveResult 逆序聚合：父目录 recNo 大于子目录也能正确汇总（并与后代目录合计一致）
+    {
+      const recs = new Map();
+      recs.set(5, { recNo: 5, isDir: true, name: '', parentRef: 5, sysfile: true, size: 0 });
+      recs.set(10, { recNo: 10, isDir: true, name: 'deep', parentRef: 20, size: 0 });
+      recs.set(20, { recNo: 20, isDir: true, name: 'parent', parentRef: 5, size: 0 });
+      recs.set(30, { recNo: 30, isDir: false, name: 'x.bin', parentRef: 10, size: 1000, sysfile: false });
+      recs.set(31, { recNo: 31, isDir: false, name: 'y.bin', parentRef: 20, size: 500, sysfile: false });
+      const out = mft.deriveResult(recs, 'D:', { bin: '其他' });
+      const by = {};
+      for (const d of out.dirsFull) by[d.path] = d;
+      assert(by['D:\\parent'] && by['D:\\parent'].bytes === 1500 && by['D:\\parent'].files === 2,
+        '父目录应汇总自身+后代文件：' + JSON.stringify(by));
+      assert(by['D:\\parent\\deep'] && by['D:\\parent\\deep'].bytes === 1000 && by['D:\\parent\\deep'].files === 1,
+        '深层目录逆序聚合应正确：' + JSON.stringify(by));
+    }
+    n++;
+  }
+
+  console.log('PASS mft-cache.js（' + n + ' 组：快照编解码/失效矩阵/USN 解析/fsutil 解析/全量→命中→增量/失效回退/命中零 MFT 读/取消/ATTRIBUTE_LIST 截断告警/v0.15 fixup+短读+记录号+扩展 extent/v0.21 边界加固）');
 } finally {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
