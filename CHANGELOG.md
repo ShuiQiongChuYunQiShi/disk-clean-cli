@@ -13,6 +13,26 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-28 v0.21.0 MFT 边界加固 + 性能（`aff7463`，M2 前半；`--quick` 拆分到 v0.22.0）
+
+#### Fixed
+- **MFT 边界保护**（`lib/mftscan.js`）：
+  - `applyFixup`：USA 扇区数超过缓冲区 / USA 数组越界现在返回 `false`（旧实现返回 `true`，调用方会按「无 fixup」继续解析损坏数据）；`parseRecord`/`parseRunsInfo`/`readAttributeListEntries` 增加属性头与 `len` 越界保护（非驻留 DATA / resident FILE_NAME / 非驻留 ATTRIBUTE_LIST 头越界不再抛 `RangeError`，安全返回 null/空）。
+  - `ATTRIBUTE_LIST`：条目 >256 时标 `entries.truncated`（旧实现静默丢弃第 257+ 项），`mergeAttributeListData` 将其透传为 `truncated` 保守告警；DATA 扩展项 >64 同样标截断。
+  - `zeroReads` 进 `warnings` 与 `mftReadIssues`（`readStats.zeroReads` 随 run 累计；告警文本「短读/零读/读错误」）。
+  - `clusterSize < 1024` 显式拒绝（`$MFT` 记录 1KB，512 字节簇会跨簇截断，不再静默返回空结果）。
+
+#### Changed（性能）
+- **`deriveResult` 派生加速**（`lib/mftscan.js`）：`pathOf` 解析一次即把沿途祖先写入 `nameCache`、失败沿链标 null；目录字节改为「按深度逆序聚合」（文件只累加到直接父目录，再自深向浅合并，O(records) 而非 O(files×depth)；保留 `$` 系统目录等慢路径与环/断链语义）。40,041 记录 / 20 层深合成树：43.2 ms → 26.3 ms；30 棵随机合成树新旧输出逐字段相等（0 diff）。
+- **`staleFiles` 收集即过滤**（`lib/engine-core.js`）：命中 `STALE_LARGE_MIN` 才入数组（旧实现收全部超龄文件、最后才筛大小，老旧小文件多时数组无界增长；行为等价）。
+- **程序证据落盘 TTL 缓存**（`lib/programs.js`、`lib/engine-core.js`）：`~/.disk-clean/cache/programs-signals.json`（statefile 原子写，默认 24h，版本/时间戳校验，损坏/过期/未来时间自动降级重采）；`scan --refresh`（及 `suggestUnusedPrograms({refresh:true})`）强制重采；`DSK_PROGRAMS_CACHE=0` 可整体关闭。避免每次新进程 scan 都同步 spawn 两次 PowerShell（本机实测注册表 ~758 ms + UserAssist ~257 ms）；help 文案与 en 译文同步。
+
+#### Tests / Docs
+- `test/mft-cache.js` §12（`12a` USA 越界 false、`12b` 属性头越界不抛错、`12c` ATTRIBUTE_LIST >256 截断 + merge 告警、`12d` zeroReads 进 warnings/mftReadIssues、`12e` 512 字节簇拒绝、`12f` 逆序聚合含父目录 recNo 更大的情况）；`test/programs-usage.js` §6（落盘缓存序列化/Maps 还原/TTL/未来时间/损坏/版本不符；`collectSignals` 命中/refresh/过期；注入 collectors 断言零 PowerShell 调用）；`docs/BENCHMARKS.md` §2.4；`docs/BRANCH-MATRIX.md` 新增 4 行。
+- `npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 83.25%（函数 84.91%）。
+
+> 注入验证：`applyFixup` 越界改回 `true` → `test/mft-cache.js`（12a）变红；去掉 `zeroReads` 告警条件 → 12d 变红；禁用 `clusterSize < 1024` 拒绝 → 12e 变红；`readDiskSignals` 恒返回 null → `test/programs-usage.js` 缓存命中断言变红（均已还原，`cmp` 一致）。**范围说明**：原计划 v0.21 含 `--quick` 定向快速扫描；因工程量较大按计划授权拆分，`--quick` 移到 v0.22.0，测试与治理加固/定版准备顺延为 v0.23.0/v0.24.0。
+
 ### 2026-12-28 v0.20.0 规则包扩展 + 只读清单（`e89c78c`）
 
 #### Added
