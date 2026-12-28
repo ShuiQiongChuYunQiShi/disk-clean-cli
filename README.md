@@ -14,6 +14,20 @@
 
 ---
 
+## What's new in v0.12.0
+
+**Prepared locally on 2026-12-28 — not released yet** (no tag, no GitHub Release; publishing requires human approval — see [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) and [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)). This release merges the internal iterations v0.12.0–v0.23.0.
+
+- **Age-aware cleaning:** `--older-than <dur>` (24h / 7d / 2w / 1y; mtime and birthtime must both be old, atime is ignored) for `junk-temp` (subtree age expansion), `stale-large` and `old-files`; `ageBuckets` 5-bucket age distribution in reports and the GUI.
+- **Cleanup plan + continuation:** `buildPlan` produces an immutable plan with a fixed `cutoffMs`; candidates are sorted and paged at 500 per batch with a path cursor (`nextCursor`); CLI `clean --continue`, MCP `disk_clean cursor`, GUI “Continue cleaning”. MCP confirm recomputes the plan with the token-bound `cutoffMs` and checks the session ledger before consuming the one-shot token.
+- **Program usage evidence (read-only):** Prefetch / UserAssist fallback / uninstall registry entries → `unused-programs` suggestion with four evidence values (“no data ≠ unused”).
+- **Rule pack + read-only manual list:** Playwright / pip / PyTorch cache roots (position-anchored) join the cleanable junk rules; Ollama / HuggingFace / LM Studio model caches, WSL/Docker `.vhdx` disks and ProgramData update packages are reported in a read-only `manual-cleanup` list and never enter any clean type.
+- **Quick junk scan:** `scan <root> --quick` / `disk_scan quick:true` enumerates existing junk roots by rule anchors and walks only those (`quick:true`, `quickScope`); cleanup still goes through the same whitelist/guard/token gates.
+- **MFT correctness, boundaries and speed:** USA fixup (root cause of the 351 GB vs 485 GB mismatch), ATTRIBUTE_LIST DATA extents, cache format v2, canonical `C:` drive key, `zeroReads` warnings, explicit rejection of 512-byte clusters, attribute-bound guards, cached ancestor paths + reverse directory aggregation (40k records 43.2 → 26.3 ms).
+- **Governance:** CI compatibility matrix Node 18/20/22, structured docs gates, recursive test discovery, coverage thresholds for release scripts and raw coverage summary archived in `docs/`.
+
+> The latest published Release is still **v0.11.0** (2026-12-26); the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md).
+
 ## What's new in v0.11.0
 
 **Actionable reports, oddities in the loop, cross-volume preview and an instance-per-run engine.**
@@ -167,8 +181,9 @@ disk-clean scan D:\
 
 > The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
 > two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.11.0**
-> (released 2026-12-26) with the Windows exe and installer; use the Release exe or build from
-> source for current capabilities; `npm install -g disk-clean@latest` still gives the older published build.
+> (released 2026-12-26) with the Windows exe and installer; v0.12.0 is prepared locally but
+> **not released yet** — build from source to try it (`npm install -g disk-clean@latest`
+> still gives the older published build).
 
 ### Option C — MCP server (AI-driven, works with any client)
 

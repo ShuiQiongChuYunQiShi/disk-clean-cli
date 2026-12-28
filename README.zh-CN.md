@@ -12,6 +12,21 @@
 
 ---
 
+## v0.12.0 更新内容
+
+**2026-12-28 已完成本地定版准备，尚未发布**（未打 tag、未创建 Release；发布需人工批准——见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。本版合并 v0.12.0–v0.23.0 的内部迭代。
+
+- **按年龄清理**：`--older-than <dur>`（24h / 7d / 2w / 1y；mtime 与 birthtime 都旧才算旧、atime 不参与）覆盖 `junk-temp`（子树年龄展开）、`stale-large`、`old-files`；报告与 GUI 新增 `ageBuckets` 5 桶年龄分布。
+- **清理计划与续跑**：`buildPlan` 产出不可变计划（固定 `cutoffMs`）；候选排序、每批仍 ≤500，`nextCursor` 游标续跑；CLI `clean --continue`、MCP `disk_clean cursor`、GUI「继续清理」。MCP confirm 用 token 绑定的 `cutoffMs` 复算展开，会话账本校验先于 `consume`（账本拒绝不耗 token）。
+- **程序使用证据（只读）**：Prefetch / UserAssist 回退 / 注册表卸载项 → `unused-programs` 只读建议（四值 evidence，「无数据 ≠ 未使用」）。
+- **规则包与只读清单**：Playwright / pip / PyTorch 缓存（位置锚定）进入可清理规则；Ollama / HuggingFace / LM Studio 模型缓存、WSL/Docker `.vhdx`、ProgramData 更新包进入只读 `manual-cleanup` 清单（永不进入任何清理类型）。
+- **定向快速垃圾扫描**：`scan <根> --quick` / `disk_scan quick:true` 按规则锚点枚举现存垃圾根并只遍历这些目录（`quick:true` + `quickScope`）；清理仍走白名单/guard/token/回收站。
+- **MFT 正确性、边界与性能**：USA fixup（351GB vs 485GB 与 743 万条 mismatch 根因）、ATTRIBUTE_LIST 扩展 extent、缓存格式 v2、盘符统一 `C:`、`zeroReads` 告警、512 字节簇显式拒绝、属性头/len 越界保护、路径缓存 + 目录逆序聚合（4 万记录 43.2→26.3 ms）。
+- **其它性能**：walk 去掉每目录 realpath；`staleFiles` 收集即按阈值过滤；程序证据 24h 落盘缓存（`--refresh` 强刷）。
+- **治理与文档**：CI 兼容矩阵 Node 18/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
+
+> 当前最新已发布版本仍为 **v0.11.0**（2026-12-26）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md)。
+
 ## v0.11.0 更新内容
 
 **可执行报告、oddities 闭环、跨卷移盘预览与每次 run 独立引擎实例。** v0.10.0 之后的 V9–V14 迭代：
@@ -169,8 +184,8 @@ disk-clean scan D:\
 ```
 
 > npm 渠道停留在 **0.7.1**（最后发布于 2026-09-12），早于 GUI 拆分、MCP 两阶段 token 与相似图片检测。
-> GitHub 最新 Release 为 **v0.11.0**（2026-12-26），含 Windows exe 与安装器；需要当前能力可用 Releases 的 exe 或从源码构建；
-> `npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
+> GitHub 最新 Release 为 **v0.11.0**（2026-12-26），含 Windows exe 与安装器；v0.12.0 已完成本地定版
+> 准备但**尚未发布**——可从源码构建试用；`npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 

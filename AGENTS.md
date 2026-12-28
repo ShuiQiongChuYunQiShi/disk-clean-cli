@@ -11,9 +11,11 @@
   进程内可并发；`lib/serve.js` 的 `withEngineLock` 只保护“引擎调用 + 周边文件读写”的临界区。
 - 安全模型：破坏性操作默认 dry-run；CLI 需 `--yes`，MCP 需 `confirm:true` + dry-run 签发的
   `confirmToken`；受保护路径/云同步/扫描根归属只在 `lib/guard.js`。
-- 版本状态：v0.11.0 已发布（tag `v0.11.0`，GitHub Release 2026-12-26，commit `78ecd9b`）；npm 最新 0.7.1；
+- 版本状态：v0.11.0 已发布（tag `v0.11.0`，GitHub Release 2026-12-26，commit `78ecd9b`）；
+  **v0.12.0 已完成本地定版准备（合并 v0.12.0–v0.23.0 内部迭代；`docs/RELEASE-STATUS.json` 为 pending，
+  尚未打 tag / 尚未发布，外发须人工批准）**；npm 最新 0.7.1；
   WinGet 清单 0.9.0 待提 PR（分发暂停）。当前状态见 `docs/RELEASE-STATUS.json`，
-  未发布内容见 `CHANGELOG.md` 的 `[Unreleased]`。
+  未发布内容见 `CHANGELOG.md` 的 `[Unreleased]` 与 `[0.12.0]`。
 
 ## 标准命令
 

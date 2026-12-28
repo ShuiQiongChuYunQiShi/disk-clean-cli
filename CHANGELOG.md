@@ -13,6 +13,34 @@
 
 > 下一版本的工作区（尚未发布）。
 
+## [0.12.0] - 2026-12-28
+
+> **定版准备（仅本地）**：合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0，2026-12-26 至 2026-12-28）。**尚未发布、尚未打 tag**；发布须经人工批准（见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。
+>
+> 内部迭代的逐版明细保留在下方（日期与短 hash 不变），供追溯与注入验证核对。
+
+### Highlights（v0.12.0）
+
+#### Added
+- **按年龄清理**：`--older-than <dur>`（24h / 7d / 2w / 1y；mtime 与 birthtime 都旧才算旧、atime 不参与）覆盖 `junk-temp`（子树年龄展开）、`stale-large`、`old-files`；报告与 GUI 新增 `ageBuckets` 5 桶年龄分布。
+- **程序使用证据（只读）**：Prefetch / UserAssist 回退 / 注册表卸载项 → `unused-programs` 只读建议（四值 evidence，「无数据 ≠ 未使用」）。
+- **清理计划与续跑**：`buildPlan` 产出不可变计划（固定 `cutoffMs`），候选按规范化路径排序、每批仍 ≤500，`nextCursor` 游标续跑；CLI `clean --continue`、MCP `disk_clean cursor`、GUI「继续清理」。
+- **规则包与只读清单**：Playwright / pip / PyTorch 缓存（位置锚定）进入可清理规则；Ollama / HuggingFace / LM Studio 模型缓存、WSL/Docker `.vhdx`、ProgramData 更新包进入只读 `manual-cleanup` 清单（永不进入任何清理类型）。
+- **定向快速垃圾扫描**：`scan <根> --quick` / `disk_scan quick:true` 按规则锚点枚举现存垃圾根并只遍历这些目录（`quick:true` + `quickScope`）；清理仍走白名单/guard/token/回收站。
+- **MFT 正确性、边界与性能**：USA fixup（351GB vs 485GB 与 743 万条 mismatch 根因）、ATTRIBUTE_LIST 扩展 extent、缓存格式 v2、盘符统一 `C:`、`zeroReads` 告警、512 字节簇显式拒绝、属性头/len 越界保护、路径缓存 + 目录逆序聚合（4 万记录 43.2→26.3 ms）。
+- **其它性能**：walk 去掉每目录 realpath；`staleFiles` 收集即按阈值过滤；程序证据 24h 落盘缓存（`--refresh` 强刷）。
+- **治理与文档**：CI 兼容矩阵 Node 18/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
+
+#### Fixed
+- **P1 收口**：MFT 缓存命中（盘符形态）、GUI 可执行摘要三接口同源、无报告清空回收站三面可用、垃圾规则位置锚 + Edge 缓存、清理度量同源（`measurePathBytes` / `pathItems` / `freedBytesPartial`）。
+- **MCP token 时序**：`peek` 取 token 绑定的 `cutoffMs` 复算展开、账本校验先于 `consume`（账本拒绝不耗一次性 token）、`cursor` 进 payload 绑定。
+- **展示/文案**：`duplicates` 建议计数/大小修正、`uninstall-orphans` 空占位移除、CLI 英文文案补齐 13 条、Markdown 程序证据四值渲染。
+
+#### Tests
+- 50 个套件 + 3 项 T1/状态目录自检（`node test/all.js` 53/53）；本地 Node 18.16.0 / 20.18.0 / 22.21.1 全量通过；覆盖率 83.42%（函数 85.08%）。每版注入验证记录见下方内部迭代条目。
+
+**内部迭代记录（v0.12.0–v0.23.0，保留日期与短 hash）**
+
 ### 2026-12-28 v0.23.0 测试与治理加固（`6ab9bd2`，M4）
 
 #### Added

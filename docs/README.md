@@ -1,8 +1,8 @@
 # docs 索引
 
-> 文档状态：现行 ｜ 最后校验 2026-12-27
+> 文档状态：现行 ｜ 最后校验 2026-12-28
 
-> 维护元数据：最后校验 2026-12-27 ｜ 维护人：仓库维护者
+> 维护元数据：最后校验 2026-12-28 ｜ 维护人：仓库维护者
 > 本文件只做地图：每份文档标注**状态**（现行 / 历史 / 版本快照 / 计划），避免把旧结论当现状。
 
 ## 现行（当前依据）
@@ -60,7 +60,7 @@
 
 现有版本快照：
 
-- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)、[v0.10.0](RELEASE_NOTES-v0.10.0.md)、[v0.11.0](RELEASE_NOTES-v0.11.0.md)
-- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)、[v0.10.0](release-guide-v0.10.0.md)、[v0.11.0](release-guide-v0.11.0.md)
+- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)、[v0.10.0](RELEASE_NOTES-v0.10.0.md)、[v0.11.0](RELEASE_NOTES-v0.11.0.md)、[v0.12.0](RELEASE_NOTES-v0.12.0.md)（待发布）
+- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)、[v0.10.0](release-guide-v0.10.0.md)、[v0.11.0](release-guide-v0.11.0.md)、[v0.12.0](release-guide-v0.12.0.md)（待发布）
 
-> v0.8.0 未单独发布（内容并入 v0.8.1）；v0.11.0 已于 2026-12-26 发布 GitHub Release（tag `v0.11.0`），npm 渠道仍为 0.7.1。
+> v0.8.0 未单独发布（内容并入 v0.8.1）；v0.11.0 已于 2026-12-26 发布 GitHub Release（tag `v0.11.0`），npm 渠道仍为 0.7.1；v0.12.0 已完成本地定版准备，**尚未发布/打 tag**（`docs/RELEASE-STATUS.json` 为 pending）。
