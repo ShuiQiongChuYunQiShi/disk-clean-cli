@@ -13,6 +13,22 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-28 v0.23.0 测试与治理加固（`6ab9bd2`，M4）
+
+#### Added
+- **CI 兼容矩阵 Node 18/20/22**（`.github/workflows/build.yml`）：新增 `compat` job（`windows-latest`、`strategy.matrix.node-version: [18, 20, 22]`、`fetch-depth: 0`、语法检查 + `npm ci` + `node test/all.js`；不重复覆盖率/构建/真实回收站步骤）。`test/ci-workflow.js` 断言 compat job 存在、矩阵精确为 `[18, 20, 22]`、必需步骤齐全且无 `continue-on-error`/`if: false` 绕过；build job 的「不重复跑 test/all.js」断言收窄到 build job 范围（含 `sliceJob` 自检）。**本地实测**：Node 18.16.0 / 20.18.0 / 22.21.1 全量 53/53 通过；`engines.node >= 18.15` 不变。
+- **覆盖率阈值与证据**：`scripts/coverage.js` `KEY_FILES` 新增 `lib/quick-roots.js` 85、`scripts/fingerprint.js` 40、`scripts/release-docs.js` 45、`scripts/mcp-e2e.js` 25（按实测 100% / 47.6% / 52.6% / 28.7% 留缓冲）；原始汇总留档 `docs/coverage-baseline-2026-12-28.json`（`docs/COVERAGE-BASELINE.md` 引用并补 v0.18–v0.23 校准行）。
+
+#### Changed
+- **GUI 静态文本锁迁行为**（`test/gui-smoke.js`）：移出 8 处已被 `test/gui-e2e.js` 行为覆盖的源码正则锁（回收站 `rbConfirm`/确认按钮禁用、整理页 0 勾选不执行、模态框 `inert` 开合与 `closeModal`、危险模态框焦点 Cancel、`Escape` 关闭、报告历史打开、去重内联 `role=alert`），保留结构性/未覆盖项（`aria-modal`/`role=dialog`、DPI manifest、CSS、live region、i18n 属性、未在 e2e 覆盖的错误态等）。
+- **文档门禁结构化**（`test/docs-consistency.js`）：新增 `mdSection`（按标题切片，跳过 fenced code block 内的 `#` 注释行）；O（反馈闭环）与 P（分发恢复）从全文子串改为「条目必须出现在正确章节」——issue 模板 frontmatter 完整性、MAINTENANCE 表格/反馈口径、DISTRIBUTION 四章节各自命令、CODE-SIGNING 方案对比三行表格与接入/不做边界、WinGet README/PR-CHECKLIST 分章节核对项；`testFiles` 改为递归枚举（相对 posix 路径 + 排除 `_` 辅助模块 + 临时目录递归自检）。
+- **维护清单**（`docs/MAINTENANCE.md`）：新增「CI 兼容矩阵（Node 18/20/22）」检查项与 v0.16–v0.23 两条维护记录。
+
+#### Tests
+- `npm run check` PASS 134 files；`node test/all.js` 53/53（Node 18.16.0 / 20.18.0 / 22.21.1 均通过）；`npm run coverage:check` PASS 83.42%（函数 85.08%，992/1166）。
+
+> 注入验证：compat 矩阵改回 `[20, 22]` → `test/ci-workflow.js` 变红；把 `npm publish --dry-run` 移出「npm 恢复清单」章节（仍留在文件末尾）→ 结构化 `test/docs-consistency.js` 变红（旧子串门禁不会红）；把 `core.js` 的 `inert` 改名 → `test/gui-e2e.js` 变红（迁移后的行为断言仍生效）（均已还原，`cmp` 一致）。
+
 ### 2026-12-28 v0.22.0 定向快速垃圾扫描 `--quick`（`2163ffd`，M2 后半）
 
 #### Added
