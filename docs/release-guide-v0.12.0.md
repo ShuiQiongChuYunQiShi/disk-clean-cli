@@ -93,10 +93,10 @@
 
 | 项 | 结果 | 证据 |
 |---|---|---|
-| `node scripts/dev.js verify` | ☐ | 输出粘贴处 |
-| `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ☐ | |
-| `CHANGELOG.md` 已补本版条目 | ☐ | |
-| CI 最新 run 绿 | ☐ | run 链接 |
+| `node scripts/dev.js verify` | ✅ | 2026-12-28 本机：7 步通过（语法 134 文件 / 全量 53/53 / ps1 ASCII / 版本 0.12.0 / 发布文档门禁 / 清单一致 / 源码 MCP E2E），2 步跳过（dist/ 无 exe） |
+| `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 见该文件（待发布状态） |
+| `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0] - 2026-12-28`（合并 v0.12.0–v0.23.0 内部迭代） |
+| CI 最新 run 绿 | ☐ | 尚未 push，尚无对应 CI run |
 
 ## 三、上线前准备清单
 
