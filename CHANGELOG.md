@@ -13,6 +13,24 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-28 v0.20.0 规则包扩展 + 只读清单（`e89c78c`）
+
+#### Added
+- **开发工具缓存规则**（`lib/rules.js`）：`Playwright 浏览器缓存`（`%LOCALAPPDATA%\ms-playwright`）、`pip 缓存`（`%LOCALAPPDATA%\pip\Cache`）、`PyTorch 缓存`（`~/.cache/torch/hub`）进入 `JUNK_RULES` + `JUNK_TEMP_LABELS`（可一键清理，仍走白名单/guard）；新增 `inUserHomeSub` 位置锚（`users,<用户名>,<连续子链>`）。
+- **只读手动处理清单**（`lib/rules.js` `READONLY_RULES` + `lib/engine-core.js` + `lib/report.js` + GUI）：
+  - 规则（依据官方默认路径核定）：Ollama 模型（`~/.ollama/models`）、HuggingFace 模型缓存（`~/.cache/huggingface/hub`）、LM Studio 模型（`~/.lmstudio/models`）、WSL/Docker 虚拟磁盘（`AppData\Local\Packages\*\LocalState\ext4.vhdx`、`AppData\Local\Docker\wsl\{data,disk,distro}\*.vhdx`）、ProgramData 更新包（NVIDIA App `UpdateFramework\ota-artifacts`、G HUB `depots`、`Package Cache`）。
+  - 报告新增建议类型 `manual-cleanup`（`risk:'low'`、`estBytes` 为合计、items 按类别含 label/kind/hint/bytes/paths/pathCount）：AI 模型按根目录聚合字节，vhdx 记文件本身；与 `JUNK_RULES`/`JUNK_TEMP_LABELS` 严格互斥，**永不进入任何 clean 类型**；`clean.validate` 拒绝该类型、`pathsFromReport` 不提取其路径；`execSummary` 动作为 `review`。
+  - 可见性：CLI 建议摘要（`[manual-cleanup] … → 人工确认`）、Markdown 报告表格（项目/大小/路径示例/建议，中英表头）、GUI 概览只读卡片 `#manualCleanupCard`（无清理按钮；i18n `sugg.manual-cleanup`/`rep.manual*` zh/en 成对）。
+
+#### Docs
+- `docs/SAFETY.md` 安全不变量 9（只读清单与清理类型隔离）；`docs/BRANCH-MATRIX.md` 新增 2 行；`docs/CAPABILITY-MATRIX.md` 新增「只读手动处理清单」行；README 中英特性对照表补一行。
+
+#### Tests
+- `test/app-cache-rules.js`：开发缓存正反例/`junkRootFor` 根目录、只读清单正反例（`readonlyFor` 标签/根前缀/fileLevel、`inUserHomeSub`）、合成树扫描断言新缓存字节与 `pathItems`、`manual-cleanup` 聚合字节/路径与 Markdown 渲染、`clean` 拒绝类型、`pathsFromReport` 不提取、`execSummary` review；`test/gui-e2e.js`：`#manualCleanupCard` 存在且无按钮。
+- `npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 83.14%（函数 84.80%）。
+
+> 注入验证：删除 `PyTorch 缓存` 规则 → `test/app-cache-rules.js` 变红；只读路径混入 `junkPaths` → `test/app-cache-rules.js`（4b）变红；隐藏 GUI 只读卡片 → `test/gui-e2e.js` 变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-28 v0.19.0 清理计划 + 500 项续跑 + token 时序（`0577025`）
 
 #### Added
