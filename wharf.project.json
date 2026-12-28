@@ -24,9 +24,14 @@
     "declared": []
   },
   "resources": {
-    "memBudgetMb": 1024,
+    "memBudgetMb": 3840,
     "gpu": null,
-    "diskWarnMb": 2000
+    "diskWarnMb": 2000,
+    "lease": {
+      "mode": "default",
+      "priority": 50,
+      "serviceAttach": false
+    }
   },
   "state": null,
   "test": {
@@ -94,7 +99,8 @@
     "测试用项目自己的 runner（test/all.js），framework=gate + expectTests=true —— 末尾输出 evaluated:N / blocker:N，wharf 可判定实际评估数与失败数",
     "检测到 MCP server：disk-clean-mcp（shareMode=shared；若是有状态 server 请改 per-client）",
     "根目录没有 *.log：不绑定日志能力（不做假绑定）",
-    "检测到 sea-config.json：SEA 打包未接管，需要时用 wharf release 包装项目自己的打包脚本"
+    "检测到 sea-config.json：SEA 打包未接管，需要时用 wharf release 包装项目自己的打包脚本",
+    "默认租约（v0.154.0）：resources.lease mode=default priority=50 serviceAttach=false；memBudgetMb=3840（2026-12-28 按历史峰值 3009MB 调高），wharf run/action/build/test 走 MemPilot 默认租约包装（fail-open；准入拒绝不绕过）"
   ],
   "caps": {
     "agent-worktree": {
