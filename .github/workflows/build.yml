@@ -186,3 +186,35 @@ jobs:
       # NOTE: there is deliberately no release step here. See the comment on the
       # job's permissions above: publishing requires human approval, and that
       # gate lives in scripts/publish-release.ps1.
+
+  # 兼容矩阵（v0.23 / M4）：package.json engines 声明 >=18.15，但此前 CI 只跑 Node 22。
+  # 只跑语法 + 全量测试（覆盖率/构建/真实回收站仍在 build job，避免重复构建与费用）。
+  compat:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # docs-consistency 的 CHANGELOG 覆盖门禁需要 tag 与历史
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          package-manager-cache: false
+
+      - name: Syntax check
+        run: node scripts/check-syntax.js
+
+      - name: Install build deps (from lockfile)
+        run: npm ci
+
+      - name: Test suite (Node compatibility matrix)
+        run: node test/all.js

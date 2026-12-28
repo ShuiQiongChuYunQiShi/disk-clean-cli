@@ -73,6 +73,12 @@ const KEY_FILES = {
   'lib/mcp/job-store.js': 85,  // 实测 98.8%（MCP 任务持久化）
   'bin/disk-clean.js': 50,     // 实测 58.4%（命令分发壳，大量分支靠集成测试）
   'scripts/approval.js': 55,   // 实测 58.7%
+  // v0.22：定向快速垃圾扫描的垃圾根枚举纳入关键清单（实测 100%，阈值 85 留余量）
+  'lib/quick-roots.js': 85,    // 实测 100%
+  // v0.23：发布/运维脚本按实测补阈值（此前只有 25% 每文件底线，回归无人察觉）
+  'scripts/fingerprint.js': 40,  // 实测 47.6%（构建指纹校验，发布链依赖）
+  'scripts/release-docs.js': 45, // 实测 52.6%（发布指南新鲜度，fail-closed）
+  'scripts/mcp-e2e.js': 25,      // 实测 28.7%（真实 stdio 双阶段端到端；失败路径由 test/e2e-cleanup 覆盖）
 };
 function fileThreshold(file) {
   return Math.max(MIN_FILE_PCT, KEY_FILES[file] || 0);

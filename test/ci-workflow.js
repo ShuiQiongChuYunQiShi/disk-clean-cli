@@ -202,9 +202,41 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
       }
     }
   }
-  // P3-3：不允许再单独跑一遍 test/all.js（coverage:check 内部已经跑全量并判定失败）。
-  assert(!/run:\s*node test\/all\.js/.test(buildCode),
-    'build.yml 不应单独跑 test/all.js（coverage:check 已运行全量测试并带阈值判定，重复运行浪费 CI 时间）');
+  // P3-3：build job 不允许再单独跑一遍 test/all.js（coverage:check 内部已经跑全量并判定失败）。
+  // scoped 到 build job：v0.23 新增的 compat 矩阵 job 刻意只跑 node test/all.js（不重复覆盖率/构建）。
+  function sliceJob(yamlText, name) {
+    const ls = String(yamlText || '').split(/\r?\n/);
+    const start = ls.findIndex(function (l) { return new RegExp('^ {2}' + name + ':\\s*$').test(l); });
+    if (start < 0) return null;
+    let end = ls.length;
+    for (let k = start + 1; k < ls.length; k++) {
+      if (/^ {2}[A-Za-z_][\w-]*:\s*$/.test(ls[k])) { end = k; break; }
+    }
+    return ls.slice(start, end).join('\n');
+  }
+  const buildJobText = sliceJob(buildCode, 'build');
+  assert(buildJobText, 'build.yml 缺少 build job');
+  assert(!/run:\s*node test\/all\.js/.test(buildJobText),
+    'build job 不应单独跑 test/all.js（coverage:check 已运行全量测试并带阈值判定，重复运行浪费 CI 时间）');
+  assert(/node-version:\s*22/.test(buildJobText), 'build job 仍应使用 Node 22（覆盖率/构建基准）');
+
+  // v0.23（M4）：兼容矩阵 job（Node 18 / 20 / 22）——engines >=18.15 此前从未在 CI 实测。
+  const compatText = sliceJob(buildCode, 'compat');
+  assert(compatText, 'build.yml 缺少 compat 兼容矩阵 job（Node 18/20/22）');
+  assert(/strategy:\s*\n(?:[ \t]+.*\n)*?[ \t]+matrix:\s*\n(?:[ \t]+.*\n)*?[ \t]+node-version:\s*\[18,\s*20,\s*22\]/.test(compatText),
+    'compat job 的 matrix.node-version 必须为 [18, 20, 22]（与 engines >=18.15 对应）');
+  assert(/fetch-depth:\s*0/.test(compatText),
+    'compat job 的 checkout 需要 fetch-depth: 0（docs-consistency 的 CHANGELOG 覆盖门禁需要 tag 与历史）');
+  assert(/run:\s*node scripts\/check-syntax\.js/.test(compatText), 'compat job 应跑语法检查');
+  assert(/run:\s*npm ci/.test(compatText), 'compat job 应执行 npm ci（构建指纹测试需要 devDependencies）');
+  assert(/run:\s*node test\/all\.js/.test(compatText), 'compat job 应跑全量测试（node test/all.js）');
+  for (const bl of splitStepBlocks(compatText)) {
+    const hits = blockBypass(bl.text);
+    assert(hits.length === 0, 'compat job 步骤不得含可绕过写法：' + hits.join(', '));
+  }
+  // 自检：sliceJob 逻辑防止恒真/恒空
+  assert(sliceJob('jobs:\n  a:\n    steps:\n  b:\n    steps:\n', 'a').indexOf('steps:') >= 0 &&
+    sliceJob('jobs:\n  a:\n    steps:\n  b:\n    steps:\n', 'a').indexOf('  b:') < 0, '自检 sliceJob 应按 2 空格 job 边界切片');
 }
 
 // 所有第三方 actions 必须 pin 到完整 40 位 commit SHA（tag 可被移动）

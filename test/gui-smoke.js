@@ -187,18 +187,17 @@ const REQUIRED_APIS = [
     assert(typeof parsed.items[0].dst === 'string' && parsed.items[0].dst.indexOf('整理区') >= 0,
       '计划项的 dst 形态异常：' + JSON.stringify(parsed.items[0]).slice(0, 200));
 
-    // ---- E. 关键交互修复的静态回归锁（详细说明见各提交/复盘） ----
+    // ---- E. 关键交互回归锁（v0.23：行为已被 gui-e2e 覆盖的静态文本锁已迁出；
+    // 此处保留结构性/未在 e2e 覆盖的锁。已迁移到 test/gui-e2e.js 的行为断言：
+    // 回收站 rbConfirm 勾选前后确认按钮禁用/启用与执行 payload、整理页 0 勾选不调用 apply、
+    // 模态框 inert 开合与统一 closeModal 焦点恢复、Escape 关闭、危险模态框初始焦点在 Cancel、
+    // 报告历史打开/加载/只读模式、去重内联 role=alert。）
     {
       const read = function (f) { return fs.readFileSync(path.join(webDir, f), 'utf8'); };
       assert(/groups: \[g\], dryRun: false/.test(read('home-report.js')),
         '主页逐组硬链接必须真实执行且只合并该组（groups:[g], dryRun:false）');
-      assert(/rbConfirm/.test(read('home-report.js')), '回收站清空必须有显式不可逆确认勾选');
-      assert(!/return lastPlan \|\| \[\]/.test(read('view-organize.js')),
-        '整理页 0 勾选不得回退为整份计划');
-      assert(/Escape/.test(read('core.js')) && /aria-modal="true"/.test(index.body),
-        '模态框必须有 dialog 语义与 Esc 关闭');
-      assert(/openReportHistory/.test(read('home-scan.js')) && /\/api\/reports/.test(read('home-scan.js')),
-        'GUI 主页应能打开报告历史（/api/reports 不再是孤儿端点）');
+      assert(/aria-modal="true"/.test(index.body) && /role="dialog"/.test(index.body),
+        '模态框容器必须有 dialog 语义（role=dialog + aria-modal=true）');
       assert(/driveSel/.test(read('view-quota.js')), '配额页应提供盘符选择并显示当前卷');
       // 增量缓存（版本 L）：MFT/配额页的「忽略缓存」勾选必须真的进入请求体，
       // 否则用户勾了却被静默忽略（比没有这个开关更糟）。
@@ -219,7 +218,7 @@ const REQUIRED_APIS = [
       assert(/ArrowLeft/.test(read('home-scan.js')) && /ArrowRight/.test(read('home-scan.js')),
         '报告 Tab 必须支持左右方向键切换');
       assert(/aria-current/.test(read('core.js')), '导航当前项必须设置 aria-current');
-      for (const f of ['view-audit.js', 'view-config.js', 'view-schedule.js', 'view-organize.js', 'view-dedup.js', 'view-quota.js']) {
+      for (const f of ['view-audit.js', 'view-config.js', 'view-schedule.js', 'view-organize.js', 'view-quota.js']) {
         assert(/setAttribute\('role', 'alert'\)/.test(read(f)), f + ' 的错误态必须使用 role=alert 内联提示');
       }
       assert(/setAttribute\('aria-label'/.test(read('view-organize.js')) && /setAttribute\('aria-label'/.test(read('view-schedule.js')) && /setAttribute\('aria-label'/.test(read('view-config.js')),
@@ -228,15 +227,6 @@ const REQUIRED_APIS = [
         assert(/\.disabled = true/.test(read(f)), f + ' 的异步操作必须有 pending 禁用保护');
       }
       assert(/setAttribute\('role', 'alert'\)/.test(read('home-report.js')), 'home-report 内联错误/读取失败也应有 role=alert');
-      // V2：模态框 inert/危险操作焦点/不可逆确认禁用/live region/DPI/高 DPI 静态锁
-      assert(/setAttribute\('inert'/.test(read('core.js')),
-        '模态框打开时必须将背景设为 inert');
-      assert(/danger !== false[\s\S]{0,200}modalCancel/.test(read('core.js')),
-        '危险/不可逆模态框初始焦点必须在 Cancel');
-      assert(/okBtn\.disabled = !rbCk\.checked/.test(read('home-report.js')),
-        '回收站未勾选确认前必须禁用确认按钮');
-      assert(/DC\.closeModal = closeModal/.test(read('core.js')) && /DC\.closeModal\(\)/.test(read('home-scan.js')),
-        '模态框关闭必须走统一 closeModal（清理 inert/焦点恢复）');
       assert(/id="liveStatus"/.test(index.body) && /id="scanPhaseStatus"/.test(index.body),
         '页面应有持久 live region 与独立扫描阶段状态');
       assert(/scanProgressText[\s\S]{0,160}aria-live="off"|aria-live="off"[\s\S]{0,160}scanProgressText/.test(index.body),

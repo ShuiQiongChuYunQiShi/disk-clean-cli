@@ -1,16 +1,18 @@
 # 覆盖率基线
 
-> 文档状态：现行 ｜ 最后校验 2026-12-26
+> 文档状态：现行 ｜ 最后校验 2026-12-28
 
 > 阈值不只是一个数字：它必须能追溯到具体运行。本文记录全局阈值、每文件底线与关键模块阈值的依据。
 
-## 当前阈值（2026-12-22 版本 L 后重校准；2026-12-26 仍沿用，实测已升至 80%+）
+## 当前阈值（2026-12-22 版本 L 后重校准；v0.23 增补关键模块/脚本阈值，实测已升至 83%+）
 
 | 门禁 | 阈值 | 位置 |
 |---|---|---|
 | 全局行覆盖率 | 76% | `scripts/coverage.js` 的 `MIN_LINES_PCT` |
 | 每文件底线 | 25% | `MIN_FILE_PCT`（`--min-file` 可覆盖，用于注入验证） |
-| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `lib/task-runner.js` 70 / `lib/mftcache.js` 90 / `lib/mftscan.js` 85 / `lib/usn.js` 80 / `lib/mcp/token.js` 90 / `lib/dedup.js` 80 / `lib/recyclebin.js` 55 / `lib/restore.js` 80 / `lib/audit.js` 90 / `lib/age.js` 85 / `lib/programs.js` 85 / `lib/mcp/ledger.js` 85 / `lib/mcp/job-store.js` 85 / `bin/disk-clean.js` 50 / `scripts/approval.js` 55 | `KEY_FILES` |
+| 关键模块 | `lib/organize.js` 55 / `lib/clean.js` 80 / `lib/guard.js` 90 / `lib/engine-core.js` 70 / `lib/serve.js` 75 / `lib/statefile.js` 70 / `lib/task-runner.js` 70 / `lib/mftcache.js` 90 / `lib/mftscan.js` 85 / `lib/usn.js` 80 / `lib/mcp/token.js` 90 / `lib/dedup.js` 80 / `lib/recyclebin.js` 55 / `lib/restore.js` 80 / `lib/audit.js` 90 / `lib/age.js` 85 / `lib/programs.js` 85 / `lib/mcp/ledger.js` 85 / `lib/mcp/job-store.js` 85 / `lib/quick-roots.js` 85 / `bin/disk-clean.js` 50 / `scripts/approval.js` 55 / `scripts/fingerprint.js` 40 / `scripts/release-docs.js` 45 / `scripts/mcp-e2e.js` 25 | `KEY_FILES` |
+
+> 原始覆盖率汇总（`coverage-summary.json`，v0.23 起随文档留档以便回溯）：[coverage-baseline-2026-12-28.json](coverage-baseline-2026-12-28.json)。`coverage/` 在 `.gitignore` 中，历史运行不再只靠口头记录。
 
 ## 统计器修正（2026-12-21）
 
@@ -65,6 +67,8 @@
 | 2026-12-26 R8 | 分发与信任准备（`scripts/sync-winget.js --dry-run` + `test/winget-manifest.js` 2b 组 + 分发/签名文档 + 门禁 P）后 `npm run coverage:check` | `PASS coverage: 81.79% >= threshold 76% (lines); functions 83.27% (881/1058); every measured file >= 25% (key modules >= their own threshold)`（`evaluated: 49` = 46 套件 + 3 项 T1/状态目录自检） | 本机 49/49 全绿；`coverage/coverage-summary.json` 为原始汇总 |
 | 2026-12-27 v0.12–v0.15 | 年龄清理 / 应用缓存规则 / 程序使用证据 / MFT fixup 各版（各版 CHANGELOG 记录） | 依次 82.11% / 82.14% / 82.65% / 82.83%（函数 83.53%→84.41%）；`evaluated: 50–52`（47–49 套件 + 3 项自检） | 见各版 CHANGELOG；`coverage/coverage-summary.json` 为当时原始汇总 |
 | 2026-12-27 v0.16–v0.17 | 5 条 P1 收口修复（v0.16）后 `npm run coverage:check`；v0.17 把 `age/programs/ledger/job-store` 纳入 `KEY_FILES`（阈值 85） | `PASS coverage: 82.94% >= threshold 76% (lines); functions 84.53% (951/1125); every measured file >= 25% (key modules >= their own threshold)` | 本机 52/52 全绿；`coverage/coverage-summary.json` 为原始汇总 |
+| 2026-12-28 v0.18–v0.22 | 呈现与文案、清理计划/续跑/token 时序、规则包/只读清单、MFT 边界/性能、`--quick` 定向扫描（各版 CHANGELOG 记录） | 依次 82.94% / 83.06% / 83.14% / 83.25% / 83.41%（函数 84.46%→85.08%）；`evaluated: 53`（50 套件 + 3 项自检） | 见各版 CHANGELOG；原始汇总留档 `docs/coverage-baseline-2026-12-28.json` |
+| 2026-12-28 v0.23 | 治理加固（CI 兼容矩阵 Node 18/20/22、docs-consistency O/P 结构化 + testFiles 递归、gui-smoke 关键锁迁 e2e、发布脚本阈值、证据入 docs）后 `npm run coverage:check` | `PASS coverage: 83.42% >= threshold 76% (lines); functions 85.08% (992/1166); every measured file >= 25% (key modules >= their own threshold)`（`evaluated: 53` = 50 套件 + 3 项） | 本机 53/53 全绿；原始汇总 `docs/coverage-baseline-2026-12-28.json` |
 
 > 76% = `floor(78.41) - 2`（沿用"实测最小值向下取整再留 2pp 缓冲"的规则）。旧 81%/67%/71%/74%/75% 不再使用。
 > 关键模块阈值为实测值向下取整再留缓冲：serve 82.24→75，statefile 78.96→70，task-runner 86.93→70，mftcache 99.57→90，mftscan 93.22→85，usn 88.78→80；v0.17 新增 age 97.3→85、programs 99.7→85、ledger 97.1→85、job-store 98.8→85；`lib/health.js` 85.0% 已高于每文件 25% 底线（真实 SMART 路径仍需管理员环境，已用可注入执行器覆盖解析/失败/清理分支）。

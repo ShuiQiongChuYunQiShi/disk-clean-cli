@@ -50,9 +50,38 @@ const DOC_FILES = [
 
 // ---------------------------------------------------------------- A. 套件注册完整性
 const testDir = path.join(ROOT, 'test');
-// `_` 开头的是测试辅助模块（_isolate / _home-guard），不是套件，不参与注册清单
-const testFiles = fs.readdirSync(testDir)
-  .filter((f) => f.endsWith('.js') && f !== 'all.js' && f.charAt(0) !== '_').sort();
+// `_` 开头的是测试辅助模块（_isolate / _home-guard），不是套件，不参与注册清单。
+// v0.23：递归枚举（旧实现只看 test/ 顶层，嵌套子目录里的 .js 会被静默漏掉）。
+function listTestFiles(dir, rel) {
+  const out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const relPath = rel ? rel + '/' + ent.name : ent.name;
+    if (ent.isDirectory()) {
+      out.push.apply(out, listTestFiles(path.join(dir, ent.name), relPath));
+    } else if (ent.isFile() && ent.name.endsWith('.js') && ent.name !== 'all.js' && ent.name.charAt(0) !== '_') {
+      out.push(relPath);
+    }
+  }
+  return out.sort();
+}
+{
+  // 自检：递归枚举 + 排除 `_` 辅助模块（防止递归实现恒只读顶层）
+  const osTmp = require('os');
+  const tmpT = fs.mkdtempSync(path.join(osTmp.tmpdir(), 'dsk-docs-rec-'));
+  try {
+    fs.mkdirSync(path.join(tmpT, 'nested', 'deeper'), { recursive: true });
+    fs.writeFileSync(path.join(tmpT, 'a.js'), '');
+    fs.writeFileSync(path.join(tmpT, 'nested', 'b.js'), '');
+    fs.writeFileSync(path.join(tmpT, 'nested', 'deeper', 'c.js'), '');
+    fs.writeFileSync(path.join(tmpT, 'nested', '_helper.js'), '');
+    const got = listTestFiles(tmpT, '');
+    assert(JSON.stringify(got) === JSON.stringify(['a.js', 'nested/b.js', 'nested/deeper/c.js']),
+      'listTestFiles 应递归枚举并排除 _ 辅助模块：' + JSON.stringify(got));
+  } finally {
+    try { fs.rmSync(tmpT, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+}
+const testFiles = listTestFiles(testDir, '');
 // P1-14：清单来自 _suites.js 的**求值**结果（all.js 用的同一个数组），不再从源码文本
 // 正则提取——数组内注释掉一个套件、或用拼接字符串，都不能让门禁误以为它已注册。
 const registered = require('./_suites.js');
@@ -885,30 +914,56 @@ const releaseDocs = require('../scripts/release-docs.js');
 // issue 模板/反馈入口/维护清单是"用户能报告、维护者会回访"的最小闭环：
 // 三个模板必须存在且引导安全漏洞走私下渠道；config.yml 关闭空白 issue 并提供专用私下入口；
 // README/CONTRIBUTING/docs 必须指到同一套入口，避免各说各话。
+// v0.23：改为按 Markdown 章节切片的结构化断言（只有条目出现在正确章节才算通过；旧子串
+// 检查允许把内容挪到无关章节/文件末尾仍判绿）。
+function mdSection(text, headingPrefix) {
+  const lines = String(text || '').split(/\r?\n/);
+  const level = (/^#+/.exec(headingPrefix) || [''])[0].length;
+  let start = -1;
+  let inFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    if (lines[i].trim().indexOf(headingPrefix) === 0) { start = i; break; }
+  }
+  if (start < 0) return null;
+  let end = lines.length;
+  inFence = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    const m = /^(#+)\s+/.exec(lines[i]);
+    if (m && m[1].length <= level) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\r\n');
+}
 {
   const tplDir = path.join(ROOT, '.github', 'ISSUE_TEMPLATE');
   for (const f of ['bug_report.md', 'feature_request.md', 'question.md']) {
     const abs = path.join(tplDir, f);
     assert(fs.existsSync(abs), '缺少 issue 模板：.github/ISSUE_TEMPLATE/' + f);
     const t = fs.readFileSync(abs, 'utf8');
-    assert(/^---\r?\n[\s\S]*?name:/.test(t), 'issue 模板缺少 frontmatter/name：' + f);
+    assert(/^---\r?\n[\s\S]*?name:[\s\S]*?\r?\n---\r?\n/.test(t), 'issue 模板缺少完整 frontmatter（name/about/… 由 --- 包围）：' + f);
+    assert(/^---\r?\n([\s\S]*?)\r?\n---/.exec(t)[1].indexOf('about:') >= 0, 'issue 模板 frontmatter 缺少 about 字段：' + f);
     assert(t.indexOf('SECURITY.md') >= 0, 'issue 模板必须引导安全漏洞到 SECURITY.md（不得公开报告）：' + f);
   }
   const cfgPath = path.join(tplDir, 'config.yml');
   assert(fs.existsSync(cfgPath), '缺少 .github/ISSUE_TEMPLATE/config.yml');
   const cfg = fs.readFileSync(cfgPath, 'utf8');
-  assert(/blank_issues_enabled:\s*false/.test(cfg), 'config.yml 应关闭空白 issue（引导到模板/私下渠道）');
-  assert(cfg.indexOf('security/advisories/new') >= 0 && cfg.indexOf('SECURITY.md') >= 0,
-    'config.yml 必须提供安全漏洞私下报告入口并指向 SECURITY.md');
+  assert(/^blank_issues_enabled:\s*false\s*$/m.test(cfg), 'config.yml 应显式关闭空白 issue（blank_issues_enabled: false）');
+  assert(/url:\s*\S*security\/advisories\/new/.test(cfg) && cfg.indexOf('SECURITY.md') >= 0,
+    'config.yml 必须提供安全漏洞私下报告 URL（security/advisories/new）并指向 SECURITY.md');
 
   const maint = read('docs/MAINTENANCE.md');
-  for (const heading of ['## 周期与检查项', '## 反馈处理口径']) {
-    assert(maint.indexOf(heading) >= 0, 'docs/MAINTENANCE.md 缺少必需章节：' + heading);
+  const maintCycle = mdSection(maint, '## 周期与检查项');
+  const maintFeedback = mdSection(maint, '## 反馈处理口径');
+  assert(maintCycle, 'docs/MAINTENANCE.md 缺少必需章节：## 周期与检查项');
+  assert(/^\|\s*频率\s*\|/m.test(maintCycle), '「周期与检查项」应为带表头的 Markdown 表格');
+  for (const needle of ['node test/all.js', 'node scripts/analyze-report.js', 'gh run list']) {
+    assert(maintCycle.indexOf(needle) >= 0, '「周期与检查项」表格应覆盖周期检查命令：' + needle);
   }
-  for (const needle of ['node test/all.js', 'node scripts/analyze-report.js', '../SECURITY.md', 'gh run list']) {
-    assert(maint.indexOf(needle) >= 0,
-      'docs/MAINTENANCE.md 应覆盖周期检查与反馈入口：' + needle);
-  }
+  assert(maintFeedback, 'docs/MAINTENANCE.md 缺少必需章节：## 反馈处理口径');
+  assert(maintFeedback.indexOf('../SECURITY.md') >= 0, '「反馈处理口径」应把安全问题指向 ../SECURITY.md 私下渠道');
   assert(read('docs/README.md').indexOf('MAINTENANCE.md') >= 0, 'docs/README.md 必须登记 MAINTENANCE.md');
 
   assert(README.indexOf('## Support & feedback') >= 0 && README.indexOf('issues/new/choose') >= 0 &&
@@ -924,29 +979,71 @@ const releaseDocs = require('../scripts/release-docs.js');
 // ---------------------------------------------------------------- P. 分发恢复准备（R8 / L1）
 // 分发恢复文档必须写清人工闸门与实际可执行的预览/校验命令；代码签名只评估不采购；
 // WinGet 提交包和 README 必须指向同一套流程，避免恢复时靠记忆操作。
+// v0.23：按章节结构化（命令必须出现在对应渠道的清单里，不能只在全文某处出现）。
 {
   const dist = read('docs/DISTRIBUTION.md');
-  for (const heading of ['## 恢复前统一准备', '## npm 恢复清单', '## WinGet 恢复清单', '## 停止条件']) {
-    assert(dist.indexOf(heading) >= 0, 'docs/DISTRIBUTION.md 缺少必需章节：' + heading);
+  const prep = mdSection(dist, '## 恢复前统一准备');
+  const npmSec = mdSection(dist, '## npm 恢复清单');
+  const wgSec = mdSection(dist, '## WinGet 恢复清单');
+  const signRef = mdSection(dist, '## 代码签名');
+  const stopSec = mdSection(dist, '## 停止条件');
+  assert(prep, 'docs/DISTRIBUTION.md 缺少必需章节：## 恢复前统一准备');
+  assert(prep.indexOf('RELEASE-STATUS.json') >= 0 && prep.indexOf('node test/all.js') >= 0 &&
+    prep.indexOf('不得绕过发布门禁') >= 0 && prep.indexOf('由人执行') >= 0,
+    '「恢复前统一准备」应包含 RELEASE-STATUS.json 校验、全量测试、不得绕过门禁与人工执行口径');
+  assert(npmSec, 'docs/DISTRIBUTION.md 缺少必需章节：## npm 恢复清单');
+  assert(npmSec.indexOf('npm publish --dry-run') >= 0 && npmSec.indexOf('npm whoami') >= 0 &&
+    npmSec.indexOf('RELEASE-STATUS.json') >= 0 && npmSec.indexOf('人工执行发布') >= 0,
+    '「npm 恢复清单」应包含 npm publish --dry-run / npm whoami / 人工执行 / RELEASE-STATUS.json 回填');
+  assert(wgSec, 'docs/DISTRIBUTION.md 缺少必需章节：## WinGet 恢复清单');
+  for (const needle of ['--dry-run', 'sync-winget.js --check', 'winget validate', 'PR-CHECKLIST.md', '人工确认']) {
+    assert(wgSec.indexOf(needle) >= 0, '「WinGet 恢复清单」应覆盖要点：' + needle);
   }
-  for (const needle of ['人工确认', '--dry-run', 'RELEASE-STATUS.json', 'npm publish --dry-run',
-    'winget validate', 'PR-CHECKLIST.md', 'CODE-SIGNING.md', '不自动提交']) {
-    assert(dist.indexOf(needle) >= 0, 'docs/DISTRIBUTION.md 应覆盖分发恢复要点：' + needle);
-  }
+  assert(signRef && signRef.indexOf('CODE-SIGNING.md') >= 0 && signRef.indexOf('未采购') >= 0,
+    '「代码签名」章节应指向 CODE-SIGNING.md 并说明未采购现状');
+  assert(stopSec && stopSec.indexOf('立即停止') >= 0 && stopSec.indexOf('winget validate') >= 0 && stopSec.indexOf('SECURITY.md') >= 0,
+    '「停止条件」应包含立即停止、winget validate 失败与 SECURITY.md 冲突');
+
   const sign = read('docs/CODE-SIGNING.md');
-  for (const heading of ['## 方案对比', '## 接入流程', '## 不做什么']) {
-    assert(sign.indexOf(heading) >= 0, 'docs/CODE-SIGNING.md 缺少必需章节：' + heading);
+  const optSec = mdSection(sign, '## 方案对比');
+  const flowSec = mdSection(sign, '## 接入流程');
+  const noSec = mdSection(sign, '## 不做什么');
+  assert(optSec, 'docs/CODE-SIGNING.md 缺少必需章节：## 方案对比');
+  const optRows = optSec.split(/\r?\n/).filter(function (l) { return /^\|\s*\*\*[A-C]\./.test(l); });
+  assert(optRows.length === 3 && optRows[0].indexOf('Azure Trusted Signing') >= 0 &&
+    optRows[1].indexOf('OV') >= 0 && optRows[2].indexOf('EV') >= 0,
+    '「方案对比」表应有 A/B/C 三行（Azure Trusted Signing / OV / EV）：' + JSON.stringify(optRows.map(function (x) { return x.slice(0, 24); })));
+  assert(optSec.indexOf('以官方') >= 0 && optSec.indexOf('未询价') >= 0,
+    '「方案对比」应注明价格以官方为准且未询价未采购');
+  assert(flowSec, 'docs/CODE-SIGNING.md 缺少必需章节：## 接入流程');
+  for (const needle of ['signtool sign', 'RFC 3161', 'signtool verify', 'fail-closed']) {
+    assert(flowSec.indexOf(needle) >= 0, '「接入流程」应覆盖签名/验签/失败闭锁要点：' + needle);
   }
-  for (const needle of ['Azure Trusted Signing', 'OV', 'EV', 'signtool', '时间戳', '以官方', '未采购']) {
-    assert(sign.indexOf(needle) >= 0, 'docs/CODE-SIGNING.md 应覆盖签名选项/流程/口径：' + needle);
+  assert(noSec, 'docs/CODE-SIGNING.md 缺少必需章节：## 不做什么');
+  for (const needle of ['伪造签名', '私钥', 'guard.js', '人工批准']) {
+    assert(noSec.indexOf(needle) >= 0, '「不做什么」应覆盖边界：' + needle);
   }
+
   const wr = read('installer/winget/README.md');
-  assert(wr.indexOf('--dry-run') >= 0 && wr.indexOf('PR-CHECKLIST.md') >= 0 && wr.indexOf('DISTRIBUTION.md') >= 0,
-    'installer/winget/README.md 必须记录 --dry-run、PR-CHECKLIST.md 与 DISTRIBUTION.md');
+  const wrCheck = mdSection(wr, '## 提交前必须核对');
+  const wrLocal = mdSection(wr, '## 本地校验');
+  assert(wr.indexOf('PR-CHECKLIST.md') >= 0 && wr.indexOf('DISTRIBUTION.md') >= 0,
+    'installer/winget/README.md 必须引用 PR-CHECKLIST.md 与 DISTRIBUTION.md');
+  assert(wrCheck && wrCheck.indexOf('InstallerSha256') >= 0 && wrCheck.indexOf('--dry-run') >= 0 && wrCheck.indexOf('winget validate') >= 0,
+    '「提交前必须核对」应覆盖 InstallerSha256 / --dry-run / winget validate');
+  assert(wrLocal && wrLocal.indexOf('sync-winget.js --check') >= 0 && wrLocal.indexOf('winget validate') >= 0,
+    '「本地校验」应给出 sync-winget.js --check 与 winget validate 命令');
+
   const pr = read('installer/winget/PR-CHECKLIST.md');
-  for (const needle of ['--dry-run', '--check', 'winget validate', 'InstallerSha256', '人工', '不自动']) {
-    assert(pr.indexOf(needle) >= 0, 'installer/winget/PR-CHECKLIST.md 缺少必需核对项：' + needle);
-  }
+  const prPre = mdSection(pr, '## 提交前核对');
+  const prInfo = mdSection(pr, '## PR 信息模板');
+  const prAfter = mdSection(pr, '## 提交后');
+  assert(prPre && prPre.indexOf('--dry-run') >= 0 && prPre.indexOf('--check') >= 0 && prPre.indexOf('winget validate') >= 0,
+    'PR-CHECKLIST「提交前核对」应包含 --dry-run / --check / winget validate');
+  assert(prInfo && prInfo.indexOf('InstallerSha256') >= 0, 'PR-CHECKLIST「PR 信息模板」应包含 InstallerSha256 校验说明');
+  assert(prAfter && prAfter.indexOf('不自动') >= 0 && prAfter.indexOf('人工') >= 0,
+    'PR-CHECKLIST「提交后」应写明不自动合并/人工完成');
+
   const idx = read('docs/README.md');
   assert(idx.indexOf('DISTRIBUTION.md') >= 0 && idx.indexOf('CODE-SIGNING.md') >= 0,
     'docs/README.md 必须登记 DISTRIBUTION.md 与 CODE-SIGNING.md');
