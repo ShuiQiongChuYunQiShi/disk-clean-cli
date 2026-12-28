@@ -13,6 +13,27 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-28 v0.19.0 清理计划 + 500 项续跑 + token 时序（`0577025`）
+
+#### Added
+- **共享清理计划**（`lib/clean.js`）：`validate` 升级为 `buildPlan`（保留旧名别名）——产出不可变计划 `{ paths, cutoffMs, olderThan, estBytes, estPartial, truncated, nextCursor, remaining, totalCount, cursor, entries }`；年龄阈值只在计划生成时算一次（`now` 可注入、`cutoffMs` 可显式传入），`execute` 复用 `opts.plan` / 同一 `cutoffMs`，确认与执行不再各自 `Date.now()` 重算展开；候选按规范化路径排序；每批仍上限 `MAX_CLEAN_PATHS=500`，新增 `pagePlan(plan, {cursor, limit})` 复用计划快照切片（CLI 逐批不重扫磁盘）；游标 `encodeCursor`/`decodeCursor`（`k1:` + base64url 规范化路径键；按路径而非偏移量，前批被移走后不漂移）。非法 cursor 与「cursor 之后为空」明确报错。
+- **CLI `--continue`**（`bin/disk-clean.js`、`lib/cli-args.js`）：`clean <type> [--older-than <dur>] --continue` 复用一份计划逐批执行（`MAX_CLEAN_BATCHES=1000` 保护，逐批显示已处理/剩余；仍须 `--yes` 才执行；`recycle-bin` 拒绝 `--continue`）；help 与 en 译文补齐（`lib/i18n.js` 新增 13 条）。
+- **MCP `disk_clean cursor`**（`lib/mcp/tools.js`）：新增 `cursor` 参数并进 token payload 绑定；dry-run/执行返回 `nextCursor`/`remaining`/`truncated`/`totalCount`/`estPartial`；token 记录绑定 `cutoffMs` 与 `nextCursor`，本批完成后用 `cursor: nextCursor` 重新 dry-run 继续。
+- **GUI 分批续跑**（`gui/web/home-report.js`、`lib/serve.js`、`gui/web/core.js`）：`/api/clean` 接收 `cursor` 并返回 `truncated/nextCursor/remaining/totalCount/estPartial`；确认弹窗显示「共 N 项：本批 X，剩余 Y」；执行后若还有剩余弹出「继续清理」（以 nextCursor 重新预览下一批）；zh/en 成对新增 `rep.truncatedNote`/`rep.continue*`。
+
+#### Fixed
+- **MCP token 时序与 cutoff 漂移（P2-2）**：`lib/mcp/token.js` 新增 `peek`（校验存在/过期/tool+action/报告指纹但不消费）；confirm 先用 token 记录的 `cutoffMs` 复算展开（`planOptsForClean`），会话账本校验先于 `token.consume`——账本拒绝不再白耗一次性 token；`cursor` 进 payload 绑定（篡改编码即判不匹配）。
+- **worker 复用父进程计划**（`lib/worker-tasks.js`）：`clean` worker 接收并使用 `cutoffMs` / `cursor`（不在子进程重算年龄阈值），输入为父进程计划的本批路径（≤500）。
+
+#### Tests
+- `test/age-clean.js`（5b）：注入 `now` 的 cutoff 边界（恰好等于 mtime 不算旧）、`cutoffMs` 覆盖 `now`、7 文件 3+3+1 游标续跑与并集、`pagePlan` 一致、注入 `runPS` 逐批执行释放 2800 字节；CLI `--continue` dry-run 与 `recycle-bin` 拒绝。
+- `test/mcp-protocol.js`（A9f/A9g）：cursor 过滤 + token 绑定 cutoffMs/cursor + 非规范 cursor 编码判不匹配 + 游标之后为空报错；账本拒绝后 token 仍可用（重试不再报 token 错误）+ `peek` 不消费 + `planOptsForClean` 带 cutoffMs。
+- `test/task-runner.js`：worker 使用传入 `cutoffMs`（不重算）；`test/serve-integration.js`（7i-b）：505 候选 dry-run 返回 500 + remaining 5 + nextCursor，cursor 续跑取剩余 5 项且不重叠，非法 cursor 400；`test/gui-e2e.js`（4c）：truncated 预览/确认弹窗剩余提示/执行后「继续清理」/带 cursor 重新预览与执行；`test/cli-and-config.js`：`--continue` 布尔解析。
+- `docs/BRANCH-MATRIX.md` 新增 5 行（计划/游标、token 时序、worker、CLI、GUI）；`docs/CAPABILITY-MATRIX.md` 清理行与 MCP 两阶段确认说明更新；README 中英 `clean` 行补续跑说明。
+- `npm run check` PASS 132 files；`node test/all.js` 52/52；`npm run coverage:check` PASS 83.06%（函数 84.68%）。
+
+> 注入验证：`finalizePlan` 忽略 cursor → `test/age-clean.js` 变红；`planOptsForClean` 丢 `cutoffMs` → `test/mcp-protocol.js`（A9g）变红；账本拒绝时提前删 token（模拟 consume 前置）→ A9g 变红；token payload 去掉 `cursor` → A9f 变红（均已还原，`cmp` 一致）。
+
 ### 2026-12-27 v0.18.0 呈现与文案收口（`c635447`）
 
 #### Added
