@@ -40,6 +40,7 @@
 | 路径安全自检（删除前判定） | — | `disk_safety_check` | — |
 | 盘符与真实容量 | `drives` | `disk_drives` | `/api/drives` |
 | 清理（垃圾/空目录/重复/回收站；超过每批 500 项可续跑） | `clean`（--continue 分批续跑） | `disk_clean`（cursor / nextCursor 续跑） | `/api/clean` |
+| 只读手动处理清单（AI 模型缓存 / WSL·Docker vhdx / ProgramData 更新包） | `scan`、`report` | `disk_scan`、`disk_report` | `/api/scan`、`/api/report` |
 | 目录整理（计划/执行/回滚） | `organize` | `disk_organize` | `/api/organize` |
 | 重复文件检测与硬链接合并 | `dedup` | `disk_dedup` | `/api/dedup` |
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |

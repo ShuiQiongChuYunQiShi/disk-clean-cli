@@ -41,7 +41,8 @@ function backdate(paths, daysAgo) {
 
 (async function () {
   // ---------------- 1) 正例 ----------------
-  const NEW_LABELS = ['Chrome 本地模型', 'DirectX 着色器缓存', 'NVIDIA 着色器缓存', 'uv 缓存', 'npm 缓存'];
+  const NEW_LABELS = ['Chrome 本地模型', 'DirectX 着色器缓存', 'NVIDIA 着色器缓存', 'uv 缓存', 'npm 缓存',
+    'Playwright 浏览器缓存', 'pip 缓存', 'PyTorch 缓存'];
   const positives = [
     ['C:\\Users\\X\\AppData\\Local\\Google\\Chrome\\User Data\\OptGuideOnDeviceModel\\2025.8.8.1141', 'Chrome 本地模型'],
     ['C:\\Users\\X\\AppData\\Local\\D3DSCache\\abc', 'DirectX 着色器缓存'],
@@ -49,6 +50,9 @@ function backdate(paths, daysAgo) {
     ['C:\\Users\\X\\AppData\\LocalLow\\NVIDIA\\PerDriverVersion\\DXCache', 'NVIDIA 着色器缓存'],
     ['C:\\Users\\X\\AppData\\Local\\uv\\cache\\archive-v0\\abc', 'uv 缓存'],
     ['C:\\Users\\X\\AppData\\Local\\npm-cache\\_cacache', 'npm 缓存'],
+    ['C:\\Users\\X\\AppData\\Local\\ms-playwright\\chromium-1234', 'Playwright 浏览器缓存'],
+    ['C:\\Users\\X\\AppData\\Local\\pip\\Cache\\http', 'pip 缓存'],
+    ['C:\\Users\\X\\.cache\\torch\\hub\\checkpoints\\a.pt', 'PyTorch 缓存'],
   ];
   for (const [p, want] of positives) {
     assert(labelOf(p) === want, '正例应命中 ' + want + '：' + p + ' → ' + labelOf(p));
@@ -65,6 +69,15 @@ function backdate(paths, daysAgo) {
     'C:\\Users\\X\\AppData\\Local\\D3DSCacheBackup\\x',              // 精确段不匹配
     'C:\\ProgramData\\LGHUB\\cache',                                 // guard 保护 ProgramData：刻意不纳入
     'C:\\ProgramData\\NVIDIA Corporation\\NVIDIA app\\UpdateFramework\\ota-artifacts',
+    // v0.20：开发缓存只认标准位置；AI 模型缓存（.ollama/.cache/huggingface/.lmstudio）只读，不进垃圾规则
+    'D:\\projects\\ms-playwright\\x',
+    'D:\\backup\\.cache\\torch\\hub\\x',
+    'C:\\Users\\X\\Downloads\\pip\\Cache\\x',
+    'C:\\Users\\X\\AppData\\Local\\pip\\Cache-old\\x',
+    'C:\\Users\\X\\.ollama\\models\\x',
+    'C:\\Users\\X\\Downloads\\.ollama\\models\\x',
+    'C:\\Users\\X\\.cache\\huggingface\\hub\\x',
+    'C:\\Users\\X\\.lmstudio\\models\\x',
   ];
   for (const p of negatives) {
     assert(labelOf(p) === null, '反例不得命中任何垃圾规则：' + p + ' → ' + labelOf(p));
@@ -80,6 +93,9 @@ function backdate(paths, daysAgo) {
     ['C:\\Users\\X\\AppData\\Local\\NVIDIA\\DXCache', 'dxcache'],
     ['C:\\Users\\X\\AppData\\Local\\uv\\cache\\archive-v0', 'cache'],
     ['C:\\Users\\X\\AppData\\Local\\npm-cache\\_cacache', 'npm-cache'],
+    ['C:\\Users\\X\\AppData\\Local\\ms-playwright\\chromium-1', 'ms-playwright'],
+    ['C:\\Users\\X\\AppData\\Local\\pip\\Cache\\http', 'cache'],
+    ['C:\\Users\\X\\.cache\\torch\\hub\\checkpoints', 'hub'],
   ];
   for (const [p, lastSeg] of rootCases) {
     const jr = rules.junkRootFor(segsOf(p));
@@ -122,6 +138,41 @@ function backdate(paths, daysAgo) {
     assert(labelOf('C:\\Users\\X\\AppData\\Local\\foo\\temp\\x') === null, 'AppData 下但非紧邻的 temp 段不得命中用户临时目录');
   }
 
+  // ---------------- 2c) v0.20 只读清单（READONLY_RULES；永不进清理） ----------------
+  {
+    for (const r of rules.READONLY_RULES) {
+      assert(!rules.JUNK_RULES.some(function (x) { return x.label === r.label; }), '只读清单 label 不得同时是垃圾规则：' + r.label);
+      assert(rules.JUNK_TEMP_LABELS.indexOf(r.label) < 0, '只读清单 label 不得进入 JUNK_TEMP_LABELS：' + r.label);
+    }
+    const roCases = [
+      ['C:\\Users\\X\\.ollama\\models\\blobs\\sha256-abc', 'bin', 'Ollama 模型'],
+      ['C:\\Users\\X\\.cache\\huggingface\\hub\\models--a--b', 'json', 'HuggingFace 模型缓存'],
+      ['C:\\Users\\X\\.lmstudio\\models\\publisher\\m\\m.gguf', 'gguf', 'LM Studio 模型'],
+      ['C:\\Users\\X\\AppData\\Local\\Packages\\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\\LocalState', 'vhdx', 'WSL/Docker 虚拟磁盘'],
+      ['C:\\Users\\X\\AppData\\Local\\Docker\\wsl\\data', 'vhdx', 'WSL/Docker 虚拟磁盘'],
+      ['C:\\Users\\X\\AppData\\Local\\Docker\\wsl\\disk', 'vhdx', 'WSL/Docker 虚拟磁盘'],
+      ['C:\\ProgramData\\NVIDIA Corporation\\NVIDIA App\\UpdateFramework\\ota-artifacts\\grd', 'bin', 'NVIDIA 更新缓存'],
+      ['C:\\ProgramData\\LGHUB\\depots\\1.2.3', 'bin', 'Logitech G HUB 资源缓存'],
+      ['C:\\ProgramData\\Package Cache\\{abc}', 'cab', '安装器包缓存'],
+    ];
+    for (const [p, ext, want] of roCases) {
+      const ro = rules.readonlyFor(segsOf(p), ext || '');
+      assert(ro && ro.label === want, '只读清单应命中 ' + want + '：' + p + ' → ' + JSON.stringify(ro));
+    }
+    const vhd = rules.readonlyFor(segsOf('C:\\Users\\X\\AppData\\Local\\Docker\\wsl\\data'), 'vhdx');
+    assert(vhd && vhd.fileLevel === true, 'vhdx 规则应标 fileLevel（记文件本身）');
+    const nv = rules.readonlyFor(segsOf('C:\\ProgramData\\NVIDIA Corporation\\NVIDIA App\\UpdateFramework\\ota-artifacts\\grd'), 'bin');
+    assert(nv && nv.prefixLen === 5, 'NVIDIA ota-artifacts 根前缀应为 5 段：' + JSON.stringify(nv));
+    // 反例：无 users 链 / 备份盘 / 非 vhdx 文件不得命中只读清单
+    for (const p of ['D:\\work\\.ollama\\models\\x', 'D:\\backup\\.cache\\torch\\hub\\x', 'C:\\Users\\X\\Downloads\\.ollama\\models\\x',
+      'C:\\Users\\X\\AppData\\Local\\Docker\\wsl\\data\\notes.txt']) {
+      assert(rules.readonlyFor(segsOf(p), p.endsWith('.txt') ? 'txt' : '') === null,
+        '只读清单反例不得命中：' + p + ' → ' + JSON.stringify(rules.readonlyFor(segsOf(p), p.endsWith('.txt') ? 'txt' : '')));
+    }
+    assert(rules.inUserHomeSub(segsOf('C:\\Users\\X\\.cache\\torch\\hub'), ['.cache', 'torch', 'hub']) === true, 'inUserHomeSub 正例');
+    assert(rules.inUserHomeSub(segsOf('D:\\backup\\.cache\\torch\\hub'), ['.cache', 'torch', 'hub']) === false, 'inUserHomeSub 无 users 链 → false');
+  }
+
   // ---------------- 3) JUNK_TEMP_LABELS 一致性 ----------------
   const ruleLabels = new Set(rules.JUNK_RULES.map(function (r) { return r.label; }));
   for (const l of rules.JUNK_TEMP_LABELS) assert(ruleLabels.has(l), 'JUNK_TEMP_LABELS 的 label 必须存在于 JUNK_RULES：' + l);
@@ -150,13 +201,29 @@ function backdate(paths, daysAgo) {
     const npmRoot = path.join(tree, 'Users', 'X', 'AppData', 'Local', 'npm-cache');
     const npmSub = path.join(npmRoot, '_cacache');
     const dlUv = path.join(tree, 'Users', 'X', 'Downloads', 'uv', 'cache');
-    for (const d of [optSub, d3dRoot, dxRoot, uvSub, npmSub, dlUv]) fs.mkdirSync(d, { recursive: true });
+    // v0.20：开发缓存 + 只读清单夹具（AI 模型 / Docker vhdx）
+    const pwRoot = path.join(tree, 'Users', 'X', 'AppData', 'Local', 'ms-playwright');
+    const pipRoot = path.join(tree, 'Users', 'X', 'AppData', 'Local', 'pip', 'Cache');
+    const torchRoot = path.join(tree, 'Users', 'X', '.cache', 'torch', 'hub');
+    const ollamaRoot = path.join(tree, 'Users', 'X', '.ollama', 'models');
+    const hfRoot = path.join(tree, 'Users', 'X', '.cache', 'huggingface', 'hub');
+    const lmsRoot = path.join(tree, 'Users', 'X', '.lmstudio', 'models');
+    const vhdDir = path.join(tree, 'Users', 'X', 'AppData', 'Local', 'Docker', 'wsl', 'data');
+    const vhdFile = path.join(vhdDir, 'ext4.vhdx');
+    for (const d of [optSub, d3dRoot, dxRoot, uvSub, npmSub, dlUv, pwRoot, pipRoot, torchRoot, ollamaRoot, hfRoot, lmsRoot, vhdDir]) fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(optSub, 'weights.bin'), Buffer.alloc(300, 'a'));
     fs.writeFileSync(path.join(d3dRoot, 'a.bin'), Buffer.alloc(200, 'b'));
     fs.writeFileSync(path.join(dxRoot, 'b.nvph'), Buffer.alloc(150, 'c'));
     fs.writeFileSync(path.join(uvSub, 'u.dat'), Buffer.alloc(120, 'd'));
     fs.writeFileSync(path.join(npmSub, 'n.dat'), Buffer.alloc(110, 'e'));
     fs.writeFileSync(path.join(dlUv, 'keep.dat'), Buffer.alloc(99, 'f'));
+    fs.writeFileSync(path.join(pwRoot, 'pw.bin'), Buffer.alloc(130, 'p'));
+    fs.writeFileSync(path.join(pipRoot, 'p.dat'), Buffer.alloc(140, 'q'));
+    fs.writeFileSync(path.join(torchRoot, 't.pt'), Buffer.alloc(160, 'r'));
+    fs.writeFileSync(path.join(ollamaRoot, 'm.gguf'), Buffer.alloc(500, 's'));
+    fs.writeFileSync(path.join(hfRoot, 'hf.bin'), Buffer.alloc(600, 't'));
+    fs.writeFileSync(path.join(lmsRoot, 'lm.gguf'), Buffer.alloc(700, 'u'));
+    fs.writeFileSync(vhdFile, Buffer.alloc(800, 'v'));
 
     const repFile = path.join(tmp, 'rep.json');
     const r = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
@@ -183,6 +250,40 @@ function backdate(paths, daysAgo) {
     }
     assert(jtLow.indexOf(low(dlUv)) < 0, 'Downloads 下的 uv\\cache 不得进入 junk-temp 候选');
     assert(jtLow.indexOf(low(optSub)) < 0 && jtLow.indexOf(low(npmSub)) < 0, '不应记录采样的深层子目录');
+
+    // ---------------- 4b) v0.20 开发缓存 + 只读清单（manual-cleanup） ----------------
+    assert(itemByLabel['Playwright 浏览器缓存'] === 130 && itemByLabel['pip 缓存'] === 140 && itemByLabel['PyTorch 缓存'] === 160,
+      'v0.20 开发缓存字节应正确：' + JSON.stringify(itemByLabel));
+    for (const pair of [[pwRoot, 130], [pipRoot, 140], [torchRoot, 160]]) {
+      assert(pib[low(pair[0])] === pair[1], 'v0.20 pathItems 应按根累计字节：' + pair[0] + ' → ' + JSON.stringify(pib));
+      assert(jtLow.indexOf(low(pair[0])) >= 0, 'v0.20 junk-temp 候选应含新缓存根：' + pair[0]);
+    }
+    const mc = (rep.suggestions || []).find(function (s) { return s.type === 'manual-cleanup'; });
+    assert(mc && Array.isArray(mc.items) && mc.items.length >= 4,
+      '报告应含 manual-cleanup 只读清单：' + JSON.stringify(mc && mc.items && mc.items.map(function (x) { return x.label; })));
+    const mcBy = {};
+    for (const it of mc.items) mcBy[it.label] = it;
+    assert(mcBy['Ollama 模型'] && mcBy['Ollama 模型'].bytes === 500 && low(mcBy['Ollama 模型'].paths[0]) === low(ollamaRoot),
+      'Ollama 只读项应以 models 根聚合：' + JSON.stringify(mcBy['Ollama 模型']));
+    assert(mcBy['HuggingFace 模型缓存'] && mcBy['HuggingFace 模型缓存'].bytes === 600 && low(mcBy['HuggingFace 模型缓存'].paths[0]) === low(hfRoot),
+      'HF 缓存只读项 bytes=600：' + JSON.stringify(mcBy['HuggingFace 模型缓存']));
+    assert(mcBy['LM Studio 模型'] && mcBy['LM Studio 模型'].bytes === 700 && low(mcBy['LM Studio 模型'].paths[0]) === low(lmsRoot),
+      'LM Studio 只读项 bytes=700：' + JSON.stringify(mcBy['LM Studio 模型']));
+    assert(mcBy['WSL/Docker 虚拟磁盘'] && mcBy['WSL/Docker 虚拟磁盘'].bytes === 800 && low(mcBy['WSL/Docker 虚拟磁盘'].paths[0]) === low(vhdFile),
+      'vhdx 只读项应记文件本身：' + JSON.stringify(mcBy['WSL/Docker 虚拟磁盘']));
+    for (const p of [ollamaRoot, hfRoot, lmsRoot, vhdFile]) {
+      assert(jtLow.indexOf(low(p)) < 0, '只读清单路径不得进入 junk-temp 候选：' + p);
+    }
+    const badManual = clean.validate('manual-cleanup', [ollamaRoot], rep);
+    assert(!badManual.ok && /未知清理类型/.test(badManual.error), 'clean 不接受 manual-cleanup 类型（只读）');
+    const jtCand = clean.pathsFromReport('junk-temp', rep);
+    assert(jtCand.every(function (p) { return [ollamaRoot, hfRoot, lmsRoot, vhdFile, vhdDir].indexOf(p) < 0; }),
+      'pathsFromReport 不应提取只读清单路径');
+    const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
+    assert(md.indexOf('手动处理清单') >= 0 && md.indexOf('Ollama 模型') >= 0 && md.indexOf('ollama rm') >= 0 && md.indexOf('虚拟磁盘') >= 0,
+      'Markdown 应渲染 manual-cleanup 只读清单（类别/大小/示例路径/建议）');
+    const es = require('../lib/report.js').executiveSummary(rep).find(function (x) { return x.type === 'manual-cleanup'; });
+    assert(es && es.action === 'review', 'execSummary 中 manual-cleanup 应为 review（人工确认）');
 
     // ---------------- 5) clean --older-than：非 temp 段命名的缓存根（OptGuideOnDeviceModel） ----------------
     // 只回拨 v1 及 files/weights.bin（optRoot 保持「新」），让展开走到「直接子项」这一层，

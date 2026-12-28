@@ -1,6 +1,6 @@
 # SAFETY.md — 安全模型、威胁模型与边界
 
-> 文档状态：现行 ｜ 最后校验 2026-12-26
+> 文档状态：现行 ｜ 最后校验 2026-12-28
 
 > 面向用户、维护者与审计者：回答“为什么敢让这个工具在整盘上跑”、它守住了哪些不变量、
 > 以及**它不担保什么**。实现细节与代码位置以本文件引用为准；分支级验证矩阵见
@@ -55,6 +55,12 @@
    MFT 截断 `runlistTruncated+warning`、缓存损坏回退全量并如实标注 `saved`/`reason`）。
 8. **状态目录隔离**：测试永不触碰真实 `~/.disk-clean`（静态预检 + 运行期探针 + 内容哈希快照三道防线）；
    维护者本机真实状态目录在测试前后逐字节一致（`test/all.js` T1 自检）。
+9. **只读清单与清理类型隔离（v0.20）**：AI 模型缓存（Ollama `~/.ollama/models`、HuggingFace `~/.cache/huggingface/hub`、
+   LM Studio `~/.lmstudio/models`）、WSL/Docker 虚拟磁盘（`.vhdx`）、`ProgramData` 更新包（NVIDIA App `ota-artifacts`、
+   G HUB `depots`、`Package Cache`）只出现在 `manual-cleanup` 只读建议中（`lib/rules.js` 的 `READONLY_RULES`，与
+   `JUNK_RULES` / `JUNK_TEMP_LABELS` 互斥）；`clean.validate` 不接受 `manual-cleanup` 类型，`pathsFromReport` 不会提取
+   这些路径。虚拟磁盘建议压缩（`wsl --manage <发行版> --set-sparse true` / `Optimize-VHD -Mode Full` /
+   `diskpart compact vdisk`）而非删除。`test/app-cache-rules.js`（2c/4b）守门。
 
 ---
 

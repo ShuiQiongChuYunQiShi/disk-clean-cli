@@ -371,6 +371,29 @@
       $('rtab-overview').appendChild(card);
     })();
 
+    // v0.20：只读「手动处理清单」卡片（manual-cleanup：AI 模型缓存 / WSL·Docker vhdx /
+    // ProgramData 更新包；只列类别/大小/示例路径/建议，不提供任何清理按钮）
+    (function renderManualCleanup() {
+      var old = $('manualCleanupCard');
+      if (old) old.remove();
+      var mc = (rep.suggestions || []).find(function (s) { return s.type === 'manual-cleanup'; });
+      if (!mc || !Array.isArray(mc.items) || !mc.items.length) return;
+      var card = el('div', 'card');
+      card.id = 'manualCleanupCard';
+      card.appendChild(el('div', 'card-title', t('rep.manualTitle', { n: mc.items.length })));
+      var tbl = el('table');
+      tbl.innerHTML = '<tr><th>' + esc(t('rep.manualColItem')) + '</th><th>' + esc(t('rep.manualColSize')) + '</th><th>' + esc(t('rep.manualColPath')) + '</th><th>' + esc(t('rep.manualColHint')) + '</th></tr>';
+      mc.items.slice(0, 20).forEach(function (it) {
+        var ex = (Array.isArray(it.paths) && it.paths.length) ? (it.paths[0] + (it.pathCount > 1 ? ' …' : '')) : '—';
+        var tr = el('tr');
+        tr.innerHTML = '<td>' + esc(it.label || '') + '</td><td>' + (it.bytes != null ? fmtBytes(it.bytes) : '—') + '</td><td class="mono-list">' + esc(ex) + '</td><td>' + esc(it.hint || '') + '</td>';
+        tbl.appendChild(tr);
+      });
+      card.appendChild(tbl);
+      if (mc.note) card.appendChild(el('div', 'muted', esc(mc.note)));
+      $('rtab-overview').appendChild(card);
+    })();
+
     // v0.18：文件年龄分布（ageBuckets 5 桶，按 mtime）；与旧年份图并列展示
     (function renderAgeBuckets() {
       var old = $('ageBucketCard');
@@ -489,6 +512,7 @@
       case 'junk-temp': return t('sugg.junk-temp');
       case 'old-files': return t('sugg.old-files');
       case 'unused-programs': return t('sugg.unused-programs');
+      case 'manual-cleanup': return t('sugg.manual-cleanup');
       default: return type;
     }
   }

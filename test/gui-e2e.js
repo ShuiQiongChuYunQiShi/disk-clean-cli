@@ -60,7 +60,11 @@ async function main() {
         { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: dupKeep, removable: [dupDel], scope: 'user' }] },
         { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null, items: [
           { name: 'OldApp', version: '1.0', installDate: '2020-01-01', sizeBytes: 123456, lastRun: '2020-06-01', lastRunDays: 2000, evidence: 'userassist', confidence: 'high' },
-        ], note: '只读提示，不自动卸载。' }
+        ], note: '只读提示，不自动卸载。' },
+        { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'low', estBytes: 2900, items: [
+          { label: 'Ollama 模型', kind: 'ai-model', hint: '模型文件：用 ollama rm <模型> 管理，不自动清理', bytes: 2000, paths: ['C:\\Users\\Demo\\.ollama\\models'], pathCount: 1 },
+          { label: 'WSL/Docker 虚拟磁盘', kind: 'vhd', hint: '不要删除；压缩', bytes: 900, paths: ['C:\\Users\\Demo\\AppData\\Local\\Docker\\wsl\\data\\ext4.vhdx'], pathCount: 1 }
+        ], note: '只读提示，不会自动清理。' }
       ],
       emptyDirSample: [path.join(fixtureRoot, 'empty')],
       organizeCandidates: [{ path: loosePath, bytes: 2048, cat: '其他' }],
@@ -179,6 +183,10 @@ async function main() {
     assert(await page.exists('#unusedProgramsCard') && (await page.text('#unusedProgramsCard')).indexOf('OldApp') >= 0,
       '概览应显示 unused-programs 只读卡片（v0.18）');
     assert(!(await page.exists('#unusedProgramsCard button')), 'unused-programs 卡片不得提供清理按钮（只读）');
+    // v0.20：manual-cleanup 只读卡片（AI 模型/vhdx/ProgramData；无清理按钮）
+    assert(await page.exists('#manualCleanupCard') && (await page.text('#manualCleanupCard')).indexOf('Ollama 模型') >= 0,
+      '概览应显示 manual-cleanup 只读清单卡片（v0.20）');
+    assert(!(await page.exists('#manualCleanupCard button')), 'manual-cleanup 卡片不得提供清理按钮（只读）');
     assert(await page.exists('#ageBucketCard') && await page.count('#ageBucketCard .chart-row') === 2,
       '概览应渲染 ageBuckets 5 桶图（v0.18）');
     assert(await page.exists('#liveStatus'), '应存在持久 live region');

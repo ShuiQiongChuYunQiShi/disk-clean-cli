@@ -142,6 +142,7 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 | Recycle-bin safety (not permanent delete) | ✅ | ❌ | ✅ | ✅ |
 | OneDrive cloud-safe (stats kept, no hash/delete) | ✅ | ❌ | ❌ | ❌ |
 | Bulk low-risk one-click clean | ✅ | ❌ | ❌ | ❌ |
+| Developer/AI cache awareness (pip / PyTorch / Playwright; Ollama / HuggingFace / LM Studio / WSL vhdx read-only list) | ✅ | ❌ | ❌ | ❌ |
 | Open source, no telemetry, no ads | ✅ | ✅ | ❌ | ❌ |
 | **AI integration (MCP, any client)** | ✅ | ❌ | ❌ | ❌ |
 
