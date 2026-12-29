@@ -13,6 +13,15 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-30 D-b/D-c 收口（`667caba`）
+
+#### Fixed
+- **关窗等待与查询失败（D-b）**：`MainForm.QueryMutating` / `Program.QueryMutatingCount` 在 HTTP 失败/解析失败时返回 `-1`（未知）而非 0；关窗确认与 `WaitForMutatingTasks` 把未知当可能仍有任务处理；60 秒后只告警并继续等待，不再终止进程树；`serve` shutdown 不再对 mutating 调用 `killActiveSync`（只清理只读任务并等待）。
+- **恢复索引（D-c）**：新增 `lib/recycle-index.js`（锁 + 原子写，容量 5000）；普通清理成功且有恢复 key 的成功项写入索引；CLI `recycle list/restore`、MCP `disk_recycle`、HTTP `/api/recycle/*` 统一从「审计 + 索引」并集匹配（排除恢复类审计反污染）；恢复成功后移除索引项；审计轮转后仍可恢复，审计写失败仍报 `auditFailed`。
+
+#### Tests
+- `test/remediation-d.js` 扩展 D-b/D-c：查询失败返回 -1、超 60 秒继续等待、恢复索引在审计清空后 CLI/HTTP/MCP 仍匹配并可恢复清除；D-b/D-c 注入验证均变红。
+
 ### 2026-12-30 D-a 收口（`82a534f`）
 
 #### Fixed
