@@ -43,6 +43,13 @@
 | 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 | [VM/桌面] | ⚠ 未做：需要真人桌面会话与读屏软件；自动化套件 `gui-e2e`/`gui-i18n` 仅覆盖静态/无头部分 |
 | 10 | **计划任务** | `schedule add` → `schtasks /run` → `schedule remove --yes` | 归档生成；删除后消失 | `schtasks /query` | [管理员] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：`schedule add` → `schtasks /query` 存在 → `schedule run` exit 0 → `schtasks /run` exit 0 → `schedule remove --yes` → `schtasks /query` exit 1（任务消失）。**发现并修复**：v0.11.0 的 `schedule run` 未传 `--report`，导致“扫描完成”但报告/归档为 null（`lib/schedule.js` 修于 D1，待下一版验证） |
 
+### 2026-12-30 Windows Sandbox 候选 v0.12.0 实测（commit `2186763`）
+
+- 新增一次性任务 `dsk-sbx-rem-20261230` 与共享目录 `C:\dsk-sandbox-rem-20261230`（未删除旧目录/旧任务）。
+- 通过：候选身份哈希/构建指纹、A1 保留边界+真实回收恢复、B2 重复件改写拒绝、B3 空目录漂移拒绝、回收站清空 1→0、硬链接合并/回滚、计划任务 `schedule add/run/remove`（report.json 写出，验证 D1 修复）、MFT 增量/全量 exit 0、配额、真实 MCP E2E/hardlink E2E、候选安装器覆盖升级 0.11.0→0.12.0 + GUI 启动存活 + 卸载干净。
+- 环境限制/未验证：`health` 在 Sandbox 无物理盘 WMI（exit 1）；高 DPI/读屏仍待真人；长写关窗 >60 秒未自动验证；100k 合成树 3 复跑 full 107.6–108.3s / quick 29.8–31.7s / peakRSS ≈33MB（沙箱 VM I/O 慢，1M 未跑）。空回收站 noop 与整理快捷方式改写的夹具修正后复验见 `docs/REMEDIATION-2026-12-29.md` §5.5。
+- 完整日志：`logs/sandbox-20261230/result.remote.txt`（本机忽略目录）。
+
 ### Windows Sandbox 实测环境（2026-12-26）
 
 - 笔记本 `wb_duzejun-1`（192.168.3.240，Windows 11 专业版，管理员 SQCYQS）；在一次性

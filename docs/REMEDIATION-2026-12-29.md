@@ -113,3 +113,61 @@
   真实回收选项需 `DSK_TEST_REAL_DELETE=1`）；按提示词拆跑受影响安全子集并保留缺口说明。
 - 备份树否决按整段精确匹配 `backup/backups/bak/copy/archive/archives/old/备份/归档/副本`，属保守漏选（宁漏不误伤）。
 - 仍待人工：D 项关窗长写/升级/同版制品证据、F2 最小 Node 18.15 精确下限、E/G 方向验证；本记录不构成发布批准。
+
+## 5. 2026-12-30 续作（D/E/F2 与候选沙箱验证）
+
+### 5.1 提交与 CI
+
+- 上一轮 A/B/C/F1 拆成 `a04d202`（docs review）、`86bf5e1`（fix A/B/C）、`4682e11`（test F1）并推送；随后修复 CI 暴露的真实 PowerShell 5.1 数组解析缺陷（`82a534f`）。
+- 本轮提交：
+  - `82a534f` D-a：快捷方式恢复期望数/120s 超时、硬链接映射告警透出、整理/快捷方式 map 写入失败显式 partial、回收站脚本 PS5.1 数组展平；
+  - `667caba` D-b/D-c：查询失败返回未知并继续等待/不强杀、恢复索引 `lib/recycle-index.js`；
+  - `bcdb3f3` E：浏览器 profile 50 上限截断标志、quickScope 在 Markdown/CLI/MCP/HTTP/GUI 回读；
+  - `2186763` F2：CI compat 矩阵精确到 `18.15.0`（同步 `ci-workflow` 门禁与文档）；
+  - `8131908` 修复 D-c 迁移后 `safety-gates` A7 静态断言（要求 serve 直接出现 `guard.canonKey` → 改为接受经 `recycle-index.matchToolCleaned` 委托且 `recycle-index` 使用 `guard.canonKey`）。
+- CI：run `52568000072`（HEAD `8131908`）**build + compat (18.15.0 / 20 / 22) 全部 success**；`Node 18.15.0` 精确下限首次实测通过。
+  中间 run `52565725910` 失败原因：① A7 静态断言已修；② `statefile.js` 并发子进程偶发 `EPERM`（后续 run 未复现）。
+
+### 5.2 D/E 代码变更与注入
+
+- **D-a**：`restoreShortcuts` 逐条 `RESTORE i OK/FAIL` + 期望数比较，部分失败 `partial:true`、审计 partial、失败快捷方式保留待办（`items=[]` 时只重试快捷方式）；`runPS` 120s 超时；worker 收集 `x.warning` → MCP/HTTP/CLI 透出；engine `--organize` 返回 `mapWriteError`、`organize.apply`/`fixShortcuts` 返回 `mapWarning` 且 partial。
+- **D-b**：`MainForm.QueryMutating`/`Program.QueryMutatingCount` 失败返回 -1；关窗确认/等待循环把未知当可能仍有任务；60 秒只告警继续等待，`serve` shutdown 不再 `killActiveSync` mutating。
+- **D-c**：`lib/recycle-index.js`（锁+原子写，容量 5000）；清理成功且有回收 key 的项写索引；CLI/MCP/HTTP 的 `recycle list/restore` 统一匹配审计+索引（排除恢复类审计反污染），恢复后移除索引。
+- **E**：`quick-roots.listDirs` 返回截断状态；浏览器 profile 超 50 → `browserProfilesTruncated/truncated` + note 告警；Markdown 中英范围段、MCP `disk_report`（默认+`section=quickScope`）、CLI `scan`/`report`、HTTP、GUI `#quickScopeNotice`。
+- **测试**：`test/remediation-d.js`（D-a/b/c）、`test/remediation-e.js`（E）；`test/gui-e2e.js`、`test/serve-integration.js`、`test/ci-workflow.js` 等同步；套件 53→55。
+- **注入验证**：D-a 6 组 + D-b/c 3 组 + E 3 组，共 12 组旧行为注入均使目标断言变红；干净副本重跑 `remediation-d/e` 均 exit=0。
+
+### 5.3 候选制品（本地构建）
+
+- 当前构建提交 `2186763`（此后 `8131908` 仅测试文件；文档提交不改变产品代码）：
+  - 引擎 `dist/disk-clean-win-x64.exe` SHA-256 `72e6bf3c397daba6a9fe0bc73e39551fd37d9fc017654f29a6845e6ba741a0ec`（fingerprint `0.12.0+2186763`，dirty=false）；
+  - 安装器 `gui/dist/disk-clean-setup-0.12.0.exe` SHA-256 `9836854df958cbe27ce90a4ac72fe2573f58760156f976a911b40daf53ee3b66`，内嵌引擎哈希一致。
+
+### 5.4 笔记本 Windows Sandbox 实测（`jishi-laptop` / WB_DUZEJUN-1，一次性 Sandbox，候选 `2186763`）
+
+环境：新共享目录 `C:\dsk-sandbox-rem-20261230`，新任务 `dsk-sbx-rem-20261230`；未触碰旧 `C:\dsk-sandbox` 与旧任务，未删除主机文件。
+
+| 项 | 结果 |
+|---|---|
+| 候选身份 | PASS（SHA-256 匹配、build-info `0.12.0+2186763 dirty=false`、`--version`） |
+| A1 保留边界 + 真实回收恢复 | PASS（扫描只出 a.bin/b.tmp 10B；clean 后 keep 仍在；recycle list 2 项 → restore 2 项成功） |
+| B2 重复件预览后改写 | PASS（clean 被拒 exit=1，改写文件保留 6B） |
+| B3 空目录预览后加文件 | PASS（clean 被拒 exit=1，文件保留） |
+| C 回收站清空 1→0 | PASS（before=1 after=0 exit=0，含卷变化 0 B） |
+| 空回收站 noop | 主脚本断言正则受 PS5.1 无 BOM 编码影响误报 FAIL；输出实为“回收站当前为空，未执行清空”且 exit=0，已修正脚本并由最终候选复验（见 5.5） |
+| 硬链接合并/回滚 | PASS（nlink 2→1，MCP hardlink E2E PASS） |
+| 整理 + 快捷方式 + 回滚 | 主脚本夹具路径双反斜杠导致快捷方式未命中（产品 rollback PASS）；已修正夹具并由最终候选复验（见 5.5） |
+| 计划任务 add/run/remove | PASS（`schedule run` 写出 report.json；remove 后任务消失） |
+| MFT 增量 vs 全量 | PASS（三次 exit=0；沙箱内 C: 约 7k 文件/6.7GB，活跃卷差异见完整输出） |
+| 配额分析 | PASS（MFT 9302 条记录，4.1s） |
+| health | UNVERIFIED：沙箱无 `Get-PhysicalDisk`/物理盘枚举，命令按设计报错 exit=1（环境限制，非产品回归） |
+| 真实 MCP E2E / hardlink E2E（新 exe） | PASS（17 工具、token、清理→恢复 2/2、nlink 1→2→1） |
+| 安装器（0.11.0 → 0.12.0 覆盖升级 → GUI 启动 8s 存活 → 卸载） | PASS（安装 exit=0、installed engine build-info `0.12.0+2186763`、GUI 子进程 engine.exe/msedgewebview2.exe、卸载后目录消失且注册表 0 条；WebView2 bootstrapper exit -2147219198 但沙箱内 WebView2 已存在） |
+| E 100k 合成树（沙箱，3 复跑） | full：107632 / 108299 / 107682 ms，peakRSS 32.9 / 33.0 / 33.1 MB；quick：29772 / 30370 / 31695 ms，32.8–33.1 MB；首个 quick 计划 13676 ms / 56 MB；100 万级本轮未跑（沙箱 VM I/O + 时间预算，记录未测） |
+| 长写关窗 >60s | UNVERIFIED：未在沙箱自动化交互式关窗（需真人/专门 GUI 长写场景） |
+
+完整日志：本机 `logs/sandbox-20261230/result.remote.txt`（已被 `.gitignore` 忽略）。
+
+### 5.5 最终候选小复验
+
+- 见下一阶段记录（最终 HEAD 重建候选 + `run2.ps1`：身份、A1、B2、空回收站 noop、修正后的整理快捷方式改写/回滚）。
