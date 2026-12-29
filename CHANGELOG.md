@@ -18,8 +18,8 @@
 #### Added / Changed
 - **CI 精确下限**：compat 矩阵改为 `[18.15.0, 20, 22]`（`test/ci-workflow.js` 同步），run `52568000072` 四 job 全绿（首次实测 Node 18.15.0 通过）。
 - **稳定化**：`safety-gates` A7 断言适配 D-c 的 `recycle-index` 委托（要求 `recycle-index` 使用 `guard.canonKey` 且 serve 委托 `matchToolCleaned`，保留单源检查）。
-- **本地候选**：commit `2186763` 构建引擎 SHA-256 `72e6bf3…`、安装器 `9836854d…`（内嵌引擎哈希一致、fingerprint `0.12.0+2186763 dirty=false`）。
-- **Sandbox 实测（`jishi-laptop`，一次性 Windows Sandbox）**：A1/B2/B3、回收站清空 1→0、真实 MCP E2E/hardlink E2E、硬链接合并回滚、计划任务、MFT 退出、配额、安装器 0.11.0→0.12.0 升级 + GUI 启动存活 + 卸载均 PASS；`health` 因沙箱无物理盘 WMI 未验证；100k 树 3 复跑 full 107.6–108.3s / quick 29.8–31.7s / RSS≈33MB；详见 `docs/REMEDIATION-2026-12-29.md` §5 与 `docs/REAL-ENVIRONMENT-CHECKLIST.md`。
+- **本地候选**：最终 HEAD `d3575b2`（worktree clean）重建：引擎 SHA-256 `cca3bbad09f6b40aaa4fefa568344fbb0d3c948cdb4d25715607243681d66a02`（fingerprint `0.12.0+d3575b2 dirty=false`）、安装器 `9c7fb3ca54c45bb5e2f97430c601b5a3915b229a5a8b987c027f1496bb40c36f`（内嵌引擎哈希一致）。
+- **Sandbox 实测（`jishi-laptop`，一次性 Windows Sandbox）**：主轮（commit `2186763`，产品代码同最终 HEAD）A1/B2/B3、回收站清空 1→0、真实 MCP E2E/hardlink E2E、硬链接合并回滚、计划任务、MFT 退出、配额、安装器 0.11.0→0.12.0 升级 + GUI 启动存活 + 卸载均 PASS；`health` 因沙箱无物理盘 WMI 未验证；100k 树 3 复跑 full 107.6–108.3s / quick 29.8–31.7s / RSS≈33MB；最终候选 `run2` 复验身份/A1/B2/空回收站 noop/整理快捷方式改写与回滚全部 PASS。详见 `docs/REMEDIATION-2026-12-29.md` §5 与 `docs/REAL-ENVIRONMENT-CHECKLIST.md`。
 
 ### 2026-12-30 E 快速扫描范围回读（`bcdb3f3`）
 

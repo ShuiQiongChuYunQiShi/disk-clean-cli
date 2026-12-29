@@ -139,9 +139,11 @@
 
 ### 5.3 候选制品（本地构建）
 
-- 当前构建提交 `2186763`（此后 `8131908` 仅测试文件；文档提交不改变产品代码）：
-  - 引擎 `dist/disk-clean-win-x64.exe` SHA-256 `72e6bf3c397daba6a9fe0bc73e39551fd37d9fc017654f29a6845e6ba741a0ec`（fingerprint `0.12.0+2186763`，dirty=false）；
-  - 安装器 `gui/dist/disk-clean-setup-0.12.0.exe` SHA-256 `9836854df958cbe27ce90a4ac72fe2573f58760156f976a911b40daf53ee3b66`，内嵌引擎哈希一致。
+- 主 Sandbox 验证使用提交 `2186763` 构建：引擎 SHA-256 `72e6bf3c397daba6a9fe0bc73e39551fd37d9fc017654f29a6845e6ba741a0ec`、安装器 `9836854df958cbe27ce90a4ac72fe2573f58760156f976a911b40daf53ee3b66`（fingerprint `0.12.0+2186763`，dirty=false）；此后 `8131908`/`d3575b2` 仅测试/文档变更，产品代码相同。
+- **最终 HEAD 重建（`d3575b2`，worktree clean）**：
+  - 引擎 `dist/disk-clean-win-x64.exe` SHA-256 `cca3bbad09f6b40aaa4fefa568344fbb0d3c948cdb4d25715607243681d66a02`（fingerprint `0.12.0+d3575b2`，dirty=false，`scripts/fingerprint.js check` PASS）；
+  - 安装器 `gui/dist/disk-clean-setup-0.12.0.exe` SHA-256 `9c7fb3ca54c45bb5e2f97430c601b5a3915b229a5a8b987c027f1496bb40c36f`，内嵌引擎哈希与引擎一致。
+- 最终候选已用 `run2.ps1` 在第二次一次性 Sandbox（任务 `dsk-sbx-rem-20261230b`）复验：身份/指纹、A1、B2、空回收站 noop、整理快捷方式改写/回滚全部 PASS（见 5.5）。
 
 ### 5.4 笔记本 Windows Sandbox 实测（`jishi-laptop` / WB_DUZEJUN-1，一次性 Sandbox，候选 `2186763`）
 
@@ -168,6 +170,18 @@
 
 完整日志：本机 `logs/sandbox-20261230/result.remote.txt`（已被 `.gitignore` 忽略）。
 
-### 5.5 最终候选小复验
+### 5.5 最终候选小复验（`run2.ps1`，一次性 Sandbox `dsk-sbx-rem-20261230b`）
 
-- 见下一阶段记录（最终 HEAD 重建候选 + `run2.ps1`：身份、A1、B2、空回收站 noop、修正后的整理快捷方式改写/回滚）。
+- `final.identity.hash` PASS（SHA-256 与 `expected.json` 一致：`cca3bbad…`）；
+- `final.identity.build-info` PASS（`0.12.0+d3575b2`，dirty=false）；
+- `final.A1` PASS（排除 keep 的 Temp 扫描只出 a.bin/b.tmp 10B；clean 后 keep 仍在）；
+- `final.B2` PASS（重复件预览后改写 6B → clean 被拒、文件保留）；
+- `final.C.recycle-noop` PASS（真实清空后再次 `clean recycle-bin --yes` exit=0，输出“回收站当前为空，未执行清空”）；
+- `final.organize-shortcut` PASS（`organize apply` 输出自动重写快捷方式 1 个，快捷方式目标变为 `C:\整理区\其他\TestApp\app.exe`；`rollback` 输出恢复快捷方式 1/1，目标与原文件均恢复）；
+- `health` 在 Sandbox 无物理盘 WMI provider（环境限制，记录未验证）；`D.long-write-window-close` 未自动化（记录未验证）。
+- 完整日志：`logs/sandbox-20261230/result2.remote.txt`（本机忽略目录）。
+
+### 5.6 主机残留清单（未删除，交用户决定）
+
+- 笔记本 `jishi-laptop`：新增目录 `C:\dsk-sandbox-rem-20261230\`（候选 exe/安装器/脚本/out/out2）；新增计划任务 `dsk-sbx-rem-20261230`、`dsk-sbx-rem-20261230b`。旧 `C:\dsk-sandbox\` 与旧任务 `dsk-sbx-hello`、`dsk-sbx-run` 未改动。
+- 本机：构建产物 `dist\`、`gui\stage\`、`gui\dist\disk-clean-setup-0.12.0.exe*`（以及本机 `logs\sandbox-20261230\` 证据，均被 `.gitignore` 忽略）；未删除任何旧文件/旧安装器/测试残留。
