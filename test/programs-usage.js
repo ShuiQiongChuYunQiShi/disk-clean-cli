@@ -240,7 +240,11 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
     const pu = (rep.suggestions || []).find(function (s2) { return s2.type === 'unused-programs'; });
     assert(pu && pu.items.length === 1 && pu.items[0].name === 'Fake App', 'scan 报告应纳入 unused-programs 建议');
     const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
-    assert(md.indexOf('久未使用的程序') >= 0 && md.indexOf('Fake App') >= 0, 'Markdown 应渲染程序表');
+    assert(md.indexOf('Fake App') >= 0, '默认语言 Markdown 应渲染程序表（程序名与语言无关）');
+    // F1：保留默认语言选择验证——不强制中文，按 i18n.detect 选择断言对应段落
+    const defaultLangP = require('../lib/i18n.js').detect('');
+    if (defaultLangP === 'zh') assert(md.indexOf('智能建议') >= 0, '默认 zh 应输出中文建议标题');
+    else assert(md.indexOf('Smart suggestions') >= 0, '默认 en 应输出英文建议标题');
     const es = reportLib.executiveSummary(rep).find(function (x) { return x.type === 'unused-programs'; });
     assert(es && es.action === 'review' && es.estBytes === null, 'execSummary: review + null 估算');
 
@@ -255,13 +259,22 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
         note: 'stub',
       };
     };
-    const r3 = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);
+    const r3 = await engine.run(['--roots', tree, '--suggest', '--report', repFile, '--lang', 'zh']);
     assert(r3 && r3.exitCode === 0, 'scan(userassist) 应成功');
     const md3 = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
     const uaRow = (md3.split(/\r?\n/).find(function (l) { return l.indexOf('UA App') >= 0; }) || '');
     assert(uaRow.indexOf('UserAssist') >= 0 && uaRow.indexOf('无记录') < 0, 'Markdown 对 userassist 应显示 UserAssist 而非无记录（v0.18）：' + uaRow);
     const unkRow = (md3.split(/\r?\n/).find(function (l) { return l.indexOf('Unk App') >= 0; }) || '');
-    assert(unkRow.indexOf('无 Prefetch 数据') >= 0, 'Markdown 对 prefetch-unavailable 应单独标注（v0.18）：' + unkRow);
+    assert(unkRow.indexOf('无 Prefetch 数据') >= 0, 'zh Markdown 对 prefetch-unavailable 应标注无 Prefetch 数据（v0.18）：' + unkRow);
+
+    // F1：显式英文环境复测（原英文环境失败点）
+    const r3en = await engine.run(['--roots', tree, '--suggest', '--report', repFile, '--lang', 'en']);
+    assert(r3en && r3en.exitCode === 0, 'scan(userassist, en) 应成功');
+    const md3en = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
+    const uaRowEn = (md3en.split(/\r?\n/).find(function (l) { return l.indexOf('UA App') >= 0; }) || '');
+    const unkRowEn = (md3en.split(/\r?\n/).find(function (l) { return l.indexOf('Unk App') >= 0; }) || '');
+    assert(uaRowEn.indexOf('UserAssist') >= 0 && uaRowEn.indexOf('无记录') < 0, 'en Markdown 对 userassist 应显示 UserAssist：' + uaRowEn);
+    assert(unkRowEn.indexOf('no Prefetch data') >= 0 && unkRowEn.indexOf('无 Prefetch 数据') < 0, 'en Markdown 对 prefetch-unavailable 应标注 no Prefetch data：' + unkRowEn);
 
     programsLib.suggestUnusedPrograms = function () { throw new Error('boom'); };
     const r2 = await engine.run(['--roots', tree, '--suggest', '--report', repFile]);

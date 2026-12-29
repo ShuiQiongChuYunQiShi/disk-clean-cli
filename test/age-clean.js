@@ -143,7 +143,26 @@ function runCliFail(args, home) {
     const lt30 = rep.ageBuckets.find(function (b) { return b.bucket === '<30d'; });
     assert(lt30 && lt30.files >= 4, '3 天前的文件应落在 <30d 桶，实际 ' + JSON.stringify(lt30));
     const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
-    assert(md.indexOf('文件年龄分布') >= 0, 'Markdown 报告应包含文件年龄分布段');
+    // F1：保留默认语言选择验证——不强制中文，按 i18n.detect 的实际选择断言对应语言段落。
+    const defaultLang = require('../lib/i18n.js').detect('');
+    if (defaultLang === 'zh') {
+      assert(md.indexOf('文件年龄分布') >= 0 && md.indexOf('File age distribution') < 0, '默认 zh 时 Markdown 应包含中文年龄分布段');
+    } else {
+      assert(md.indexOf('File age distribution') >= 0 && md.indexOf('文件年龄分布') < 0, '默认 en 时 Markdown 应包含英文年龄分布段');
+    }
+    // F1：显式中英文各自可断言（不靠环境强设中文掩盖英文环境失败）
+    const repZhFile = path.join(tmp, 'rep-zh.json');
+    const repEnFile = path.join(tmp, 'rep-en.json');
+    const rZh = await engine.run(['--roots', tree, '--suggest', '--report', repZhFile, '--config', cfgFile, '--lang', 'zh']);
+    assert(rZh && rZh.exitCode === 0, 'zh 扫描应成功');
+    assert(fs.readFileSync(repZhFile.replace(/\.json$/i, '.md'), 'utf8').indexOf('文件年龄分布') >= 0, '显式 zh 应输出中文年龄分布段');
+    const rEn = await engine.run(['--roots', tree, '--suggest', '--report', repEnFile, '--config', cfgFile, '--lang', 'en']);
+    assert(rEn && rEn.exitCode === 0, 'en 扫描应成功');
+    const mdEn = fs.readFileSync(repEnFile.replace(/\.json$/i, '.md'), 'utf8');
+    assert(mdEn.indexOf('File age distribution') >= 0 && mdEn.indexOf('文件年龄分布') < 0, '显式 en 应输出英文年龄分布段');
+    const repEn = JSON.parse(fs.readFileSync(repEnFile, 'utf8'));
+    const ofEn = (repEn.suggestions || []).find(function (s) { return s.type === 'old-files'; });
+    assert(ofEn && ofEn.items.length === 1 && low(ofEn.items[0].path) === low(oldFile), 'en 环境 old-files 建议结构应与语言无关');
 
     // ---------------- 5) clean validate/execute 的 olderThan ----------------
     const jroot = path.join(tmp, 'clean', 'AppData', 'Local', 'Temp');
@@ -165,7 +184,7 @@ function runCliFail(args, home) {
     backdate([oldF, oldDirFile, path.join(jroot, 'oldDir'), mixOld], 2);
 
     const jrep = {
-      summary: { roots: [tmp] },
+      summary: { excludes: [], roots: [tmp] },
       suggestions: [
         { type: 'junk-temp', estBytes: 9999, items: [{ label: '用户临时目录', bytes: 9999, count: 3 }], paths: [jroot] },
         { type: 'stale-large', estBytes: 1500, items: [{ path: oldF, bytes: 1000 }, { path: newF, bytes: 500 }] },
@@ -241,7 +260,7 @@ function runCliFail(args, home) {
     const freshFile = path.join(croot, 'fresh.dat');
     fs.writeFileSync(freshFile, Buffer.alloc(10, 2));
     backdate(oldFiles, 2);
-    const crep = { summary: { roots: [tmp] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [croot] }], emptyDirSample: [] };
+    const crep = { summary: { excludes: [], roots: [tmp] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [croot] }], emptyDirSample: [] };
     const full = clean.buildPlan('junk-temp', [croot], crep, { olderThan: '1d', limit: 3 });
     assert(full.ok && full.paths.length === 3 && full.totalCount === 7 && full.remaining === 4 &&
       full.truncated === true && full.estPartial === true,
