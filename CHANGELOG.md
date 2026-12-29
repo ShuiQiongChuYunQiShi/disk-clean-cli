@@ -13,6 +13,13 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-30 E 快速扫描范围回读（`bcdb3f3`）
+
+#### Fixed
+- **浏览器 profile 截断告警**：`lib/quick-roots.js` `listDirs` 返回截断状态；某浏览器 User Data profile 数超过 50 时置 `truncated:true` 与 `browserProfilesTruncated`，note 明示列表可能不完整（第 51 个不再静默丢失）。
+- **quickScope 全链路回读**：engine `quickScope` 带 `browserProfilesTruncated`；Markdown 新增中英双语「定向快速扫描范围 / Quick scan scope」段（输入根、枚举根数、profile、过滤数、截断/不完整告警、不覆盖全盘说明）；MCP `disk_report` 默认响应带 `quick/quickScope` 且 `section` 支持 `quickScope`；CLI `scan`/`report` 终端显示范围与不完整告警；GUI 清理中心新增 `#quickScopeNotice`（含过滤与截断提示，i18n 中英）。
+- `test/remediation-e.js`（套件 54→55）与 `test/gui-e2e.js` 覆盖 51/50 profile 边界、报告/Markdown/CLI/MCP/HTTP/GUI 回读；3 组注入均变红。
+
 ### 2026-12-30 D-b/D-c 收口（`667caba`）
 
 #### Fixed

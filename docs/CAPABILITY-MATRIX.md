@@ -82,6 +82,11 @@
 部分成功/未知/审计失败统一透出 `failedPaths/retryPaths/items/logicalRemovedBytes/recycledConfirmedBytes/space/auditFailed`。
 能力集合未新增入口（不扩协议、不重做 UI）。
 
+**2026-12-30 D/E 补充**：恢复列表/恢复三端统一从「审计 + 独立恢复索引」匹配（审计轮转不失证）；GUI 关窗等待与
+`serve` shutdown 查询失败按未知、超 60 秒不强杀；`quick` 报告的范围（`quickScope`：输入根/枚举根数/过滤数/
+浏览器 profile 截断）在 Markdown、CLI `scan`/`report`、MCP `disk_report`（默认与 `section=quickScope`）、
+HTTP `/api/report` 与 GUI 清理中心 `#quickScopeNotice` 均可回读。
+
 ## 3. 已登记的不一致
 
 **当前未修复：0 项。**

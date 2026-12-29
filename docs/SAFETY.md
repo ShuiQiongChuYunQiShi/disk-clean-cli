@@ -73,6 +73,13 @@
     `logicalRemovedBytes`（原路径消失的逻辑量）、`recycledConfirmedBytes`（确认移入回收站量）与 `space`
     （同卷可用空间前后采样差；无法测量为 `unknown`，允许 0/负，不凭成功推算净增）。清空回收站区分
     noop/部分/失败/未知，不得 0 次执行报成功；审计写入失败必须显式 `auditFailed`。`test/remediation-a/b/c.js` 守门。
+13. **长写与关窗保护（D-b，2026-12-30）**：GUI 壳查询在途 mutating 任务失败/非 2xx 时返回 `-1`（未知），
+    关窗确认与等待循环不把未知当 0；超过 60 秒只告警并继续等待，不在写入中途终止进程树；`serve` shutdown
+    只清理只读任务，不再对 mutating 调用 `killActiveSync`。`test/remediation-d.js`、`test/serve-integration.js` 守门。
+14. **恢复索引（D-c）与快捷方式期望数（D-a）**：清理成功且拿到回收 key 的项写入独立 `recycle-index.json`
+    （锁 + 原子写），CLI/MCP/HTTP 的 `recycle list/restore` 统一从审计 + 索引并集匹配（排除恢复审计反污染），
+    审计轮转后仍可恢复；快捷方式恢复逐条核对期望数，部分失败 `partial:true` 并保留待办映射；
+    硬链接/整理映射写入失败显式返回告警而非静默。`test/remediation-d.js` 守门。
 
 ---
 
