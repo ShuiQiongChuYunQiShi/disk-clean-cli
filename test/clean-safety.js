@@ -15,7 +15,7 @@ const REAL_DELETE = process.env.DSK_TEST_REAL_DELETE === '1';
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 function report() {
   return {
-    summary: { roots: ['C:\\'] },
+    summary: { excludes: [], roots: ['C:\\'] },
     suggestions: [
       { type: 'junk-temp', estBytes: 1000, items: [{ label: '用户临时目录', bytes: 1000, count: 1 }], paths: ['C:\\Users\\Test\\AppData\\Local\\Temp'] },
       { type: 'stale-large', estBytes: 500 * 1024 * 1024, items: [{ path: 'C:\\Users\\Test\\old.mkv', bytes: 500 * 1024 * 1024 }] },
@@ -64,11 +64,11 @@ async function main() {
   assert(r8.ok && r8.irreversible === true, 'recycle-bin accepted and flagged irreversible');
   assert('itemCount' in r8 && typeof r8.note === 'string' && /不可恢复/.test(r8.note), 'recycle-bin reports real scale');
 
-  // 7. 路径数量上限
+  // 7. 路径数量上限：单批仍 ≤500（超过时由 buildPlan 分批 + nextCursor），超量非法路径仍按白名单拒绝
   const many = [];
   for (let i = 0; i < 501; i++) many.push('C:\\p' + i + '.txt');
   const r9 = clean.validate('duplicates', many, rep);
-  assert(!r9.ok && /过多/.test(r9.error), '>500 paths rejected');
+  assert(!r9.ok && /不在重复文件建议清单/.test(r9.error), '>500 非法路径仍拒绝（白名单校验）：' + JSON.stringify(r9));
 
   // 8. 无报告 -> 全部拒绝
   const r10 = clean.validate('duplicates', ['x'], null);
@@ -97,7 +97,7 @@ async function main() {
   // 14. 近似重复组（approx）不得成为删除候选（>32MB 仅 head+tail 抽样，未全量校验）
   {
     const approxRep = {
-      summary: { roots: ['C:\\'] },
+      summary: { excludes: [], roots: ['C:\\'] },
       suggestions: [{ type: 'duplicates', estBytes: 100, groups: [
         { size: 100, keep: 'C:\\Users\\Test\\big1.iso', removable: ['C:\\Users\\Test\\big2.iso'], approx: true, scope: 'user' },
       ] }],
@@ -109,7 +109,7 @@ async function main() {
   // 15. 候选提取单源：受保护 / OneDrive / 扫描根外一律过滤
   {
     const repMix = {
-      summary: { roots: ['C:\\'] },
+      summary: { excludes: [], roots: ['C:\\'] },
       suggestions: [{ type: 'junk-temp', estBytes: 3, items: [], paths: [
         'C:\\Windows\\Temp',
         'C:\\Users\\Test\\AppData\\Local\\Temp',
@@ -127,7 +127,7 @@ async function main() {
   {
     const rFwd = clean.validate('junk-temp', ['C:/Windows/Temp/x'], rep);
     assert(!rFwd.ok && /受保护的系统路径/.test(rFwd.error), 'forward-slash protected path must be rejected: ' + JSON.stringify(rFwd));
-    const travRep = { summary: { roots: ['C:\\Temp'] }, suggestions: [], emptyDirSample: [] };
+    const travRep = { summary: { excludes: [], roots: ['C:\\Temp'] }, suggestions: [], emptyDirSample: [] };
     const rTrav = clean.validate('junk-temp', ['C:\\Temp\\..\\Users\\Test\\AppData\\Local\\Temp\\x'], travRep);
     assert(!rTrav.ok && /不在扫描范围/.test(rTrav.error), '.. escape out of roots must be rejected: ' + JSON.stringify(rTrav));
     const script = clean.buildRecycleScript('C:\\tmp\\dsk-paths.json');
@@ -141,7 +141,7 @@ async function main() {
     const docs = path.join(tmp, 'Users', 'T', 'Documents');
     fs.mkdirSync(docs, { recursive: true });
     fs.mkdirSync(path.join(docs, 'emptydir'));
-    const rep2 = { summary: { roots: [tmp] }, suggestions: [], emptyDirSample: [path.join(docs, 'emptydir')], junk: [] };
+    const rep2 = { summary: { excludes: [], roots: [tmp] }, suggestions: [], emptyDirSample: [path.join(docs, 'emptydir')], junk: [] };
     const v = clean.validate('empty-dirs', [path.join(docs, 'emptydir')], rep2);
     assert(v.ok, 'temp empty-dir validated');
     const ex = await clean.execute('empty-dirs', v.paths, rep2, true);
@@ -157,7 +157,7 @@ async function main() {
       const m = clean.measurePathBytes(metricRoot);
       assert(m.complete === true && m.bytes === 350, 'measurePathBytes 应递归统计目录大小：' + JSON.stringify(m));
       const metricRep = {
-        summary: { roots: [tmp] },
+        summary: { excludes: [], roots: [tmp] },
         suggestions: [{
           type: 'junk-temp', estBytes: 9999, items: [{ label: '用户临时目录', bytes: 9999, count: 9 }],
           paths: [metricRoot], pathItems: [{ path: metricRoot, bytes: 350 }],
@@ -167,7 +167,7 @@ async function main() {
       const mv = clean.validate('junk-temp', [metricRoot], metricRep);
       assert(mv.ok && mv.estBytes === 350, 'junk-temp estBytes 应按传入 paths 的 pathItems 同源计算（不取全量 items）：' + JSON.stringify({ est: mv.estBytes, ok: mv.ok }));
       const legacy = clean.validate('junk-temp', [metricRoot], {
-        summary: { roots: [tmp] },
+        summary: { excludes: [], roots: [tmp] },
         suggestions: [{ type: 'junk-temp', estBytes: 9999, items: [{ label: '用户临时目录', bytes: 9999, count: 9 }], paths: [metricRoot] }],
         emptyDirSample: [],
       });
@@ -186,7 +186,7 @@ async function main() {
 
     // 13b. 真实执行：0 项成功必须报 ok:false（评审 P0-4）——用不存在的路径安全触发
     const ghost = path.join(docs, 'ghost-dir');
-    const rep3 = { summary: { roots: [tmp] }, suggestions: [], emptyDirSample: [ghost], junk: [] };
+    const rep3 = { summary: { excludes: [], roots: [tmp] }, suggestions: [], emptyDirSample: [ghost], junk: [] };
     const ex3 = await clean.execute('empty-dirs', [ghost], rep3, false);
     assert(ex3.ok === false && /没有文件被移入回收站/.test(ex3.error), '0 executed must NOT report ok:true');
 

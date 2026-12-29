@@ -200,7 +200,7 @@ async function main() {
       // clean（只读预览路径也走 worker，但绝不删除文件）
       const emptyDir = path.join(dir, 'empty');
       fs.mkdirSync(emptyDir);
-      auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [dir] }, suggestions: [], emptyDirSample: [emptyDir] });
+      auditLib.writeJson(auditLib.reportFile(), { summary: { excludes: [], roots: [dir] }, suggestions: [], emptyDirSample: [emptyDir] });
       const c = await taskRunner.runTask('clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: true, reportPath: auditLib.reportFile() });
       assert(c && c.ok === true && c.dryRun === true, 'worker clean dry-run 应成功：' + JSON.stringify(c));
       assert(fs.existsSync(emptyDir), 'clean dry-run 不得删除目录');
@@ -216,7 +216,7 @@ async function main() {
         const ps = "foreach ($p in @('" + oldFile.replace(/'/g, "''") + "','" + oldDir.replace(/'/g, "''") + "')) { $i=Get-Item -LiteralPath $p -Force; $i.CreationTime=(Get-Date).AddDays(-3); $i.LastWriteTime=(Get-Date).AddDays(-3); }";
         spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
         auditLib.writeJson(auditLib.reportFile(), {
-          summary: { roots: [dir] },
+          summary: { excludes: [], roots: [dir] },
           suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [oldDir] }],
           emptyDirSample: [],
         });

@@ -290,7 +290,7 @@ function backdate(paths, daysAgo) {
     // 从而真正覆盖 underWhitelisted 分支（子项不在白名单精确集合里、也无 temp 段）。
     backdate([path.join(optSub, 'weights.bin'), optSub], 3);
     const jrep = {
-      summary: { roots: [tree] },
+      summary: { excludes: [], roots: [tree] },
       suggestions: [{ type: 'junk-temp', estBytes: 500, items: [{ label: 'Chrome 本地模型', bytes: 300, count: 1 }, { label: 'DirectX 着色器缓存', bytes: 200, count: 1 }], paths: [optRoot, d3dRoot] }],
       emptyDirSample: [],
     };

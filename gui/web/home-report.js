@@ -9,6 +9,21 @@
 
   function findSugg(rep, type) { return DC.home.findSugg(rep, type); }
 
+  // C 整改：部分成功/失败的提示必须带上待核对象与空间是否可知，而不是只报笼统错误。
+  function fmtCleanError(e) {
+    var msg = (e && e.message) ? e.message : String(e);
+    var pl = e && e.payload;
+    if (pl && Array.isArray(pl.failedPaths) && pl.failedPaths.length) {
+      msg += t('rep.pendingItems', {
+        list: pl.failedPaths.slice(0, 3).join('；'),
+        more: pl.failedPaths.length > 3 ? t('rep.pendingMore', { n: pl.failedPaths.length }) : '',
+      });
+    }
+    if (pl && pl.space && pl.space.status === 'unknown' && !/unknown/i.test(msg)) msg += t('rep.spaceUnknown');
+    if (pl && pl.freedBytesPartial && !/incomplete/i.test(msg)) msg += t('rep.measureIncomplete');
+    return msg;
+  }
+
   // 历史报告是只读视图：破坏性操作会作用于当前 report.json，而不是界面上的归档。
   function isHistorical() { return !!(DC.home && DC.home.isHistorical && DC.home.isHistorical()); }
 
@@ -174,7 +189,9 @@
     var labels = [t('sugg.junk-temp'), t('sugg.empty-dirs')];
     var previews = [];
     var idx = 0;
+    var failedPreview = false;
     function nextPreview(){
+      if (failedPreview) return; // 任一预览失败即停止整批写入，不进入确认/执行
       if (idx >= types.length) {
         var note = previews.map(function(p,i){
           return '<div><div>' + esc(t('rep.previewLine', { label: labels[i], note: p.note || '' })) + (p.estBytes ? ' ≈' + fmtBytes(p.estBytes) : '') + '</div>' +
@@ -192,14 +209,20 @@
               else { toast('✔ ' + t('rep.bulkDone'), 'ok'); toast(t('msg.staleStats'),''); }
               return;
             }
-            // v0.18：执行与预览同一份计划（回传预览返回的 paths，而非 [] 让服务端重提）
-            var body={type: types[seq], paths: (previews[seq] && Array.isArray(previews[seq].paths)) ? previews[seq].paths : [], dryRun: false};
+            // B 整改：执行只能携带预览得到的非空 paths 与 planId；空数组不再让服务端从报告重选。
+            var pv = previews[seq] || {};
+            if (!Array.isArray(pv.paths) || pv.paths.length === 0) {
+              failed++; toast(t('rep.typeFailed', { label: labels[seq], msg: t('rep.noPreviewPaths') }), 'err');
+              seq++; nextExec(); return;
+            }
+            var body={type: types[seq], paths: pv.paths, dryRun: false};
+            if (pv.planId) body.planId = pv.planId;
             if(doRp && seq===0) body.restorePoint=true;
             api('/api/clean', body).then(function(j){
               if (j.partial) { failed++; toast(t('rep.bulkPartial', { label: labels[seq], note: j.note || '' }), 'err'); }
               else if (j.restorePointWarning) { toast(t('rep.restorePointWarn', { msg: j.restorePointWarning }), 'err'); }
               seq++; nextExec();
-            }).catch(function(e){ failed++; toast(t('rep.typeFailed', { label: labels[seq], msg: e.message }),'err'); seq++; nextExec(); });
+            }).catch(function(e){ failed++; toast(t('rep.typeFailed', { label: labels[seq], msg: fmtCleanError(e) }),'err'); seq++; nextExec(); });
           }
           nextExec();
         });
@@ -207,9 +230,14 @@
       }
       api('/api/clean', {type: types[idx], paths: [], dryRun: true}).then(function(j){
         var pvPaths = Array.isArray(j.paths) ? j.paths : (j.result && Array.isArray(j.result.paths) ? j.result.paths : []);
-        previews.push({ note: j.note || '', estBytes: j.estBytes || 0, paths: pvPaths });
+        previews.push({ note: j.note || '', estBytes: j.estBytes || 0, paths: pvPaths, planId: j.planId || null });
+        if (!pvPaths.length) {
+          failedPreview = true;
+          toast(t('rep.previewFailed', { msg: t('rep.noPreviewPaths') }), 'err');
+          return;
+        }
         idx++; nextPreview();
-      }).catch(function(e){ previews.push({note: t('rep.previewFailed', { msg: e.message }), estBytes:0, paths: []}); idx++; nextPreview(); });
+      }).catch(function(e){ failedPreview = true; toast(t('rep.previewFailed', { msg: e.message }), 'err'); });
     }
     nextPreview();
   }
@@ -369,6 +397,11 @@
         var previewNextCursor = j.nextCursor || null;
         var previewRemaining = (typeof j.remaining === 'number') ? j.remaining : 0;
         var previewTotal = (typeof j.totalCount === 'number') ? j.totalCount : previewPaths.length;
+        var previewPlanId = j.planId || null;
+        if (!isRecycle && previewPaths.length === 0) {
+          toast(t('rep.previewFailed', { msg: t('rep.noPreviewPaths') }), 'err');
+          return;
+        }
         // 预览与执行必须针对同一份计划：把预览返回的路径原样带回执行，
         // 而不是让服务端在两次请求之间各自重新提取（用户可能在此期间换了报告）。
         var pathList = pathListHtml(previewPaths, 15);
@@ -397,15 +430,20 @@
             if (!rc || !rc.checked) { toast(t('rep.rbMustCheck'), 'err'); return; }
           }
           var body2payload = { type: type, paths: isRecycle ? [] : previewPaths, dryRun: false };
+          if (previewPlanId) body2payload.planId = previewPlanId;
           if (olderThan) body2payload.olderThan = olderThan;
           if (cursor) body2payload.cursor = cursor;
           if (doRp && !isRecycle) body2payload.restorePoint = true;
           api('/api/clean', body2payload).then(function (r) {
-            // 预计 vs 实际：estBytes 来自预览，freedBytes 是执行后的实测值。
-            var cmp = (r.estBytes != null && r.freedBytes != null)
-              ? t('rep.freedCompare', { est: fmtBytes(r.estBytes), real: fmtBytes(r.freedBytes) }) : '';
-            if (r.partial) toast(t('rep.partialDone', { note: r.note || '' }) + cmp, 'err');
-            else toast('✔ ' + (r.note || t('rep.cleanDefaultNote')) + cmp, 'ok');
+            // 预计 vs 实际：estBytes 是预估；logicalRemovedBytes/freedBytes 是原路径逻辑量；
+            // 卷可用空间净变化单独看 space（未知时不推算）。
+            var logical = (r.logicalRemovedBytes != null) ? r.logicalRemovedBytes : r.freedBytes;
+            var cmp = (r.estBytes != null && logical != null)
+              ? t('rep.freedCompare', { est: fmtBytes(r.estBytes), real: fmtBytes(logical) }) : '';
+            if (r.partial || (r.failedPaths && r.failedPaths.length)) {
+              toast(t('rep.partialDone', { note: r.note || '' }) + cmp, 'err');
+            } else toast('✔ ' + (r.note || t('rep.cleanDefaultNote')) + cmp, 'ok');
+            if (r.freedBytesPartial) toast(t('rep.partialMeasure'), 'err');
             if (r.restorePointWarning) toast(t('rep.restorePointWarn', { msg: r.restorePointWarning }), 'err');
             toast(t('msg.staleStats'), '');
             if (!isRecycle && previewNextCursor) {
@@ -417,7 +455,7 @@
                   cleanByType(type, label, nextOpts);
                 }, false);
             }
-          }).catch(function (e) { toast('✗ ' + e.message, 'err'); });
+          }).catch(function (e) { toast('✗ ' + fmtCleanError(e), 'err'); });
         }, isRecycle);
         if (isRecycle) {
           // 不可逆确认：未勾选前禁用确认按钮（点击无效果），勾选后才允许提交。

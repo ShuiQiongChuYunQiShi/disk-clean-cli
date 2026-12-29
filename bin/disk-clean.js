@@ -592,20 +592,55 @@ async function cmdClean(o) {
     return 0;
   }
   // 执行：默认只执行当前一批；--continue 按 nextCursor 逐批续跑（最多 MAX_CLEAN_BATCHES 批）。
+  // C 整改：清空回收站不是“无路径的普通批”，必须单独走一次执行（旧实现因 paths=[] 跳过循环，
+  // 模拟执行 0 次却退出 0 并打印 0/0）。
+  if (type === 'recycle-bin') {
+    const r = await clean.execute('recycle-bin', [], rep, false, Object.assign({}, planOpts, { plan: fullPlan }));
+    if (r.ok && r.noop) {
+      console.log(col(C.gray, L('回收站当前为空，未执行清空')));
+      return 0;
+    }
+    if (!r.ok) {
+      const failed = Array.isArray(r.failedPaths) ? r.failedPaths : [];
+      if (failed.length) {
+        console.log(col(C.yellow, L('仍需确认/处理的回收站项 {n} 项：', { n: failed.length })));
+        for (const p of failed.slice(0, 20)) console.log('    ' + p);
+        if (failed.length > 20) console.log(col(C.gray, L('    … 其余 {n} 项请手动检查回收站', { n: failed.length - 20 })));
+      }
+      if (r.partial || r.outcome === 'partial' || r.outcome === 'unknown') {
+        console.log(col(C.yellow, '⚠ ' + (r.note || r.error)));
+        return 2;
+      }
+      return fail(r.error || L('清空回收站失败'));
+    }
+    console.log(col(C.green, '✔ ' + r.note));
+    return 0;
+  }
   let page = fullPlan;
   const total = fullPlan.totalCount || fullPlan.paths.length;
-  let done = 0, freed = 0, batches = 0, anyPartial = false, batchTotal = 0;
+  let done = 0, freed = 0, batches = 0, anyPartial = false, batchTotal = 0, incomplete = false;
+  const allFailed = [];
+  let spaceMeasured = null, spaceDelta = 0, spaceUnknown = false;
   while (page && page.paths.length) {
     batches++;
     const r = await clean.execute(type, page.paths, rep, false, Object.assign({}, planOpts, { plan: page }));
-    if (!r.ok) {
+    if (!r.ok && !r.partial) {
       if (batches === 1) return fail(r.error);
       return fail(L('第 {b} 批清理失败：{msg}', { b: batches, msg: r.error }));
     }
     done += r.executed || 0;
-    freed += r.freedBytes || 0;
+    freed += r.logicalRemovedBytes !== undefined ? r.logicalRemovedBytes : (r.freedBytes || 0);
     batchTotal += r.total || page.paths.length;
     if (r.partial) anyPartial = true;
+    if (r.freedBytesPartial) incomplete = true;
+    if (Array.isArray(r.failedPaths)) for (const p of r.failedPaths) allFailed.push(p);
+    if (r.space && r.space.status === 'measured' && typeof r.space.deltaBytes === 'number') {
+      spaceMeasured = r.space; spaceDelta += r.space.deltaBytes;
+    } else spaceUnknown = true;
+    if (r.auditFailed) {
+      console.log(col(C.red, '✖ ' + (r.error || L('审计写入失败'))));
+      return 2;
+    }
     if (!page.nextCursor) break;
     if (batches >= clean.MAX_CLEAN_BATCHES) {
       console.log(col(C.yellow, L('⚠ 已达到单次 --continue 最大批次数（{max}）：已处理 {done}/{total}，剩余 {rem} 项；再次运行可继续。',
@@ -622,14 +657,25 @@ async function cmdClean(o) {
     if (!next.ok) return fail(next.error);
     page = next;
   }
+  const spaceText = (batches === 1 && spaceMeasured && !spaceUnknown)
+    ? L('；卷可用空间变化 {bytes}', { bytes: (spaceDelta >= 0 ? '+' : '') + fmtBytes(spaceDelta) })
+    : L('；卷可用空间变化 未知');
+  if (incomplete) console.log(col(C.yellow, '⚠ ' + L('部分路径大小无法完整测量，原路径逻辑大小可能不完整（freedBytesPartial）')));
   if (anyPartial) {
     // 部分成功必须以非 0 退出码上报：脚本和用户都不该把它当成全部完成。
     console.log(col(C.yellow, '⚠ ' + L('已移入回收站 {exec}/{tot} 项；其余 {fail} 项失败（可能被占用或权限不足），未全部完成',
-      { exec: done, tot: batchTotal, fail: batchTotal - done })));
+      { exec: done, tot: batchTotal, fail: batchTotal - done }) +
+      L('；原路径逻辑大小减少约 {bytes}', { bytes: fmtBytes(freed) }) + spaceText));
+    if (allFailed.length) {
+      console.log(col(C.yellow, L('待核/可重试项（只对失败项重新预览后重试）{n} 项：', { n: allFailed.length })));
+      for (const p of allFailed.slice(0, 20)) console.log('    ' + p);
+      if (allFailed.length > 20) console.log(col(C.gray, L('    … 其余 {n} 项见审计日志', { n: allFailed.length - 20 })));
+    }
     return 2;
   }
   console.log(col(C.green, '✔ ' + L('已移入回收站 {exec}/{tot} 项', { exec: done, tot: batchTotal }) +
-    (batches > 1 ? L('（{b} 批）', { b: batches }) : '') + (freed > 0 ? L('，实测释放 {bytes}', { bytes: fmtBytes(freed) }) : '')));
+    (batches > 1 ? L('（{b} 批）', { b: batches }) : '') +
+    L('；原路径逻辑大小减少约 {bytes}', { bytes: fmtBytes(freed) }) + spaceText));
   return 0;
 }
 

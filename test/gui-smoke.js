@@ -148,7 +148,7 @@ const REQUIRED_APIS = [
     const auditLib = require('../lib/audit.js');
     fs.mkdirSync(path.dirname(auditLib.reportFile()), { recursive: true });
     fs.writeFileSync(auditLib.reportFile(), JSON.stringify({
-      summary: { roots: ['C:\\__gui_smoke_fake__'], totalFiles: 1, totalDirs: 1, totalBytes: 1024 },
+      summary: { excludes: [], roots: ['C:\\__gui_smoke_fake__'], totalFiles: 1, totalDirs: 1, totalBytes: 1024 },
       organizeCandidates: [
         { path: 'C:\\__gui_smoke_fake__\\loose-dir', bytes: 1024, cat: '其他' },
       ],

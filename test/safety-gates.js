@@ -316,7 +316,7 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
       fs.writeFileSync(f1, Buffer.alloc(1234, 1));
       fs.writeFileSync(f2, Buffer.alloc(5678, 2));
       const rep = {
-        summary: { roots: [tmp] }, emptyDirSample: [], junk: [],
+        summary: { excludes: [], roots: [tmp] }, emptyDirSample: [], junk: [],
         suggestions: [{ type: 'stale-large', estBytes: 6912, items: [{ path: f1, bytes: 1234 }, { path: f2, bytes: 5678 }] }],
       };
       // 注入执行器：从脚本解析路径清单临时文件，只"移走"第一项并回报 OK 1（1/2 成功）

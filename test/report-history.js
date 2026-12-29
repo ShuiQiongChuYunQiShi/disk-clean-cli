@@ -29,7 +29,7 @@ async function main() {
       const rep = {
         generatedAt: new Date().toISOString(),
         tool: { name: 'disk-clean', version: '0.7.1' },
-        summary: { roots: ['D:\\'], totalBytes: 123, scannedAt: new Date().toISOString() },
+        summary: { excludes: [], roots: ['D:\\'], totalBytes: 123, scannedAt: new Date().toISOString() },
         category: [{ label: '视频', bytes: 100 }, { label: '文档', bytes: 23 }],
       };
       const raw = JSON.stringify(rep);
@@ -50,12 +50,12 @@ async function main() {
     const dir = tmpDir('dsk-hist-n-');
     try {
       for (let i = 0; i < 5; i++) {
-        report.archive({ generatedAt: new Date(2026, 0, 1, 0, 0, i).toISOString(), summary: { roots: ['C:\\'] } },
+        report.archive({ generatedAt: new Date(2026, 0, 1, 0, 0, i).toISOString(), summary: { excludes: [], roots: ['C:\\'] } },
           { dir: dir, keep: 5 });
       }
       assert(report.listArchives({ dir: dir }).length === 5, '正好 N 份时不应裁剪');
 
-      report.archive({ generatedAt: new Date(2026, 0, 1, 0, 0, 9).toISOString(), summary: { roots: ['C:\\'] } },
+      report.archive({ generatedAt: new Date(2026, 0, 1, 0, 0, 9).toISOString(), summary: { excludes: [], roots: ['C:\\'] } },
         { dir: dir, keep: 5 });
       const left = report.listArchives({ dir: dir });
       assert(left.length === 5, '超过 N 份后应只剩 N 份，实际 ' + left.length);
@@ -162,7 +162,7 @@ async function main() {
     let argvSeen = null;
     const res = await sched.run(name, async function (argv) {
       argvSeen = argv;
-      return { exitCode: 0, data: { reportFile: 'R', mdFile: 'M', archiveFile: 'A', summary: { roots: ['C:\\'] } } };
+      return { exitCode: 0, data: { reportFile: 'R', mdFile: 'M', archiveFile: 'A', summary: { excludes: [], roots: ['C:\\'] } } };
     });
     assert(res.ok, 'schedule.run 应成功：' + res.error);
     const ri = argvSeen.indexOf('--report');

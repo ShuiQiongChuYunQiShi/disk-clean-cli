@@ -48,7 +48,7 @@ async function main() {
     const report = {
       generatedAt: new Date().toISOString(),
       elapsedMs: 1234,
-      summary: { roots: [fixtureRoot], totalFiles: 42, totalDirs: 7, totalBytes: 123456789, emptyDirs: 2 },
+      summary: { excludes: [], roots: [fixtureRoot], totalFiles: 42, totalDirs: 7, totalBytes: 123456789, emptyDirs: 2 },
       category: [{ label: '文档', bytes: 50000000 }, { label: '其他', bytes: 73456789 }],
       timeBuckets: { modified: { '2024': 123456, '2025': 234567 } },
       ageBuckets: [{ bucket: '<30d', bytes: 1000, files: 1 }, { bucket: '>730d', bytes: 5000, files: 2 }],
@@ -83,10 +83,12 @@ async function main() {
       dedupError: false,
       similarError: false,
       continueMode: false,
+      bulkPreviewFailEmpty: false,
+      partialClean: false,
       historyReport: {
         generatedAt: new Date(Date.now() - 86400000).toISOString(),
         elapsedMs: 50,
-        summary: { roots: ['C:\\历史归档'], totalFiles: 7, totalDirs: 3, totalBytes: 7000, emptyDirs: 0 },
+        summary: { excludes: [], roots: ['C:\\历史归档'], totalFiles: 7, totalDirs: 3, totalBytes: 7000, emptyDirs: 0 },
         category: [{ label: '归档', bytes: 7000 }],
         // 带一个可清理候选，这样“历史模式下按钮被禁用”的断言才有意义
         // （没有候选时按钮本来就禁用，断言会恒真）。
@@ -126,6 +128,22 @@ async function main() {
             return { status: 200, body: { ok: true, dryRun: true, note: '（dry-run 预览）将清理 1 个路径', estBytes: 512, paths: [junkPath], pathCount: 1, totalCount: 1, remaining: 0, truncated: false, estPartial: false, result: { note: '预览' } } };
           }
           return { status: 200, body: { ok: true, dryRun: false, note: '已移入回收站 1/1 项', partial: false, executed: 1, total: 1, result: { partial: false } } };
+        }
+        // B4 整改：一键全清预览失败场景——empty-dirs 预览返回错误，GUI 必须停止批量执行
+        if (state.bulkPreviewFailEmpty && b.type === 'empty-dirs' && b.dryRun !== false) {
+          state.cleanBodies.push(b);
+          return { status: 400, body: { ok: false, error: '模拟预览失败（empty-dirs）' } };
+        }
+        // C 整改：部分成功（HTTP 409）必须把待核对象与空间未知透出到界面提示
+        if (state.partialClean && b.type === 'junk-temp' && b.dryRun === false) {
+          state.cleanBodies.push(b);
+          return { status: 409, body: {
+            ok: false, partial: true, error: '部分完成：请求 2，确认移走 1，待核 1',
+            failedPaths: ['C:\\data\\locked.tmp'], retryPaths: ['C:\\data\\locked.tmp'],
+            space: { status: 'unknown' }, freedBytesPartial: true,
+            logicalRemovedBytes: 4, recycledConfirmedBytes: 4,
+            result: { partial: true, failedPaths: ['C:\\data\\locked.tmp'] },
+          } };
         }
         // P2-9：junk-temp 的 dry-run 预览走**真实** /api/clean（读隔离报告、白名单校验、
         // 子进程执行器、返回真实路径清单）；只有执行（dryRun:false，避免真实删除）与
@@ -323,6 +341,22 @@ async function main() {
         '一键全清 empty-dirs 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[1]));
     }
 
+    // ---- 4b2. B 整改：批量预览失败必须停止，不得用空数组重新选择并发出写请求 ----
+    {
+      state.bulkPreviewFailEmpty = true;
+      const beforeFail = state.cleanBodies.length;
+      await page.click('[data-action="bulk-clean"]');
+      await page.waitFor('Array.prototype.some.call(document.querySelectorAll(".toast"), function(t){return t.textContent.indexOf("预览失败")>=0;})', 5000, 'bulk preview failure toast');
+      await sleep(250);
+      const failedBodies = state.cleanBodies.slice(beforeFail);
+      assert(!failedBodies.some(function (b) { return b.dryRun === false; }),
+        '批量预览失败后不得发出任何 dryRun:false 执行请求：' + JSON.stringify(failedBodies));
+      assert(!failedBodies.some(function (b) { return b.dryRun === false && Array.isArray(b.paths) && b.paths.length === 0; }),
+        '不得用空数组重新选择候选执行');
+      assert(await page.evaluate('document.getElementById("modalWrap").classList.contains("hidden")') === true, '批量预览失败后不应打开确认/执行弹窗');
+      state.bulkPreviewFailEmpty = false;
+    }
+
     // ---- 4c. v0.19 分批续跑：truncated 预览 → 执行后显示剩余与「继续清理」→ 带 cursor 预览下一批 ----
     {
       state.continueMode = true;
@@ -354,6 +388,19 @@ async function main() {
       assert(ex.length === 2 && ex[0].paths.indexOf(junkPath) >= 0 && ex[1].cursor === CURSOR,
         '第二批执行应回传 cursor（v0.19）：' + JSON.stringify(ex));
       state.continueMode = false;
+    }
+
+    // ---- 4d. C 整改：部分成功提示必须列出待核对象与空间未知 ----
+    {
+      state.partialClean = true;
+      await page.click('[data-action="clean"][data-clean-type="junk-temp"]');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("预览") >= 0', 5000, 'partial preview modal');
+      await page.click('#modalOk');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("确认执行") >= 0', 5000, 'partial confirm modal');
+      await page.click('#modalOk');
+      await page.waitFor('Array.prototype.some.call(document.querySelectorAll(".toast"), function(t){return t.textContent.indexOf("locked.tmp")>=0 && t.textContent.indexOf("未知")>=0;})', 5000, 'partial toast with failed path and unknown space');
+      await sleep(100);
+      state.partialClean = false;
     }
 
     // ---- 5. 整理页：取消全选后 Preview 不得调用 apply ----
@@ -443,10 +490,12 @@ async function main() {
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'escape closes history modal');
     await page.setViewport(1280, 800, 1, false);
 
-    // 全程无未捕获错误；console error 只允许两条由本测试故意触发的 400 stub（去重/相似错误态）
+    // 全程无未捕获错误；console error 只允许本测试故意触发的 3 条 stub 错误响应
+    // （400：去重/相似错误态；409：4d 部分成功待核）
     assert(page.errors.length === 0, '页面存在未捕获异常：' + JSON.stringify(page.errors));
     const unexpectedConsole = page.consoleErrors.filter(function (x) {
-      return !/Failed to load resource: the server responded with a status of 400 \(Bad Request\)/.test(String(x));
+      return !/Failed to load resource: the server responded with a status of 400 \(Bad Request\)/.test(String(x)) &&
+        !/Failed to load resource: the server responded with a status of 409 \(Conflict\)/.test(String(x));
     });
     assert(unexpectedConsole.length === 0, '浏览器 console 存在非预期 error：' + JSON.stringify(unexpectedConsole));
 

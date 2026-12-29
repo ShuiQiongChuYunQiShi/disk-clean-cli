@@ -84,7 +84,7 @@ const MB = 1024 * 1024;
 const sampleBad = {
   generatedAt: '2026-12-26T00:00:00.000Z',
   tool: { name: 'disk-clean', version: '0.11.0' },
-  summary: { roots: ['D:\\fake'], totalBytes: 100 * MB, totalFiles: 20, status: 'done' },
+  summary: { excludes: [], roots: ['D:\\fake'], totalBytes: 100 * MB, totalFiles: 20, status: 'done' },
   category: [
     { label: '媒体', bytes: 60 * MB, count: 5 },
     { label: '其他', bytes: 25 * MB, count: 12 },

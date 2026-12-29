@@ -77,6 +77,11 @@
 | 后台只读长任务（启动/查询/取消）在 CLI/GUI 没有独立入口 | CLI 的同步命令（`similar` / `mftscan` / `quota` / `health` / `dedup`）本身就是独立进程、天然不阻塞；GUI 页面在请求内等待只读子进程结果（事件循环不被阻塞，页面已有加载态），不暴露后台任务选择。MCP 的 `tools/call` 是同步串行协议，因此用 `disk_job` 提供 `start/status/cancel/list` 轮询契约（仅允许只读任务 `similar/mftscan/quota/healthCheck/dedupScan/oddities`）。**R3 持久化**：任务记录/结果落盘到状态目录 `jobs/`（默认 30 分钟 TTL），服务重启后可查询已完成任务；运行中被重启打断的任务标为 `failed+interrupted`，过期/不存在分别返回 `JOB_EXPIRED`/`JOB_NOT_FOUND`。 |
 | 引擎在途任务计数只在 GUI 有独立入口 | `/api/tasks/active` 是 GUI 关闭流程的一部分：关窗前判断是否还有不可硬杀的 mutating 任务（clean/organize/hardlink），等它们完成后才终止引擎进程树。CLI 随进程退出、MCP 在 stdin 关闭时已等待队列，两者都不需要这个端点。 |
 
+**2026-12-29 整改口径（A/B/C）**：三端的清理预览/执行共享同一计划与安全校验（`lib/clean.js` `planId`、对象身份、
+回收站快照）；CLI/MCP/HTTP 执行请求都必须携带/绑定预览过的候选，HTTP 不再允许空 `paths` 执行时从报告重选；
+部分成功/未知/审计失败统一透出 `failedPaths/retryPaths/items/logicalRemovedBytes/recycledConfirmedBytes/space/auditFailed`。
+能力集合未新增入口（不扩协议、不重做 UI）。
+
 ## 3. 已登记的不一致
 
 **当前未修复：0 项。**

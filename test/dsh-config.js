@@ -50,7 +50,7 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-dsh-cfg-'));
 // dry-run 分支，而不是提前因"无报告"返回 —— 否则安全语义根本没被验证。
 fs.mkdirSync(path.join(HOME, '.disk-clean'), { recursive: true });
 fs.writeFileSync(path.join(HOME, '.disk-clean', 'report.json'), JSON.stringify({
-  summary: { roots: ['C:\\Users\\Test\\'], totalFiles: 1, totalDirs: 1, totalBytes: 1024 },
+  summary: { excludes: [], roots: ['C:\\Users\\Test\\'], totalFiles: 1, totalDirs: 1, totalBytes: 1024 },
   suggestions: [{ type: 'junk-temp', estBytes: 1024, items: [{ label: 't', bytes: 1024, count: 1 }], paths: ['C:\\Users\\Test\\AppData\\Local\\Temp'] }],
   emptyDirSample: [],
   junk: [],

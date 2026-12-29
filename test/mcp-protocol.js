@@ -83,7 +83,7 @@ function testCanonKey() {
 // 与 test/clean-safety.js 同构的合成报告
 function synthReport() {
   return {
-    summary: { roots: ['C:\\TempZone\\'], totalFiles: 3, totalDirs: 2, totalBytes: 4096 },
+    summary: { excludes: [], roots: ['C:\\TempZone\\'], totalFiles: 3, totalDirs: 2, totalBytes: 4096 },
     suggestions: [
       { type: 'junk-temp', estBytes: 1000, items: [{ label: '用户临时目录', bytes: 1000, count: 1 }], paths: ['C:\\TempZone\\Temp', ABSENT_TEMP] },
       { type: 'stale-large', estBytes: 500 * 1024 * 1024, items: [{ path: 'C:\\TempZone\\old.mkv', bytes: 500 * 1024 * 1024 }] },
@@ -260,7 +260,7 @@ async function main() {
     let captured = null;
     eng.run = async function (argv) {
       captured = argv;
-      return { exitCode: 0, data: { ok: true, summary: { roots: ['C:\\'] }, suggestions: [], elapsedMs: 1 } };
+      return { exitCode: 0, data: { ok: true, summary: { excludes: [], roots: ['C:\\'] }, suggestions: [], elapsedMs: 1 } };
     };
     try {
       const r = toolOk(await h.rpc('tools/call', { name: 'disk_scan', arguments: { mft: false, suggest: false } }));
@@ -494,7 +494,7 @@ async function main() {
     const saved = audit.readJson(audit.reportFile());
     try {
       audit.writeJson(audit.reportFile(), {
-        summary: { roots: ['C:\\'], totalFiles: 0, totalDirs: 0, totalBytes: 0 },
+        summary: { excludes: [], roots: ['C:\\'], totalFiles: 0, totalDirs: 0, totalBytes: 0 },
         suggestions: [{ type: 'junk-temp', estBytes: 10, items: [], paths: ['C:\\Windows\\Temp', 'C:\\Users\\Test\\AppData\\Local\\Temp'] }],
         emptyDirSample: [],
       });
@@ -587,7 +587,7 @@ async function main() {
     require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
     try {
       audit.writeJson(audit.reportFile(), {
-        summary: { roots: [base], totalFiles: 4, totalDirs: 2, totalBytes: 350 },
+        summary: { excludes: [], roots: [base], totalFiles: 4, totalDirs: 2, totalBytes: 350 },
         suggestions: [{ type: 'junk-temp', estBytes: 200, items: [{ label: '用户临时目录', bytes: 200, count: 2 }], paths: [tempRoot] }],
         emptyDirSample: [],
       });
@@ -646,7 +646,7 @@ async function main() {
     const cleanLib = require('../lib/clean.js');
     try {
       const crep = {
-        summary: { roots: [base], totalFiles: 5, totalDirs: 1, totalBytes: 150 },
+        summary: { excludes: [], roots: [base], totalFiles: 5, totalDirs: 1, totalBytes: 150 },
         suggestions: [{ type: 'junk-temp', estBytes: 150, items: [{ label: '用户临时目录', bytes: 150, count: 5 }], paths: [tempRoot] }],
         emptyDirSample: [],
       };
@@ -735,7 +735,7 @@ async function main() {
         require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps1], { timeout: 120000, windowsHide: true });
         const stF = fs.statSync(f1);
         const cutoffOld = stF.mtimeMs + 1; // 仅比 f1 的 mtime 晚 1ms：f1 算旧、别的都算新
-        const drep = { summary: { roots: [driftBase] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [driftRoot] }], emptyDirSample: [] };
+        const drep = { summary: { excludes: [], roots: [driftBase] }, suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [driftRoot] }], emptyDirSample: [] };
         const fixed = cleanLib.buildPlan('junk-temp', [driftRoot], drep, { olderThan: '1d', cutoffMs: cutoffOld, now: stF.mtimeMs + 1000 * 24 * 3600 * 1000 });
         assert(fixed.ok === true && fixed.paths.length === 1 && fixed.cutoffMs === cutoffOld,
           'A9g 绑定 cutoffMs 时 now 再晚也只展开阈值内的旧文件：' + JSON.stringify({ n: fixed.paths && fixed.paths.length, c: fixed.cutoffMs }));
@@ -827,7 +827,7 @@ async function main() {
     const savedRep = audit.readJson(audit.reportFile());
     try {
       audit.writeJson(audit.reportFile(), {
-        summary: { roots: ['C:\\TempZone'], totalBytes: 4096 },
+        summary: { excludes: [], roots: ['C:\\TempZone'], totalBytes: 4096 },
         suggestions: [{ type: 'old-files', title: '清理老旧文件（用户区）', risk: 'medium', estBytes: 2048, items: [{ path: 'C:\\TempZone\\old.bin', bytes: 2048 }] }],
         category: [], junk: [],
       });

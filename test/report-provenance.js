@@ -32,7 +32,7 @@ const DAY = 24 * HOUR;
   const fresh = report.describe({
     generatedAt: new Date(now - 5 * 60000).toISOString(),
     tool: { version: '0.7.1' },
-    summary: { roots: ['D:\\'] },
+    summary: { excludes: [], roots: ['D:\\'] },
   });
   assert(fresh.present && !fresh.stale, '5 分钟前的报告不应判为过期');
   assert(fresh.rootsText === 'D:\\', 'roots 文本应等于扫描范围，实际 ' + fresh.rootsText);
@@ -117,7 +117,7 @@ const DAY = 24 * HOUR;
       generatedAt: new Date(Date.now() - 3 * DAY).toISOString(),
       tool: { name: 'disk-clean', version: VERSION },
       elapsedMs: 1234,
-      summary: { roots: ['D:\\'], totalBytes: 1024, totalFiles: 1, totalDirs: 1, emptyDirs: 0, status: 'done' },
+      summary: { excludes: [], roots: ['D:\\'], totalBytes: 1024, totalFiles: 1, totalDirs: 1, emptyDirs: 0, status: 'done' },
       category: [],
       suggestions: [],
     }), 'utf8');
@@ -156,7 +156,7 @@ const DAY = 24 * HOUR;
   const audit = require('../lib/audit.js');
   const rf = audit.reportFile();
   fs.mkdirSync(path.dirname(rf), { recursive: true });
-  fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { roots: ['D:\\'] }, marker: 'fp-1' }));
+  fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { excludes: [], roots: ['D:\\'] }, marker: 'fp-1' }));
   const origRead = fs.readFileSync;
   let reads = 0;
   fs.readFileSync = function (p) {
@@ -170,7 +170,7 @@ const DAY = 24 * HOUR;
     assert(typeof fp1 === 'string' && fp1 === fp2, '相同报告指纹应一致：' + fp1 + ' / ' + fp2);
     assert(reads === 1, '报告未变化时指纹应命中缓存（只读 1 次），实际 ' + reads);
     // 改写内容 → 指纹必须失效重算
-    fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { roots: ['D:\\'] }, marker: 'fp-2-changed' }));
+    fs.writeFileSync(rf, JSON.stringify({ generatedAt: new Date().toISOString(), summary: { excludes: [], roots: ['D:\\'] }, marker: 'fp-2-changed' }));
     const fp3 = tools.reportFingerprint();
     assert(fp3 && fp3 !== fp1 && reads === 2, '报告变化后指纹必须重算：fp=' + fp3 + ' reads=' + reads);
   } finally {

@@ -151,7 +151,7 @@ async function runScan(roots, extra) {
     {
       const cleanLib = require('../lib/clean.js');
       const rep = {
-        summary: { roots: ['C:\\__mft_invariant__\\'] },
+        summary: { excludes: [], roots: ['C:\\__mft_invariant__\\'] },
         suggestions: [],
         emptyDirSample: [],
         mftOverview: {

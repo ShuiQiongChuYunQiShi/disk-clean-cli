@@ -324,7 +324,7 @@ function rawHttp(port, requestText) {
       const auth = { Authorization: 'Bearer ' + token };
       r = await req(port, '/api/reports?file=' + encodeURIComponent('../../config.json'), { headers: auth });
       assert(r.status === 400, 'reports?file= 目录穿越应 400，实际 ' + r.status);
-      const arch = reportLib.archive({ generatedAt: new Date().toISOString(), summary: { roots: [os.tmpdir()] }, marker: 'http-golden' },
+      const arch = reportLib.archive({ generatedAt: new Date().toISOString(), summary: { excludes: [], roots: [os.tmpdir()] }, marker: 'http-golden' },
         { dir: auditLib.reportsDir(), name: 'http-golden', keep: 10 });
       assert(arch.ok, '测试归档创建失败：' + arch.error);
       const base = path.basename(arch.file);
@@ -352,7 +352,7 @@ function rawHttp(port, requestText) {
       try {
         const emptyDir = path.join(root, 'empty');
         fs.mkdirSync(emptyDir);
-        auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [root] }, suggestions: [], emptyDirSample: [emptyDir] });
+        auditLib.writeJson(auditLib.reportFile(), { summary: { excludes: [], roots: [root] }, suggestions: [], emptyDirSample: [emptyDir] });
         const repResp = await req(port, '/api/report', { headers: { Authorization: 'Bearer ' + token } });
         const repJson = JSON.parse(repResp.body || '{}');
         assert(repResp.status === 200 && Array.isArray(repJson.execSummary), '/api/report 应带 execSummary 数组（P1-2）');
@@ -380,7 +380,7 @@ function rawHttp(port, requestText) {
         const pr = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 120000, windowsHide: true });
         assert(pr.status === 0, '7i-b 回拨时间戳失败：' + String(pr.stderr || '').slice(0, 200));
         auditLib.writeJson(auditLib.reportFile(), {
-          summary: { roots: [root] },
+          summary: { excludes: [], roots: [root] },
           suggestions: [{ type: 'junk-temp', estBytes: 505, items: [{ label: '用户临时目录', bytes: 505, count: 505 }], paths: [junkRoot] }],
           emptyDirSample: [],
         });
@@ -415,7 +415,7 @@ function rawHttp(port, requestText) {
       try {
         const loose = path.join(root, 'loose');
         fs.mkdirSync(loose);
-        auditLib.writeJson(auditLib.reportFile(), { summary: { roots: [root] }, organizeCandidates: [] });
+        auditLib.writeJson(auditLib.reportFile(), { summary: { excludes: [], roots: [root] }, organizeCandidates: [] });
         r = await postJson('/api/organize', { cmd: 'plan', includeProgram: false });
         let j = JSON.parse(r.body || '{}');
         assert(r.status === 200 && j.ok && Array.isArray(j.items), 'organize plan 空候选应 200，实际 ' + r.status + ' ' + r.body.slice(0, 120));

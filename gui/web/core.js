@@ -58,6 +58,7 @@
         if (!r.ok || !j || j.ok === false) {
           var err = new Error((j && j.error) || ('HTTP ' + r.status));
           err.status = r.status;
+          err.payload = j || null;
           throw err;
         }
         return j;
@@ -278,6 +279,12 @@
       'rep.restorePointWarn': '⚠ 还原点：{msg}',
       'rep.typeFailed': '✗ {label}: {msg}',
       'rep.previewFailed': '预览失败：{msg}',
+      'rep.noPreviewPaths': '未取得可执行候选路径（已停止写入）',
+      'rep.partialMeasure': '⚠ 部分路径大小无法完整测量，原路径逻辑大小可能不完整',
+      'rep.pendingItems': '；待核：{list}{more}',
+      'rep.pendingMore': ' 等 {n} 项',
+      'rep.spaceUnknown': '；卷可用空间变化未知',
+      'rep.measureIncomplete': '；原路径大小测量不完整',
       'rep.scopeWideTag': '(浅层)',
       'rep.dupeSummaryTitle': '{label} — {n} 组 · 可释放 ≈{bytes}',
       'rep.deepTitle': '深度全盘查重（全盘哈希，排除系统/程序目录）',
@@ -528,6 +535,12 @@
       'rep.restorePointWarn': '⚠ Restore point: {msg}',
       'rep.typeFailed': '✗ {label}: {msg}',
       'rep.previewFailed': 'Preview failed: {msg}',
+      'rep.noPreviewPaths': 'no executable candidate paths (writes stopped)',
+      'rep.partialMeasure': '⚠ size could not be fully measured; original-path logical size may be incomplete',
+      'rep.pendingItems': '; pending: {list}{more}',
+      'rep.pendingMore': ' and {n} more',
+      'rep.spaceUnknown': '; volume free-space change unknown',
+      'rep.measureIncomplete': '; original-path size measurement incomplete',
       'rep.scopeWideTag': '(shallow)',
       'rep.dupeSummaryTitle': '{label} — {n} groups · ≈{bytes} freeable',
       'rep.deepTitle': 'Deep dedup (full-disk hash, excludes system/program dirs)',

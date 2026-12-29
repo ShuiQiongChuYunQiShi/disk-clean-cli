@@ -239,7 +239,7 @@ function runCli(args, home) {
       fs.writeFileSync(repFile, JSON.stringify({
         generatedAt: new Date().toISOString(),
         tool: { name: 'disk-clean', version: 'test' },
-        summary: { roots: ['D:\\'], totalBytes: 1024, totalFiles: 1, totalDirs: 1, status: 'done' },
+        summary: { excludes: [], roots: ['D:\\'], totalBytes: 1024, totalFiles: 1, totalDirs: 1, status: 'done' },
         category: [],
         suggestions: [
           { type: 'organize-folders', title: '目录整理建议', risk: 'low', items: [{ path: 'D:\\a', bytes: 100 }] },
@@ -304,7 +304,7 @@ function runCli(args, home) {
     const staleFile = path.join(tree, 'old-big.iso');
     fs.writeFileSync(staleFile, Buffer.alloc(2048, 7));
     fs.writeFileSync(path.join(home, '.disk-clean', 'report.json'), JSON.stringify({
-      summary: { roots: [tree] },
+      summary: { excludes: [], roots: [tree] },
       suggestions: [
         { type: 'stale-large', estBytes: 2048, items: [{ path: staleFile, bytes: 2048 }] },
       ],
@@ -379,7 +379,7 @@ function runCli(args, home) {
         generatedAt: new Date().toISOString(),
         tool: { name: 'disk-clean', version: 'test' },
         elapsedMs: 1234,
-        summary: { roots: ['D:\\'], totalBytes: 4096, totalFiles: 2, totalDirs: 1, emptyDirs: 0, status: 'done' },
+        summary: { excludes: [], roots: ['D:\\'], totalBytes: 4096, totalFiles: 2, totalDirs: 1, emptyDirs: 0, status: 'done' },
         category: [{ label: '<script>alert(1)</script>', bytes: 4096, count: 2 }],
         uncategorizedTop: [{ ext: 'xyz', bytes: 512 }],
         suggestions: [],
@@ -426,7 +426,7 @@ function runCli(args, home) {
       fs.mkdirSync(jtDir, { recursive: true });
       fs.writeFileSync(jtPath, 'x');
       fs.writeFileSync(path.join(home, '.disk-clean', 'report.json'), JSON.stringify({
-        summary: { roots: [tree] },
+        summary: { excludes: [], roots: [tree] },
         suggestions: [{ type: 'junk-temp', estBytes: 1, items: [], paths: [jtPath] }],
         emptyDirSample: [],
       }), 'utf8');
@@ -443,7 +443,7 @@ function runCli(args, home) {
       // 报告历史目录里的归档可只传文件名打开（help/MCP 的承诺）
       const repArchive = path.join(tree, 'arch-src.json');
       fs.writeFileSync(repArchive, JSON.stringify({
-        generatedAt: new Date().toISOString(), summary: { roots: [tree], totalBytes: 1, totalFiles: 1, totalDirs: 0 },
+        generatedAt: new Date().toISOString(), summary: { excludes: [], roots: [tree], totalBytes: 1, totalFiles: 1, totalDirs: 0 },
         category: [], suggestions: [], topFiles: [], topDirs: [],
       }), 'utf8');
       const reportLib = require('../lib/report.js');

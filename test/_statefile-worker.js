@@ -82,7 +82,7 @@ async function main() {
     const idx = process.argv[5];
     const keep = Number(process.argv[6] || 10);
     const report = require('../lib/report.js');
-    const r = report.archive({ generatedAt: at, summary: { roots: [] }, idx: idx }, { dir: dir, name: 'x', keep: keep });
+    const r = report.archive({ generatedAt: at, summary: { excludes: [], roots: [] }, idx: idx }, { dir: dir, name: 'x', keep: keep });
     if (!r.ok) { console.error(r.error || 'archive failed'); process.exitCode = 2; return; }
     console.log(r.file);
     return;

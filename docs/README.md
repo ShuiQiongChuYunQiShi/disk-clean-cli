@@ -1,8 +1,8 @@
 # docs 索引
 
-> 文档状态：现行 ｜ 最后校验 2026-12-28
+> 文档状态：现行 ｜ 最后校验 2026-12-29
 
-> 维护元数据：最后校验 2026-12-28 ｜ 维护人：仓库维护者
+> 维护元数据：最后校验 2026-12-29 ｜ 维护人：仓库维护者
 > 本文件只做地图：每份文档标注**状态**（现行 / 历史 / 版本快照 / 计划），避免把旧结论当现状。
 
 ## 现行（当前依据）
@@ -21,6 +21,7 @@
 | [DISTRIBUTION.md](DISTRIBUTION.md) | 分发渠道状态与恢复清单（GitHub/npm/WinGet/签名的人工闸门、预览、校验、回填与停止条件） | 分发状态变化时更新；权威状态见 `RELEASE-STATUS.json` |
 | [CODE-SIGNING.md](CODE-SIGNING.md) | 代码签名方案对比（Azure Trusted Signing / OV / EV / 不签名）、成本量级、接入与验证流程 | 采购或接入签名后更新；未采购前只做评估 |
 | [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md) | 真实 Windows 环境验证清单（本机已实测项 + 待管理员/VM 项） | 每次发布前执行并保留证据 |
+| [REMEDIATION-2026-12-29.md](REMEDIATION-2026-12-29.md) | 2026-12-29 复盘整改实施记录（A/B/C/F1 修复、行为测试、注入验证与未证事项） | 整改实施完成后更新；对应复盘 §5–8 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 
 ## 快照（当时事实，不代表现状）
@@ -35,7 +36,9 @@
 | [RETROSPECTIVE-2026-12-21-POST-RELEASE.md](RETROSPECTIVE-2026-12-21-POST-RELEASE.md) | v0.9.0 发布后全面复盘：架构/代码/功能 UI、固化与债务、整改与方向建议 | 快照 |
 | [COMPREHENSIVE-REVIEW-2026-12-22.md](COMPREHENSIVE-REVIEW-2026-12-22.md) | 2026-12-22 综合复盘、健康度审计与战略规划（30 提交、六维审计、历史闭环验收、路线图） | 快照；P0 hardlink/发布链缺口等已在 v0.10.0 与 D1–D6 处理 |
 | [ROADMAP-REVIEW-2026-12-26.md](ROADMAP-REVIEW-2026-12-26.md) | 2026-12-26 路线图后段复盘：M1–M6 / L1–L5 现状盘点与 R1–R8 版本化计划 | 快照；D1–D6 完成后的现状基准；R1–R8 验收见 12-27 综合复盘 |
-| [COMPREHENSIVE-REVIEW-2026-12-27.md](COMPREHENSIVE-REVIEW-2026-12-27.md) | 2026-12-27 综合复盘、健康度审计与未来战略规划（30 提交、六维审计、历史闭环验收、P1 缺陷与路线图） | 最新快照；基线 `337bfc2`（v0.12–v0.15 未发布） |
+| [COMPREHENSIVE-REVIEW-2026-12-27.md](COMPREHENSIVE-REVIEW-2026-12-27.md) | 2026-12-27 综合复盘、健康度审计与未来战略规划（30 提交、六维审计、历史闭环验收、P1 缺陷与路线图） | 快照；基线 `337bfc2`（v0.12–v0.15 未发布） |
+| [COMPREHENSIVE-REVIEW-2026-12-29.md](COMPREHENSIVE-REVIEW-2026-12-29.md) | 2026-12-29 综合复盘、候选版验证与四周计划（只读保护、预览授权、清理收据） | 快照；基线 `98832ed`（v0.12.0 本地候选） |
+| [COMPREHENSIVE-REVIEW-2026-12-29-2.md](COMPREHENSIVE-REVIEW-2026-12-29-2.md) | 2026-12-29 第二次综合复盘（保留子树、确认后变化、计量反例与同提交 CI 复核） | 最新快照；基线 `98832ed`，含四周取舍与交付判断 |
 
 ## 历史 / 归档（记录当时，不代表现状）
 

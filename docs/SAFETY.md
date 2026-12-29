@@ -61,6 +61,18 @@
    `JUNK_RULES` / `JUNK_TEMP_LABELS` 互斥）；`clean.validate` 不接受 `manual-cleanup` 类型，`pathsFromReport` 不会提取
    这些路径。虚拟磁盘建议压缩（`wsl --manage <发行版> --set-sparse true` / `Optimize-VHD -Mode Full` /
    `diskpart compact vdisk`）而非删除。`test/app-cache-rules.js`（2c/4b）守门。
+10. **保留边界与对象级执行校验（A 整改，2026-12-29）**：扫描报告记录 `summary.excludes`；`lib/safety.js` 统一校验
+    路径本身（受保护/云同步/扫描根外/排除保留/只读保留/备份树）与整棵目录子树（任一否决项、符号链接/联接点、
+    读失败或超 50 万项即拒绝整目录并说明原因）。含保留项的祖先目录不整收，引擎改为展开安全叶子；
+    旧报告缺 `summary.excludes`、`roots=[]` 异常报告一律拒绝整目录。MCP/HTTP/CLI/worker 共用同一校验。
+11. **确认绑定实际对象（B 整改）**：清理计划记录每个候选的身份（文件大小+mtime、重复件全量摘要、空目录状态、
+    目录子树签名、回收站快照 keysHash）与 `planId`；执行前重新核验，任何变化（空目录增项、重复件改写、报告替换、
+    回收站增项、无法枚举）零写入拒绝并要求重新预览。游标内嵌 `cutoffMs`；上游候选不再静默截断；
+    部分失败只重试 `failedPaths/retryPaths`。
+12. **收据与空间分列（C 整改）**：逐项记录 `status/reason/recoveryKey` 并写入审计；严格区分 `estBytes`（预估）、
+    `logicalRemovedBytes`（原路径消失的逻辑量）、`recycledConfirmedBytes`（确认移入回收站量）与 `space`
+    （同卷可用空间前后采样差；无法测量为 `unknown`，允许 0/负，不凭成功推算净增）。清空回收站区分
+    noop/部分/失败/未知，不得 0 次执行报成功；审计写入失败必须显式 `auditFailed`。`test/remediation-a/b/c.js` 守门。
 
 ---
 

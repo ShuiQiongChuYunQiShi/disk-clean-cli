@@ -57,4 +57,7 @@ module.exports = [
   'winget-manifest.js',
   'update-release-status.js',
   'exec-summary.js',
+  'remediation-a.js',
+  'remediation-b.js',
+  'remediation-c.js',
 ];

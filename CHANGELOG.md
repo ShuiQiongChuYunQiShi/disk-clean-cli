@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-29 复盘整改（A/B/C 与 F1，`98832ed` 之后未提交工作树）
+
+#### Fixed
+- **A·保留文件保护**：新增 `lib/safety.js` 统一对象级与整子树校验；`summary.excludes` 记录排除/保留前缀，junk-temp 含受保护/排除/只读/联接项的祖先目录不再整收（展开安全叶子，3B+7B=10B 夹具；显式传祖先/保留项拒绝并说明原因）；只读模型/`vhdx`/ProgramData/云同步变体 `OneDrive - <组织>`/备份树（`backup/Users/...`）在垃圾、陈旧大文件、老旧文件、空目录、重复组、显式传参、年龄展开与父目录包裹中统一否决；旧报告缺 `summary.excludes` 拒绝整目录；`roots=[]` 异常报告拒绝。
+- **B·确认对象绑定**：清理计划记录对象身份（文件大小+mtime、重复件全量摘要、空目录状态、目录子树签名、回收站 keysHash）与 `planId`，MCP token/HTTP/worker 执行前复核；空目录增项、重复件被改写（1,100,000B→6B 或同大小不同内容）、报告替换、回收站增项/无法枚举均零写入拒绝并要求重新预览；游标内嵌 `cutoffMs`；分页 499/500/501/1203 精确集合/顺序/无重漏；65 个 `.tmp` 与 501 个空目录不再上游截断；部分失败只重试 `failedPaths/retryPaths`；GUI 批量预览失败即停止、空数组执行被 HTTP 400 拒绝。
+- **C·结果与空间可核对**：逐项 `items`（状态/原因/恢复键）写入返回与审计；`buildRecycleScript` 输出逐项结果；清空回收站区分 noop/2→0 成功/2→1 部分/2→2 或进程失败/枚举失败未知（CLI 不再 0 次执行退出 0，退出码 0/2/1 与 MCP/HTTP 一致）；`estBytes` / `logicalRemovedBytes` / `recycledConfirmedBytes` / `space`（同卷可用空间前后采样差，允许 0/负，无法测量为 `unknown`）分列；父子路径不重复累计；`measurePathBytes` 顶层不可读报不完整；审计写入失败报 `ok:false + auditFailed`。
+- **F1 双语测试**：`age-clean` / `programs-usage` 显式覆盖中英文并保留 `i18n.detect('')` 默认语言选择验证；`DSH_LANG=zh/en` 均通过。
+
+#### Tests / Docs
+- 新增 `test/remediation-a.js`、`test/remediation-b.js`、`test/remediation-c.js`（测试替身 `test/_fake-system-preload.js`）；套件 50→53；`test/gui-e2e.js` 新增批量预览失败不写与部分成功待核对象/空间未知提示用例；既有夹具补 `summary.excludes` 并按分页契约更新 >500 输入断言。
+- 12 组旧行为注入均使目标断言变红，恢复后三套件绿；详情与未证事项见 [docs/REMEDIATION-2026-12-29.md](docs/REMEDIATION-2026-12-29.md)。同步 `docs/SAFETY.md`、`docs/BRANCH-MATRIX.md`、`docs/CAPABILITY-MATRIX.md`、`docs/README.md`。
+
 ## [0.12.0] - 2026-12-28
 
 > **定版准备（仅本地）**：合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0，2026-12-26 至 2026-12-28）。**尚未发布、尚未打 tag**；发布须经人工批准（见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。
