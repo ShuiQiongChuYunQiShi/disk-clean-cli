@@ -34,6 +34,7 @@ const repo = path.join(__dirname, '..');
   // 这里锁住接线，语义由 test/task-runner.js 的 killReadOnlySync 行为断言兜底。
   assert(/killReadOnlySync\(\)/.test(serveSrc), 'serve shutdown 必须用 killReadOnlySync（不得硬杀 mutating）');
   assert(/activeMutatingCount\(\)/.test(serveSrc), 'serve shutdown 必须等待 activeMutatingCount 归零');
+  assert(!/killActiveSync\s*\(/.test(serveSrc), 'serve shutdown 不得对 mutating 调用 killActiveSync（D 整改：超 60 秒继续等待）');
 }
 
 function req(port, pathname, opts) {

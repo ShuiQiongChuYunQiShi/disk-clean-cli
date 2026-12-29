@@ -197,6 +197,110 @@ async function jsonFetch(url, token, method, body) {
       }
     }
 
+    // ============ D-b：关窗查询失败(-1)/超 60 秒不强杀（C# 壳 + serve shutdown）============
+    {
+      const root = path.join(__dirname, '..');
+      const mainForm = fs.readFileSync(path.join(root, 'gui', 'shell', 'MainForm.cs'), 'utf8');
+      const programCs = fs.readFileSync(path.join(root, 'gui', 'shell', 'Program.cs'), 'utf8');
+      const serveSrc = fs.readFileSync(path.join(root, 'lib', 'serve.js'), 'utf8');
+      const queryM = /private int QueryMutating\(\)[\s\S]*?\n    \}/.exec(mainForm);
+      const queryP = /static int QueryMutatingCount\(\)[\s\S]*?\n    \}/.exec(programCs);
+      const waitP = /static void WaitForMutatingTasks\([\s\S]*?\n    \}/.exec(programCs);
+      assert(queryM && /return -1;/.test(queryM[0]) && !/return 0;/.test(queryM[0]), 'MainForm.QueryMutating 查询失败必须返回 -1（未知），不得按 0 处理');
+      assert(queryP && /return -1;/.test(queryP[0]) && !/return 0;/.test(queryP[0]), 'Program.QueryMutatingCount 查询失败必须返回 -1（未知），不得按 0 处理');
+      assert(waitP && /n < 0/.test(waitP[0]) && /continuing to wait/.test(waitP[0]) && !/terminating engine/.test(waitP[0]) && !/AddSeconds\(/.test(waitP[0]),
+        'WaitForMutatingTasks 必须把查询失败当未知继续等待，且不得按固定秒数终止进程树');
+      assert(/FormClosing/.test(mainForm) && !/最长 60 秒/.test(mainForm), '关窗提示不得再承诺“最长 60 秒”');
+      assert(!/killActiveSync\s*\(/.test(serveSrc), 'serve shutdown 不得对 mutating 调用 killActiveSync（必须继续等待）');
+      assert(/continuing to wait \(will not kill mid-write\)/.test(serveSrc), 'serve shutdown 超过 60 秒应告警并继续等待');
+    }
+
+    // ============ D-c：恢复索引（审计轮转后仍可匹配；CLI/MCP/GUI 统一来源）============
+    {
+      const recycleIndex = require('../lib/recycle-index.js');
+      const recyclebin = require('../lib/recyclebin.js');
+      const ledger2 = require('../lib/mcp/ledger.js');
+      const toolsMod2 = require('../lib/mcp/tools.js');
+      const f1 = path.join(base, 'rc1.bin'), f2 = path.join(base, 'rc2.bin');
+      fs.writeFileSync(f1, Buffer.alloc(4, 1)); fs.writeFileSync(f2, Buffer.alloc(6, 2));
+      const rep = { summary: { excludes: [], roots: [base] }, suggestions: [{ type: 'stale-large', estBytes: 10, items: [{ path: f1, bytes: 4 }, { path: f2, bytes: 6 }] }], emptyDirSample: [] };
+      const key1 = 'C:\\$Recycle.Bin\\S-1\\$IKEY1';
+      const key2 = 'C:\\$Recycle.Bin\\S-1\\$IKEY2';
+      const ex = await clean.execute('stale-large', [f1, f2], rep, false, {
+        runPS: function (script) {
+          const mm = /ReadAllText\('([^']+)'/.exec(script);
+          const list = JSON.parse(fs.readFileSync(mm[1].replace(/''/g, "'"), 'utf8'));
+          for (const p of list) { try { fs.rmSync(p, { force: true }); } catch (e) { /* ignore */ } }
+          return { ok: true, out: list.map(function (_, i) { return 'ITEM ' + i + ' OK'; }).join('\n') + '\nOK ' + list.length + '\n', err: '' };
+        },
+        listRecycle: function () { return [{ key: key1, originalPath: f1, size: 4 }, { key: key2, originalPath: f2, size: 6 }]; },
+        statfs: function () { return { avail: 1000 }; },
+        appendAudit: function () { return true; },
+      });
+      assert(ex.ok && ex.executed === 2, 'D-c 前置清理成功：' + JSON.stringify(ex).slice(0, 200));
+      const idx1 = recycleIndex.readIndex();
+      assert(idx1.entries.length === 2 && idx1.entries.some(function (e) { return e.key === key1 && low(e.originalPath) === low(f1); }),
+        '清理成功后应写恢复索引：' + JSON.stringify(idx1));
+      // 模拟审计轮转：清空 audit.jsonl，索引仍在
+      fs.writeFileSync(audit.auditFile(), '');
+      // 1) CLI：用系统替身提供回收站条目，list 仍应匹配到索引项；restore --yes 后索引清除
+      {
+        const cli = path.join(__dirname, '..', 'bin', 'disk-clean.js');
+        const preload = path.join(__dirname, '_fake-system-preload.js');
+        const logF = path.join(base, 'cli-rc.log');
+        const scenF = path.join(base, 'cli-rc-scen.json');
+        fs.writeFileSync(scenF, JSON.stringify({ recycleLists: [[{ key: key1, originalPath: f1, size: 4 }, { key: key2, originalPath: f2, size: 6 }]] }));
+        const env = Object.assign({}, process.env, {
+          NODE_OPTIONS: (process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + ' ' : '') + '--require ' + preload.replace(/[\\]/g, '/'),
+          DSK_FAKE_LOG: logF, DSK_FAKE_SCENARIO: scenF,
+        });
+        const listRun = cp.spawnSync(process.execPath, [cli, 'recycle', 'list'], { encoding: 'utf8', env, timeout: 120000, windowsHide: true });
+        assert(listRun.status === 0 && listRun.stdout.indexOf(key1) >= 0 && listRun.stdout.indexOf(key2) >= 0,
+          'CLI recycle list 审计清空后仍应匹配恢复索引：' + JSON.stringify({ st: listRun.status, out: String(listRun.stdout).slice(0, 300), err: String(listRun.stderr).slice(0, 200) }));
+        const resRun = cp.spawnSync(process.execPath, [cli, 'recycle', 'restore', key1, key2, '--yes'], { encoding: 'utf8', env, timeout: 120000, windowsHide: true });
+        assert(resRun.status === 0, 'CLI recycle restore --yes 应成功：' + JSON.stringify({ st: resRun.status, out: String(resRun.stdout).slice(0, 300), err: String(resRun.stderr).slice(0, 200) }));
+        const idxAfterCli = recycleIndex.readIndex();
+        assert(idxAfterCli.entries.length === 0, 'CLI 恢复成功后索引应清除：' + JSON.stringify(idxAfterCli));
+      }
+      // 2) HTTP + MCP：再次记录索引，清空审计，验证两者匹配与恢复
+      recycleIndex.recordMoved([{ key: key1, originalPath: f1, size: 4 }, { key: key2, originalPath: f2, size: 6 }]);
+      const origList = recyclebin.list;
+      const origRestore = recyclebin.restore;
+      let restoredKeys = [];
+      recyclebin.list = function () { return [{ key: key1, originalPath: f1, size: 4 }, { key: key2, originalPath: f2, size: 6 }]; };
+      recyclebin.restore = function (keys) { restoredKeys = keys.slice(); return keys.map(function (k) { return { key: k, ok: true, restoredTo: low(k) === low(key1) ? f1 : f2 }; }); };
+      let server = null;
+      try {
+        // HTTP
+        const token = 'd-rc-token';
+        server = serve.start({ port: 0, token: token, handleSignals: false });
+        await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
+        const baseUrl = 'http://127.0.0.1:' + server.address().port;
+        const lr = await jsonFetch(baseUrl + '/api/recycle/list', token, 'GET');
+        assert(lr.status === 200 && lr.body.matched === 2, 'HTTP /api/recycle/list 审计清空后应匹配索引 2 项：' + JSON.stringify(lr.body).slice(0, 240));
+        const dr = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: true });
+        assert(dr.status === 200 && dr.body.wouldRestore === 1, 'HTTP restore dry-run 应允许索引 key：' + JSON.stringify(dr.body));
+        const rr = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false });
+        assert(rr.status === 200 && rr.body.restored === 1 && JSON.stringify(restoredKeys) === JSON.stringify([key1]), 'HTTP restore 应成功：' + JSON.stringify(rr.body));
+        const idxMid = recycleIndex.readIndex();
+        assert(idxMid.entries.length === 1 && idxMid.entries[0].key === key2, 'HTTP 恢复后只应移除已恢复项，保留 key2：' + JSON.stringify(idxMid));
+        // MCP
+        const tool = toolsMod2.tools().find(function (t) { return t.name === 'disk_recycle'; });
+        const sess = { id: 'd-rc-mcp', tokens: new Map() };
+        ledger2.add(sess, [key2]);
+        const ml = await tool.handler({ cmd: 'list' }, { session: sess });
+        assert(ml.ok && ml.toolMatched === 1 && ml.items[0].key === key2, 'MCP list 审计清空后应匹配索引 key2：' + JSON.stringify(ml).slice(0, 220));
+        const mr = await tool.handler({ cmd: 'restore', keys: [key2], confirm: true }, { session: sess });
+        assert(mr.ok === true && mr.restored === 1, 'MCP restore 应允许并恢复索引 key2：' + JSON.stringify(mr).slice(0, 220));
+        const idxEnd = recycleIndex.readIndex();
+        assert(idxEnd.entries.length === 0, 'MCP 恢复后索引应清空：' + JSON.stringify(idxEnd));
+      } finally {
+        recyclebin.list = origList;
+        recyclebin.restore = origRestore;
+        if (server) await new Promise(function (r) { server.close(function () { r(); }); });
+      }
+    }
+
     // ============ 回收站脚本真实 PowerShell 解析回归（不存在路径，不删任何文件）============
     {
       const f = path.join(base, 'ps-paths.json');
@@ -209,7 +313,7 @@ async function jsonFetch(url, token, method, body) {
         '真实 PowerShell 应解析 2 条路径并逐项报告（旧脚本会报路径格式错误）：status=' + pr.status + ' out=' + String(pr.stdout || '').slice(0, 200));
     }
 
-    console.log('PASS remediation-d.js（D-a：快捷方式期望数/超时、映射保留与重试、整理/快捷方式 map 失败、硬链接告警 worker/HTTP/MCP、PS 数组解析）');
+    console.log('PASS remediation-d.js（D-a：快捷方式期望数/超时、映射保留与重试、整理/快捷方式 map 失败、硬链接告警；D-b：查询失败未知/不强杀/继续等待；D-c：恢复索引三端匹配与清除；PS 数组解析）');
   } finally {
     rmrf(base);
   }

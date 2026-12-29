@@ -156,33 +156,57 @@ static class Program
 
     static int QueryMutatingCount()
     {
+        // D 整改：查询失败/HTTP 失败返回 -1（未知），不再按 0 处理。
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{Port}/api/tasks/active");
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
             using var resp = Http.Send(req);
-            if (!resp.IsSuccessStatusCode) return 0;
+            if (!resp.IsSuccessStatusCode) return -1;
             var text = new StreamReader(resp.Content.ReadAsStream()).ReadToEnd();
             using var doc = JsonDocument.Parse(text);
             if (doc.RootElement.TryGetProperty("mutating", out var m)) return m.GetInt32();
-            return 0;
+            return -1;
         }
-        catch { return 0; }
+        catch { return -1; }
     }
 
     // A clean/organize/hardlink child process may still be writing. Wait for it to finish
-    // (bounded) instead of terminating the whole tree immediately.
-    static void WaitForMutatingTasks(int maxSeconds)
+    // instead of terminating the whole tree immediately.
+    // D 整改：warnAfterSeconds 只是“超过后开始告警”的阈值，不是强杀期限；查询失败(-1)也不当作 0，
+    // 继续等待到 active 归零或 engine 自身退出，避免长写任务在映射/审计写完前被杀。
+    static void WaitForMutatingTasks(int warnAfterSeconds)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(maxSeconds);
-        while (DateTime.UtcNow < deadline)
+        var started = DateTime.UtcNow;
+        var warned = false;
+        var unknown = 0;
+        while (true)
         {
+            if (EngineProc == null || EngineProc.HasExited)
+            {
+                Log("engine already exited while waiting for mutating tasks");
+                return;
+            }
             var n = QueryMutatingCount();
-            if (n == 0) return;
-            Log("waiting mutating tasks: " + n);
+            if (n < 0)
+            {
+                unknown++;
+                if (unknown == 1 || unknown % 20 == 0) Log("WARN cannot query mutating tasks (attempt " + unknown + "); continuing to wait");
+            }
+            else
+            {
+                if (unknown > 0) Log("mutating query recovered after " + unknown + " failed attempts");
+                unknown = 0;
+                if (n == 0) return;
+                Log("waiting mutating tasks: " + n);
+            }
+            if (!warned && (DateTime.UtcNow - started).TotalSeconds >= warnAfterSeconds)
+            {
+                warned = true;
+                Log("WARN mutating tasks still active after " + warnAfterSeconds + "s; continuing to wait (will not kill mid-write)");
+            }
             Thread.Sleep(300);
         }
-        Log("WARN mutating tasks still active after " + maxSeconds + "s; terminating engine");
     }
 
     static void KillEngine()

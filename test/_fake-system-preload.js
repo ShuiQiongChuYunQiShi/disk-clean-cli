@@ -46,7 +46,17 @@ function recycleList() {  const seq = Array.isArray(scenario.recycleLists) ? sce
 const origLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (/(?:^|[\\/])recyclebin\.js$/i.test(String(request || ''))) {
-    return { list: recycleList, restore: function () { return []; } };
+    return {
+      list: recycleList,
+      restore: function (keys) {
+        append({ op: 'recycleRestore', keys: keys });
+        if (scenario.restoreFail) return (keys || []).map(function (k) { return { key: k, ok: false, error: '模拟恢复失败' }; });
+        return (keys || []).map(function (k) {
+          const to = (scenario.restoreMap && scenario.restoreMap[k]) || ('C:\\restored-' + String(k).replace(/[^A-Za-z0-9._-]/g, '_'));
+          return { key: k, ok: true, restoredTo: to };
+        });
+      },
+    };
   }
   return origLoad.apply(this, arguments);
 };

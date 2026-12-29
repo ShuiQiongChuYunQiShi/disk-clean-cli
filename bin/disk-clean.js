@@ -23,6 +23,7 @@ const odditiesLib = require('../lib/oddities.js');
 const restoreLib = require('../lib/restore.js');
 const i18nLib = require('../lib/i18n.js');
 const guard = require('../lib/guard.js');
+const recycleIndex = require('../lib/recycle-index.js');
 const drivesLib = require('../lib/drives.js');
 const { parseOpts, hasFlag, hasYes, hasDryRun } = require('../lib/cli-args.js');
 const { fmtBytes } = require('../lib/format.js');
@@ -684,11 +685,7 @@ async function cmdRecycle(o) {
   const recyclebin = require('../lib/recyclebin.js');
   const sub = o._[0] || 'list';
   const all = recyclebin.list();
-  const toolPaths = new Set();
-  for (const e of audit.readAudit()) {
-    if (e && Array.isArray(e.paths)) for (const p of e.paths) toolPaths.add(guard.canonKey(p));
-  }
-  const matched = all.filter(function (x) { return toolPaths.has(guard.canonKey(x.originalPath)); });
+  const matched = recycleIndex.matchToolCleaned(all);
   if (sub === 'list') {
     if (matched.length === 0) {
       console.log(col(C.gray, L('（回收站中没有本工具清理过的可恢复项{n}）', { n: all.length ? L('；回收站共 {n} 项，但未匹配到本工具审计记录', { n: all.length }) : '' })));
@@ -716,6 +713,7 @@ async function cmdRecycle(o) {
       return 0;
     }
     const results = recyclebin.restore(keys);
+    recycleIndex.forgetRestored(results);
     const okResults = results.filter(function (r) { return r.ok; });
     audit.appendAudit({
       ts: new Date().toISOString(), type: 'recycle-restore', action: 'recycle-restore',
