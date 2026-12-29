@@ -23,7 +23,7 @@
 - **定向快速垃圾扫描**：`scan <根> --quick` / `disk_scan quick:true` 按规则锚点枚举现存垃圾根并只遍历这些目录（`quick:true` + `quickScope`）；清理仍走白名单/guard/token/回收站。
 - **MFT 正确性、边界与性能**：USA fixup（351GB vs 485GB 与 743 万条 mismatch 根因）、ATTRIBUTE_LIST 扩展 extent、缓存格式 v2、盘符统一 `C:`、`zeroReads` 告警、512 字节簇显式拒绝、属性头/len 越界保护、路径缓存 + 目录逆序聚合（4 万记录 43.2→26.3 ms）。
 - **其它性能**：walk 去掉每目录 realpath；`staleFiles` 收集即按阈值过滤；程序证据 24h 落盘缓存（`--refresh` 强刷）。
-- **治理与文档**：CI 兼容矩阵 Node 18/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
+- **治理与文档**：CI 兼容矩阵 Node 18.15.0/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
 
 > 当前最新已发布版本仍为 **v0.11.0**（2026-12-26）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md)。
 

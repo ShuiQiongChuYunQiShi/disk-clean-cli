@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 每次发布前 | 发布状态机与渠道 | `node scripts/dev.js doctor`；`docs/RELEASE-STATUS.json` | `currentVersion`、GitHub/npm/WinGet 状态与 README/指南一致；渠道滞后保持如实标注 |
 | 每次发布前 | 门禁全绿 | `npm run check`；`node test/all.js`；`npm run coverage:check`；`node scripts/dev.js verify` | 任一失败不发布；失败原因按"类"修复并补回归 |
-| 每次发布前 | CI 兼容矩阵（Node 18/20/22） | GitHub Actions `build` + `compat` job；本地可用 Node 18/20/22 分别跑 `node test/all.js` | 三版本语法 + 全量测试必须通过；`engines.node >= 18.15` 与矩阵一致（v0.23 起有 CI 实测） |
+| 每次发布前 | CI 兼容矩阵（Node 18.15.0/20/22） | GitHub Actions `build` + `compat` job；本地可用 Node 18/20/22 分别跑 `node test/all.js` | 三版本语法 + 全量测试必须通过；`engines.node >= 18.15` 与矩阵一致（v0.23 起有 CI 实测） |
 | 每次发布前 | 文档一致性 | `node test/docs-consistency.js` | 套件清单、命令/脚本引用、配置项、状态块、链接全部通过 |
 | 每月 | CI 健康 | `gh run list --limit 20`；GitHub Actions | 连续失败或长期跳过（如真实回收站步骤）要查明原因，不靠重跑掩盖 |
 | 每月 | 依赖与供应链告警 | GitHub Dependabot / CodeQL / zizmor 告警（仓库 Security 页与工作流结果） | 运行期依赖白名单不变（仅 `jpeg-js`、`pngjs`）；告警逐条处置或记录理由 |

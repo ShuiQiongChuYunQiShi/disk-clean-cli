@@ -195,7 +195,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 20, 22]
+        # F2：精确测 engines.node 下限 18.15.0（其余 20/22），不再只测 18 最新小版本。
+        node-version: [18.15.0, 20, 22]
     permissions:
       contents: read
     steps:

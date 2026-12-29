@@ -24,7 +24,7 @@
 - **Rule pack + read-only manual list:** Playwright / pip / PyTorch cache roots (position-anchored) join the cleanable junk rules; Ollama / HuggingFace / LM Studio model caches, WSL/Docker `.vhdx` disks and ProgramData update packages are reported in a read-only `manual-cleanup` list and never enter any clean type.
 - **Quick junk scan:** `scan <root> --quick` / `disk_scan quick:true` enumerates existing junk roots by rule anchors and walks only those (`quick:true`, `quickScope`); cleanup still goes through the same whitelist/guard/token gates.
 - **MFT correctness, boundaries and speed:** USA fixup (root cause of the 351 GB vs 485 GB mismatch), ATTRIBUTE_LIST DATA extents, cache format v2, canonical `C:` drive key, `zeroReads` warnings, explicit rejection of 512-byte clusters, attribute-bound guards, cached ancestor paths + reverse directory aggregation (40k records 43.2 → 26.3 ms).
-- **Governance:** CI compatibility matrix Node 18/20/22, structured docs gates, recursive test discovery, coverage thresholds for release scripts and raw coverage summary archived in `docs/`.
+- **Governance:** CI compatibility matrix Node 18.15.0/20/22, structured docs gates, recursive test discovery, coverage thresholds for release scripts and raw coverage summary archived in `docs/`.
 
 > The latest published Release is still **v0.11.0** (2026-12-26); the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md).
 

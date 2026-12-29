@@ -220,11 +220,11 @@ assert(pkg.scripts.test && /test\/all\.js/.test(pkg.scripts.test), 'package.json
     'build job 不应单独跑 test/all.js（coverage:check 已运行全量测试并带阈值判定，重复运行浪费 CI 时间）');
   assert(/node-version:\s*22/.test(buildJobText), 'build job 仍应使用 Node 22（覆盖率/构建基准）');
 
-  // v0.23（M4）：兼容矩阵 job（Node 18 / 20 / 22）——engines >=18.15 此前从未在 CI 实测。
+  // v0.23（M4）→ F2：兼容矩阵 job（Node 18.15.0 / 20 / 22）——精确覆盖 engines >=18.15 下限。
   const compatText = sliceJob(buildCode, 'compat');
-  assert(compatText, 'build.yml 缺少 compat 兼容矩阵 job（Node 18/20/22）');
-  assert(/strategy:\s*\n(?:[ \t]+.*\n)*?[ \t]+matrix:\s*\n(?:[ \t]+.*\n)*?[ \t]+node-version:\s*\[18,\s*20,\s*22\]/.test(compatText),
-    'compat job 的 matrix.node-version 必须为 [18, 20, 22]（与 engines >=18.15 对应）');
+  assert(compatText, 'build.yml 缺少 compat 兼容矩阵 job（Node 18.15.0/20/22）');
+  assert(/strategy:\s*\n(?:[ \t]+.*\n)*?[ \t]+matrix:\s*\n(?:[ \t]+.*\n)*?[ \t]+node-version:\s*\[18\.15\.0,\s*20,\s*22\]/.test(compatText),
+    'compat job 的 matrix.node-version 必须为 [18.15.0, 20, 22]（精确覆盖 engines >=18.15 下限）');
   assert(/fetch-depth:\s*0/.test(compatText),
     'compat job 的 checkout 需要 fetch-depth: 0（docs-consistency 的 CHANGELOG 覆盖门禁需要 tag 与历史）');
   assert(/run:\s*node scripts\/check-syntax\.js/.test(compatText), 'compat job 应跑语法检查');
