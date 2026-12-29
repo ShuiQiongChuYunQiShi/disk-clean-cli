@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-30 D-a 收口（`82a534f`）
+
+#### Fixed
+- **快捷方式恢复期望数与超时**：`restoreShortcuts` 逐条输出 `RESTORE i OK/FAIL` 并返回 `expected/items/failed`；`organize.rollback` 比较期望数，部分/全部失败时 `partial:true`、审计 `partial`、失败快捷方式保留在待办映射可重试（`items=[]` 时只重试快捷方式）；`runPS` 的 `execFileSync` 加 120s 超时。
+- **硬链接回滚映射告警**：worker 收集 `dedup.js` 的 `x.warning` 并返回 `warnings/mapWriteFailed`；MCP `disk_dedup`、HTTP `/api/dedup`、CLI `dedup` 透出告警且不宣称可完整回滚。
+- **整理映射写入失败**：`engine --organize` 不再吞掉 `writeFileAtomic` 异常，返回 `mapWriteError`；`organize.apply` 标 `partial:true` + `mapWarning` 并写审计 `partial`；`fix-shortcuts` 同样透出 `mapWarning`。
+- **回收站脚本 PowerShell 5.1 数组解析**：`buildRecycleScript` / `restoreShortcuts` 改为先赋值 `ConvertFrom-Json` 结果再 `@($parsed)` 展平，修复 CI 真实 MCP E2E 暴露的嵌套数组路径错误（`test/remediation-d.js` 用不存在路径做无副作用 PowerShell 回归）。
+
+#### Tests
+- 新增 `test/remediation-d.js`（注册套件数 54）；D-a 6 组旧行为注入均变红，恢复后绿。
+
 ### 2026-12-29 复盘整改（A/B/C 与 F1，`86bf5e1` / F1 `4682e11`；基线 `98832ed`）
 
 #### Fixed
