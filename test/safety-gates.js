@@ -293,7 +293,12 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     assert(toolsMod.canonKey === guard.canonKey, 'A7 tools.js 的 canonKey 必须是 guard 的同一函数引用');
     {
       const serveSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'serve.js'), 'utf8');
-      assert(/guard\.canonKey\(/.test(serveSrc), 'A7 serve.js 回收站匹配应使用 guard.canonKey');
+      const idxSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'recycle-index.js'), 'utf8');
+      // D-c：匹配逻辑收敛到 lib/recycle-index.js（内部用 guard.canonKey）；serve 必须委托它，
+      // 且不得自己写裸 toLowerCase 匹配。任一侧退回旧实现，这里都会红。
+      assert((/guard\.canonKey\(/.test(serveSrc) && /guard\.canonKey\(/.test(idxSrc)) ||
+        (/recycleIndex\.matchToolCleaned\(/.test(serveSrc) && /guard\.canonKey\(/.test(idxSrc)),
+        'A7 serve.js 回收站匹配必须经 guard.canonKey（直接使用或经 recycle-index.matchToolCleaned）');
       assert(!/toolPaths\.add\(String\(p\)\.toLowerCase\(\)\)/.test(serveSrc), 'A7 serve.js 不应残留裸 toLowerCase 匹配');
     }
     n++;
