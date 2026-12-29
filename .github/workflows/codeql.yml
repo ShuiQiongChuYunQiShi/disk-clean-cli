@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # 本项目是纯 JS（无 TS），javascript-typescript 这一条即可覆盖。
           languages: javascript-typescript
@@ -55,6 +55,6 @@ jobs:
       # （CodeQL 对解释型语言不需要构建产物。）
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:javascript-typescript
