@@ -43,6 +43,15 @@
     box.innerHTML = '';
     var hist = isHistorical();
     if (hist) box.appendChild(el('div', 'notice', t('rep.historicalDisabled')));
+    if (rep.quick && rep.quickScope) {
+      var qs = rep.quickScope;
+      var qmsg = t('rep.quickScopeNote', { input: qs.inputRoot || '—', roots: qs.rootsFound || 0, profiles: qs.profiles || 0 });
+      if (qs.rootsFiltered) qmsg += t('rep.quickFilteredNote', { n: qs.rootsFiltered });
+      if (qs.browserProfilesTruncated) qmsg += t('rep.quickBrowserTruncatedNote', { n: qs.browserProfilesTruncated });
+      if (qs.truncated) qmsg += t('rep.quickTruncatedNote');
+      var qn = el('div', 'notice'); qn.id = 'quickScopeNotice'; qn.textContent = qmsg;
+      box.appendChild(qn);
+    }
     box.appendChild(el('div', 'notice', t('rep.cleanHint')));
 
     var defs = [

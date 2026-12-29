@@ -48,6 +48,8 @@ async function main() {
     const report = {
       generatedAt: new Date().toISOString(),
       elapsedMs: 1234,
+      quick: true,
+      quickScope: { inputRoot: 'D:\\', rootsFound: 3, profiles: 1, rootsFiltered: 1, browserProfilesTruncated: 1, truncated: true },
       summary: { excludes: [], roots: [fixtureRoot], totalFiles: 42, totalDirs: 7, totalBytes: 123456789, emptyDirs: 2 },
       category: [{ label: '文档', bytes: 50000000 }, { label: '其他', bytes: 73456789 }],
       timeBuckets: { modified: { '2024': 123456, '2025': 234567 } },
@@ -282,6 +284,12 @@ async function main() {
     assert(await page.exists('#execSummaryCard'), '扫描完成后应显示可执行摘要（status 响应带 execSummary）');
     assert((await page.text('#execSummaryCard')).indexOf('清理临时与缓存文件') >= 0,
       '扫描完成后的摘要应来自 /api/scan/status 的 execSummary（P1-2）');
+    // E 整改：quick 报告必须在清理中心显示扫描范围与截断告警（不能只看根列表）
+    await page.click('#rtabBtn-clean');
+    await page.waitFor('!!document.getElementById("quickScopeNotice")', 5000, 'quickScopeNotice rendered');
+    const qnText = await page.text('#quickScopeNotice');
+    assert(qnText.indexOf('定向快速扫描') >= 0 && qnText.indexOf('D:\\') >= 0 && qnText.indexOf('过滤 1 个根') >= 0 && qnText.indexOf('不完整') >= 0,
+      'GUI 清理中心应显示 quickScope 范围/过滤/截断告警：' + qnText.slice(0, 300));
 
     // ---- 4. 清理确认 + 回收站不可逆确认门禁 ----
     await page.click('#rtabBtn-clean');

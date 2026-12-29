@@ -249,6 +249,11 @@ async function cmdScan(o) {
       n: rep.quickScope.rootsFound || (Array.isArray(s.roots) ? s.roots.length : 0),
       p: rep.quickScope.profiles || 0,
     })));
+    if (rep.quickScope.browserProfilesTruncated || rep.quickScope.truncated) {
+      console.log(col(C.yellow, '  ⚠ ' + L('快速扫描范围可能不完整（浏览器 profile 截断 {b} 处，结果截断={t}）', {
+        b: rep.quickScope.browserProfilesTruncated || 0, t: rep.quickScope.truncated === true,
+      })));
+    }
   }
   // T2：报告是全局单例，会一直被下一次扫描覆盖。把生成时间打在输出里，
   // 用户才可能意识到自己手里这份是新是旧（clean/organize 的候选就取自"最近报告"）。
@@ -398,6 +403,17 @@ async function cmdReport(o) {
     console.log('  ' + L('生成时间') + ' : ' + col(C.yellow, L('未知（该报告未记录生成时间）')));
   }
   console.log('  ' + L('根目录') + '   : ' + (s.roots || []).join(', '));
+  if (rep.quick && rep.quickScope) {
+    console.log(col(C.gray, '  ' + L('定向范围：{n} 个垃圾根（{p} 个用户 profile）', {
+      n: rep.quickScope.rootsFound || (Array.isArray(s.roots) ? s.roots.length : 0),
+      p: rep.quickScope.profiles || 0,
+    })));
+    if (rep.quickScope.browserProfilesTruncated || rep.quickScope.truncated) {
+      console.log(col(C.yellow, '  ⚠ ' + L('快速扫描范围可能不完整（浏览器 profile 截断 {b} 处，结果截断={t}）', {
+        b: rep.quickScope.browserProfilesTruncated || 0, t: rep.quickScope.truncated === true,
+      })));
+    }
+  }
   console.log('  ' + L('总大小') + '   : ' + col(C.bold, fmtBytes(s.totalBytes)) + '  ' + L('文件') + ': ' + (s.totalFiles || 0) + '  ' + L('目录') + ': ' + (s.totalDirs || 0));
   if (rep.category && rep.category.length) {
     console.log(col(C.cyan, L('── 类别分布 ──')));
