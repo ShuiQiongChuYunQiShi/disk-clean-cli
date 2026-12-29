@@ -799,13 +799,17 @@ async function cmdDedup(o) {
       }
       return 0;
     }
-    let ok = 0, failN = 0, refusedN = 0;
+    let ok = 0, failN = 0, refusedN = 0, mapWriteFailed = 0;
     const victims = [];
+    const mapWarnings = [];
     // 逐组落盘回滚记录（含真实 keep/size）：中途崩溃时已完成组仍可回滚，
     // 回滚也能从保留副本复制而不是退化为流式复制。
     dedupLib.hardlinkGroupsPersisting(r.groups, function (rr) {
       for (const x of rr) {
-        if (x.action === 'hardlink') { ok++; victims.push(x.to); }
+        if (x.action === 'hardlink') {
+          ok++; victims.push(x.to);
+          if (x.warning) { mapWriteFailed++; mapWarnings.push({ path: x.to, warning: x.warning }); }
+        }
         else if (x.action === 'refused') { refusedN++; if (refusedN <= 5) console.log(col(C.yellow, '  ⊘ ' + x.to + ': ' + (x.error || ''))); }
         else if (x.action === 'fail') { failN++; console.log(col(C.yellow, '  ✗ ' + x.to + ': ' + (x.error || ''))); }
       }
@@ -813,13 +817,18 @@ async function cmdDedup(o) {
     audit.appendAudit({
       ts: new Date().toISOString(), type: 'dedup', action: 'hardlink',
       paths: victims.slice(0, 200), executed: ok, freedBytes: r.totalSaveBytes,
-      result: ok ? ((failN || refusedN) ? 'partial' : 'ok') : 'error'
+      result: ok ? ((failN || refusedN || mapWriteFailed) ? 'partial' : 'ok') : 'error',
+      ...(mapWriteFailed ? { detail: L('硬链接回滚映射写入失败：{n} 项', { n: mapWriteFailed }) } : {}),
     });
     console.log(col(C.green, '✔ ' + L('硬链接合并完成: 成功 {ok}，失败 {fail}，被拒绝 {refused}，释放约 {bytes}', { ok: ok, fail: failN, refused: refusedN, bytes: fmtBytes(r.totalSaveBytes) })));
     if (refusedN > 5) console.log(col(C.gray, L('  （以上仅显示前 5 条拒绝明细，共 {n} 条）', { n: refusedN })));
-    if (ok > 0) console.log(col(C.gray, '  ' + L('回滚: disk-clean dedup rollback --yes')));
-    // 部分完成：有失败/拒绝项时不能返回成功退出码。
-    if (failN || refusedN) return 2;
+    if (mapWriteFailed) {
+      console.log(col(C.yellow, '  ⚠ ' + L('硬链接回滚映射写入失败 {n} 项：无法完整回滚，请检查状态目录权限/磁盘', { n: mapWriteFailed })));
+      for (const w of mapWarnings.slice(0, 5)) console.log(col(C.gray, '    · ' + w.path));
+    }
+    if (ok > 0 && !mapWriteFailed) console.log(col(C.gray, '  ' + L('回滚: disk-clean dedup rollback --yes')));
+    // 部分完成或映射失败：有失败/拒绝/无法回滚项时不能返回成功退出码。
+    if (failN || refusedN || mapWriteFailed) return 2;
   }
   return 0;
 }
