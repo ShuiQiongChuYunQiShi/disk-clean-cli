@@ -415,6 +415,43 @@ async function jsonFetch(url, token, method, body) {
       }
     }
 
+    // ============ 性能回归：多扫描根（quick 35 根）不得每文件重复 realpath 所有根 ============
+    {
+      const pRoots = [];
+      const pFiles = [];
+      for (let i = 0; i < 6; i++) {
+        const rd = path.join(tmp, 'perf-roots', 'r' + i);
+        fs.mkdirSync(rd, { recursive: true });
+        pRoots.push(rd);
+        for (let j = 0; j < 10; j++) {
+          const f = path.join(rd, 'f' + j + '.tmp');
+          fs.writeFileSync(f, 'x');
+          pFiles.push(f);
+        }
+      }
+      const pCtx = safety.makeContext({ roots: pRoots, excludes: [] });
+      // 统计真实 realpath 调用次数（guard.canonKey 内部调用 fs.realpathSync.native）
+      const origNative = fs.realpathSync.native;
+      let realCalls = 0;
+      try {
+        fs.realpathSync.native = function (p) { realCalls++; return origNative(p); };
+        for (const f of pFiles) {
+          const d = safety.checkPath(f, pCtx, true);
+          assert(!d.denied, '性能夹具路径应通过安全校验：' + f + ' -> ' + JSON.stringify(d));
+        }
+        const perFile = realCalls;
+        // 旧实现：checkPath 每文件调用 guard.checkDestructivePath → roots.map(canonKey) + 自身 realpath
+        // = 每文件 7 次（6 根 + 自身）；新实现：根在 makeContext 预计算，每文件仅自身 1 次
+        assert(perFile <= pFiles.length * 2, 'checkPath 不得对每个文件重复 realpath 全部扫描根：realpath=' + perFile + ' files=' + pFiles.length + ' roots=' + pRoots.length);
+        realCalls = 0;
+        const info = safety.inspectDirectory(pRoots[0], pCtx);
+        assert(info.safe && info.files === 10, 'inspectDirectory 性能夹具应完整通过：' + JSON.stringify(info));
+        assert(realCalls <= 10 * 3 + 2, 'inspectDirectory 每文件也不得重复 realpath 全部扫描根：' + realCalls);
+      } finally {
+        fs.realpathSync.native = origNative;
+      }
+    }
+
     console.log('PASS remediation-a.js（保留文件保护：A1/A2/旧报告/只读/云/ProgramData/备份树/联接/年龄展开/四入口）');
   } finally {
     rmrf(tmp);
