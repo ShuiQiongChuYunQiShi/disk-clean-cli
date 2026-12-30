@@ -62,4 +62,5 @@ module.exports = [
   'remediation-c.js',
   'remediation-d.js',
   'remediation-e.js',
+  'remediation-f.js',
 ];

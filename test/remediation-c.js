@@ -322,14 +322,20 @@ async function jsonFetch(url, token, method, body) {
       }
       {
         const fx = makeCliFiles('n-success');
-        const r = runCliFake(['clean', 'stale-large', '--yes', '--report', fx.repFile], { removePaths: true, statfsSeq: [100000, 100000] }, path.join(cliTmp, 'n1.jsonl'), preload);
+        const r = runCliFake(['clean', 'stale-large', '--yes', '--report', fx.repFile], {
+          removePaths: true, statfsSeq: [100000, 100000],
+          recycleLists: [[{ key: 'C:\\$Recycle.Bin\\S-1-5-21\\$In1.bin', originalPath: fx.f1, size: 4 }, { key: 'C:\\$Recycle.Bin\\S-1-5-21\\$In2.bin', originalPath: fx.f2, size: 8 }]],
+        }, path.join(cliTmp, 'n1.jsonl'), preload);
         assert(r.status === 0 && /已移入回收站 2\/2/.test(r.out) && /原路径逻辑大小减少约 12/.test(r.out) && /卷可用空间变化/.test(r.out),
           'CLI 普通成功应 exit 0 且分列逻辑量与卷变化：' + JSON.stringify({ st: r.status, out: r.out.slice(0, 400) }));
         assert(!fs.existsSync(fx.f1) && !fs.existsSync(fx.f2), 'CLI 替身已移走两份夹具');
       }
       {
         const fx = makeCliFiles('n-partial');
-        const r = runCliFake(['clean', 'stale-large', '--yes', '--report', fx.repFile], { removePaths: true, failIndexes: [1], statfsSeq: [100000, 95000] }, path.join(cliTmp, 'n2.jsonl'), preload);
+        const r = runCliFake(['clean', 'stale-large', '--yes', '--report', fx.repFile], {
+          removePaths: true, failIndexes: [1], statfsSeq: [100000, 95000],
+          recycleLists: [[{ key: 'C:\\$Recycle.Bin\\S-1-5-21\\$Ip1.bin', originalPath: fx.f1, size: 4 }]],
+        }, path.join(cliTmp, 'n2.jsonl'), preload);
         assert(r.status === 2, 'CLI 普通 1/2 应 exit 2：' + JSON.stringify({ st: r.status, out: r.out.slice(0, 300), err: r.err.slice(0, 200) }));
         assert(r.out.indexOf(fx.f2) >= 0 && /待核|未全部完成/.test(r.out), 'CLI 部分失败应输出失败对象：' + r.out.slice(0, 400));
       }

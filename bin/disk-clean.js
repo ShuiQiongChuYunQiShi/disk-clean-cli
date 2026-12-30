@@ -635,7 +635,7 @@ async function cmdClean(o) {
   }
   let page = fullPlan;
   const total = fullPlan.totalCount || fullPlan.paths.length;
-  let done = 0, freed = 0, batches = 0, anyPartial = false, batchTotal = 0, incomplete = false;
+  let done = 0, freed = 0, batches = 0, anyPartial = false, batchTotal = 0, incomplete = false, anyUnverified = false;
   const allFailed = [];
   let spaceMeasured = null, spaceDelta = 0, spaceUnknown = false;
   while (page && page.paths.length) {
@@ -649,6 +649,7 @@ async function cmdClean(o) {
     freed += r.logicalRemovedBytes !== undefined ? r.logicalRemovedBytes : (r.freedBytes || 0);
     batchTotal += r.total || page.paths.length;
     if (r.partial) anyPartial = true;
+    if (r.recoveryUnverified) anyUnverified = true;
     if (r.freedBytesPartial) incomplete = true;
     if (Array.isArray(r.failedPaths)) for (const p of r.failedPaths) allFailed.push(p);
     if (r.space && r.space.status === 'measured' && typeof r.space.deltaBytes === 'number') {
@@ -680,14 +681,23 @@ async function cmdClean(o) {
   if (incomplete) console.log(col(C.yellow, '⚠ ' + L('部分路径大小无法完整测量，原路径逻辑大小可能不完整（freedBytesPartial）')));
   if (anyPartial) {
     // 部分成功必须以非 0 退出码上报：脚本和用户都不该把它当成全部完成。
-    console.log(col(C.yellow, '⚠ ' + L('已移入回收站 {exec}/{tot} 项；其余 {fail} 项失败（可能被占用或权限不足），未全部完成',
-      { exec: done, tot: batchTotal, fail: batchTotal - done }) +
+    console.log(col(C.yellow, '⚠ ' + (anyUnverified
+      ? L('已执行 {exec}/{tot} 项，但无法确认已移入回收站（可能已永久删除）；其余 {fail} 项失败（可能被占用或权限不足），未全部完成',
+        { exec: done, tot: batchTotal, fail: batchTotal - done })
+      : L('已移入回收站 {exec}/{tot} 项；其余 {fail} 项失败（可能被占用或权限不足），未全部完成',
+        { exec: done, tot: batchTotal, fail: batchTotal - done })) +
       L('；原路径逻辑大小减少约 {bytes}', { bytes: fmtBytes(freed) }) + spaceText));
+    if (anyUnverified) console.log(col(C.yellow, '⚠ ' + L('无法确认已移入回收站（可能已永久删除；recoveryKey 缺失）')));
     if (allFailed.length) {
       console.log(col(C.yellow, L('待核/可重试项（只对失败项重新预览后重试）{n} 项：', { n: allFailed.length })));
       for (const p of allFailed.slice(0, 20)) console.log('    ' + p);
       if (allFailed.length > 20) console.log(col(C.gray, L('    … 其余 {n} 项见审计日志', { n: allFailed.length - 20 })));
     }
+    return 2;
+  }
+  if (anyUnverified) {
+    console.log(col(C.yellow, '⚠ ' + L('无法确认已移入回收站（可能已永久删除）：{exec}/{tot} 项；recoveryKey 缺失', { exec: done, tot: batchTotal }) +
+      L('；原路径逻辑大小减少约 {bytes}', { bytes: fmtBytes(freed) }) + spaceText));
     return 2;
   }
   console.log(col(C.green, '✔ ' + L('已移入回收站 {exec}/{tot} 项', { exec: done, tot: batchTotal }) +
@@ -1032,6 +1042,7 @@ async function cmdOddities(o) {
   const r = odditiesLib.scan(roots, {
     maxItems: o.values['max-items'] !== undefined ? Number(o.values['max-items']) : undefined,
     maxFiles: o.values['max-files'] !== undefined ? Number(o.values['max-files']) : undefined,
+    maxMs: o.values['max-ms'] !== undefined ? Number(o.values['max-ms']) : undefined,
     minAgeDays: o.values['min-age-days'] !== undefined ? Number(o.values['min-age-days']) : undefined,
   });
   if (!r.ok) return fail(r.error);
@@ -1050,7 +1061,8 @@ async function cmdOddities(o) {
     for (const it of list.slice(0, 20)) console.log('  · ' + line(it));
     if (list.length > 20) console.log(col(C.gray, L('  … 共 {n} 条（--max-items 调整上限，--json 查看全部）', { n: list.length })));
   }
-  if (r.truncated) console.log(col(C.yellow, '\n  ⚠ ' + L('结果达到上限被截断（--max-items / --max-files 可调大）')));
+  if (r.timedOut) console.log(col(C.yellow, '\n  ⚠ ' + L('达到时间预算提前停止，结果不完整（--max-ms 可调大）')));
+  else if (r.truncated) console.log(col(C.yellow, '\n  ⚠ ' + L('结果达到上限被截断（--max-items / --max-files 可调大）')));
   console.log(col(C.gray, '\n' + L('注：') + r.note));
   return 0;
 }

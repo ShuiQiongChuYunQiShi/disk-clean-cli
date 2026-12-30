@@ -80,6 +80,12 @@
     （锁 + 原子写），CLI/MCP/HTTP 的 `recycle list/restore` 统一从审计 + 索引并集匹配（排除恢复审计反污染），
     审计轮转后仍可恢复；快捷方式恢复逐条核对期望数，部分失败 `partial:true` 并保留待办映射；
     硬链接/整理映射写入失败显式返回告警而非静默。`test/remediation-d.js` 守门。
+15. **回收站范围与未验证诚实（2026-12-30 真机发现）**：普通清理在真实/可映射路径下若 `moved` 项拿不到
+    `recoveryKey`（如非交互 Session 0 下 Shell 退化永久删除），结果与审计标 `recoveryUnverified:true`，
+    CLI 退出 2、MCP/HTTP 报未验证，不再声称“已移入回收站”；`snapshotRecycle` 只统计当前用户 SID
+    （无 sid 条目兼容 Shell fallback/测试替身），与 `Clear-RecycleBin` 只清当前用户的范围一致；
+    PowerShell 脚本统一 `[Console]::OutputEncoding=UTF8`，避免本地化异常消息在审计里乱码；
+    `oddities` 默认 30s 时间预算，超时置 `timedOut/truncated` 并明确结果不完整。`test/remediation-f.js` 守门。
 
 ---
 
@@ -124,7 +130,7 @@
 
 ## 如何验证
 
-- 全量：`npm run check`、`node test/all.js`（53/53 = 50 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
+- 全量：`npm run check`、`node test/all.js`（59/59 = 56 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
   （阈值与关键模块见 [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md)）。
 - 分支级：见 [BRANCH-MATRIX.md](BRANCH-MATRIX.md)（关键模块的决策分支 → 触发测试 → 注入验证记录）。
 - 真实环境：`docs/REAL-ENVIRONMENT-CHECKLIST.md`（Windows Sandbox 实测记录；高 DPI/读屏仍需真人）。

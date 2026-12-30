@@ -303,7 +303,10 @@ async function jsonFetch(url, token, method, body) {
     {
       const logFile = path.join(tmp, 'cli-fake.log');
       const scen = path.join(tmp, 'cli-scen.json');
-      fs.writeFileSync(scen, JSON.stringify({ removePaths: false }));
+      fs.writeFileSync(scen, JSON.stringify({
+        removePaths: false,
+        recycleLists: [[{ key: 'C:\\$Recycle.Bin\\S-1-5-21\\$Ia.bin', originalPath: aBin, size: 3 }, { key: 'C:\\$Recycle.Bin\\S-1-5-21\\$Ib.tmp', originalPath: bTmp, size: 7 }]],
+      }));
       const preload = path.join(__dirname, '_fake-system-preload.js');
       const cli = path.join(__dirname, '..', 'bin', 'disk-clean.js');
       const env = Object.assign({}, process.env, {
