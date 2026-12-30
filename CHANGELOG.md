@@ -13,13 +13,23 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-30 真机发现修复（`7e9dd9f`）
+
+#### Fixed
+- **Session 0 未验证回收站（`recoveryUnverified`）**：普通清理在真实/可映射路径下若 `moved` 项拿不到 `recoveryKey`（如 SSH Session 0 下 Shell 退化永久删除），结果与审计标 `recoveryUnverified:true`，note 不再声称“已移入回收站”；CLI 打印“无法确认已移入回收站（可能已永久删除）”并退出 2；MCP 返回 `ok:false+recoveryUnverified`，HTTP 返回 409+字段；worker 原样透传。注入 `runPS` 测试夹具的既有语义不变。
+- **回收站多 SID 范围**：`lib/recyclebin.js` 新增 `currentUserSid()`（`whoami /user` 解析并缓存）；`snapshotRecycle` 默认只统计当前用户 SID 的条目（条目无 sid 时兼容 Shell fallback/测试替身；`currentSid` 可注入），与 `Clear-RecycleBin` 只清当前用户一致，避免孤立 SID 导致 `clean recycle-bin` 计数不一致/partial。
+- **PowerShell UTF-8 输出**：`lib/clean.js` 与 `lib/engine-core.js` 的 `runPS` 统一在脚本前加 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;`，修复中文系统下 `$_.Exception.Message` 等本地化错误在审计 `items[].reason` 的 GBK 乱码。
+- **oddities 时间预算**：`lib/oddities.js` 新增 `DEFAULTS.maxMs = 30000` 与 `opts.maxMs`，在文件/目录检查前检查预算，超时置 `timedOut:true`/`truncated:true` 并停止遍历；engine `scan --oddities`、CLI/MCP/HTTP/worker 透出 `timedOut`，Markdown 报告注明结果不完整；CLI 新增 `--max-ms`，MCP/HTTP 支持 `maxMs`。
+- **测试**：新增 `test/remediation-f.js`（套件 55→56）；4 组隔离副本注入（去掉 unverified 标记 / 去掉 SID 过滤 / 去掉 PS 前缀 / 去掉时间预算）均变红，恢复后绿；`test/remediation-a.js`、`test/remediation-c.js` 的 CLI 替身场景补 `recycleLists` 以模拟成功移入回收站。
+- **真实主机发现（已由 `7e9dd9f` 修复）**：① Session 0 清理退化永久删除却仍称移入回收站；② `snapshotRecycle` 统计所有 SID 而 `Clear-RecycleBin` 只清当前用户；③ PowerShell 本地化异常消息 GBK 乱码；④ `scan --oddities` 在主机上逐文件 open 过慢（20 万上限约 60 次/秒）。
+
 ### 2026-12-30 主机真机验证发现与修复（`37f4a29` / `71b90bd`）
 
 #### Fixed
 - **安全校验性能放大（真实主机发现）**：`lib/engine-core.js` `suggestDenied` 改为复用一次构建的安全上下文（quick 枚举替换 roots 后重置）；`lib/safety.js` `makeContext` 预计算 `normRoots/canonRoots`，`checkPath` 不再对每个文件重复 `realpath` 全部扫描根并复用自身 `canonKey`。真实主机 `scan C: --quick` 的 1 万文件曾耗时 637.7s，修复后同机实测 14.4s（二次 4.5s）。新增 `test/remediation-a.js` 多根性能回归（旧实现 realpath=420 变红，恢复后绿）。
 - **自扫描进度文件进入候选（真实主机发现，`71b90bd`）**：walk 与 `collectTempCandidates.expandSafe` 跳过 `--progress` 自身临时文件（`%TEMP%\dsk-progress-<pid>.json`）。此前 `clean junk-temp` 在主机上 107/111 成功、1 项失败正是扫描结束后已被 CLI 删除的进度文件，导致必然 `partial`（exit 2）。新增回归断言旧实现变红、恢复后绿。
 - **真实主机验证与清理（笔记本 `wb_duzejun-1`，非沙箱）**：删除 4 个 `dsk-sbx-*` 任务与 `C:\dsk-sandbox*` 两目录（C 盘可用 12.75→13.34 GB）；`build-info 0.12.0+d3575b2`、`doctor`、`drives`、`health`（两块 SSD Healthy）、`quota C:`（17.9s / 1,243,854 条）、`mftscan C:` 两次增量与 `--refresh` 全量完全一致（972,760 文件 / 267,508 目录 / 153 GB）、交互 Session 1 真实回收往返 PASS；性能修复后 `scan C: --quick` 同机 637.7s→14.4s（二次 4.5s），`clean junk-temp` 预览 12.9s，并触发 E 真实截断告警（35 垃圾根 / 5 profile / 2 处浏览器 profile 截断）。清理结果：`junk-temp` 107/111 项成功（逻辑量 1.72 GB，3 项被占用失败：`NVIDIA\DXCache` 160.8 MB、`Temp\BE39…/swap.vhdx` 36 MB、`~$KC6D3.tmp` 252 KB；重试 0/3 失败）；`empty-dirs` 4/4 成功（保留空 Temp 根目录）；孤立旧 SID 回收站 132 个 `$I/$R` 条目（1.31 GB）手工清理；`clean recycle-bin` 111/111 成功、卷可用空间 +1.4 GB、`recycle list` 为空。C 盘最终可用 15.86 GB（7.9%）；临时计划任务与 `C:\dsk-host-verify-20261230` 已删，`C:\Users\SQCYQS\.disk-clean` 保留审计/状态。候选 `32ab696` 构建 SHA-256 `7db433558bb65f48833a939c091d891d1d20997ff5e04d6f839d9815538653bb`（fingerprint `0.12.0+32ab696 dirty=false`）。
-- **真实主机发现（未在本轮修复）**：① SSH Session 0 下 `clean` 的 Shell 删除退化为永久删除且 `recoveryKey` 为空，CLI 仍称“已移入回收站”（需在交互会话执行或加强检测提示）；② `snapshotRecycle` 统计所有 SID 的回收站而 `Clear-RecycleBin` 只清当前用户，存在孤立 SID 时 `clean recycle-bin` 会报 partial；③ PowerShell 本地化异常消息经 GBK 输出被按 UTF-8 解码，审计 `items[].reason` 乱码；④ 全盘 `scan C: --oddities` 的 oddities 阶段逐文件 open 上限 20 万，在主机上约 60 个/秒，本次中途终止未完成（非清理决策依赖）。
+- **真实主机发现（后续于 `7e9dd9f` 修复）**：① SSH Session 0 下 `clean` 的 Shell 删除退化为永久删除且 `recoveryKey` 为空，CLI 仍称“已移入回收站”；② `snapshotRecycle` 统计所有 SID 的回收站而 `Clear-RecycleBin` 只清当前用户，存在孤立 SID 时 `clean recycle-bin` 会报 partial；③ PowerShell 本地化异常消息经 GBK 输出被按 UTF-8 解码，审计 `items[].reason` 乱码；④ 全盘 `scan C: --oddities` 的 oddities 阶段逐文件 open 上限 20 万，在主机上约 60 个/秒，本次中途终止未完成（非清理决策依赖）。
 
 ### 2026-12-30 F2/候选验证（`2186763` + 沙箱）
 
