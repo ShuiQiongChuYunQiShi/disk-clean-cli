@@ -415,6 +415,29 @@ async function jsonFetch(url, token, method, body) {
       }
     }
 
+    // ============ 自扫描进度文件不得进入 junk-temp 候选 ============
+    {
+      const progTree = path.join(tmp, 'progtree');
+      const progTemp = path.join(progTree, 'Users', 'X', 'AppData', 'Local', 'Temp');
+      const progKeep = path.join(progTemp, 'keep');
+      fs.mkdirSync(progKeep, { recursive: true });
+      fs.writeFileSync(path.join(progTemp, 'a.bin'), Buffer.alloc(3, 1));
+      fs.writeFileSync(path.join(progTemp, 'b.tmp'), Buffer.alloc(7, 2));
+      fs.writeFileSync(path.join(progKeep, 'hidden.bin'), Buffer.alloc(100, 3));
+      const progFile = path.join(progTemp, 'dsk-progress-99999.json');
+      fs.writeFileSync(progFile, '{"phase":"walk"}');
+      const progRep = path.join(tmp, 'rep-prog.json');
+      const rProg = await engine.run(['--roots', progTree, '--exclude', progKeep, '--suggest', '--no-mft', '--report', progRep, '--progress', progFile, '--config', cfg]);
+      assert(rProg && rProg.exitCode === 0, '自进度文件用例 scan exit 0');
+      const repProg = JSON.parse(fs.readFileSync(progRep, 'utf8'));
+      const jp = (repProg.suggestions || []).find(x => x.type === 'junk-temp');
+      const pList = ((jp && jp.paths) || []).map(low);
+      assert(pList.indexOf(low(path.join(progTemp, 'a.bin'))) >= 0 && pList.indexOf(low(path.join(progTemp, 'b.tmp'))) >= 0,
+        '正常文件应保留为 junk-temp 候选：' + JSON.stringify(pList));
+      assert(pList.indexOf(low(progFile)) < 0, '扫描自身进度文件不得进入 junk-temp 候选：' + JSON.stringify(pList));
+      assert(jp && jp.estBytes === 10, '跳过自身进度文件后 estBytes 应为 10，实际 ' + (jp && jp.estBytes));
+    }
+
     // ============ 性能回归：多扫描根（quick 35 根）不得每文件重复 realpath 所有根 ============
     {
       const pRoots = [];
