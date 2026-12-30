@@ -67,6 +67,17 @@
   - **最终 C 盘可用 15.86 GB（7.9%）**；保留 `C:\Users\SQCYQS\.disk-clean`（审计/状态，属于产品运行数据，非测试目录）。
 - 完整日志：本机 `logs/laptop-20261230/`（已被 `.gitignore` 忽略）。
 
+### 2026-12-30 复验：最终候选 `4ac2620`（主机 + Windows Sandbox）
+
+- **修复提交 `7e9dd9f`**：修复 4 个真机发现——Session 0 未验证移入回收站 `recoveryUnverified`（CLI exit 2、MCP/HTTP 未验证）、回收站快照按当前用户 SID 过滤、PowerShell 统一 UTF-8 输出、`oddities` 30s 时间预算（`timedOut/truncated`）。
+- **主机（SSH Session 0）复测**：合成 Temp 排除 keep 的 `clean junk-temp --yes` → **exit 2**、输出“无法确认已移入回收站（可能已永久删除）”、审计 `recoveryUnverified=True keys=0`、keep 保留（PASS）；`oddities C:\Users --max-ms 3000 --json` → exit 0、`timedOut=true`、`truncated=true`、耗时 4.1s / `filesChecked=392`（PASS）。
+- **最终候选**：引擎 SHA-256 `2214b07170e193224e5794de3d20994b382a27ba2ba1a86e0b069f25e0b473a9`（fingerprint `0.12.0+4ac2620`，dirty=false）；安装器 SHA-256 `c9f657d3490fae4fcf4ff4f4182e5443fc3feab49a43609caa451624c015d401`（内嵌引擎哈希一致）；`scripts/fingerprint.js check` PASS。
+- **Windows Sandbox（一次性任务 `dsk-sbx-final-20261230`）**：identity hash/build-info/version、A1 scan/clean/真实回收往返（keys=2、restore 2/2）、B2 重复改写拒绝、oddities `--max-ms 0` 返回 `timedOut/truncated`、MCP E2E 与 hardlink E2E（新 exe）、安装器 0.11.0→0.12.0 覆盖升级 + GUI 启动存活（engine.exe、msedgewebview2.exe）+ 卸载干净（reg=0）、全新安装/卸载全部 PASS。
+- **100k 合成树 3 复跑**：full `56,438 / 58,534 / 58,655 ms`（旧候选 `107,632–108,299 ms`，约 1.9× 加速），peakRSS `32.9–33.4 MB`；quick `18,828 / 18,535 / 17,325 ms`（旧 `29,772–31,695 ms`），peakRSS `33.0–33.3 MB`；首个 quick 计划 `4,211 ms / 57 MB`（旧 `13,676 ms / 56 MB`）。100 万级仍未跑。
+- **未验证**：长写关窗 >60s（`UNVERIFIED`）；GUI 高 DPI / 200% / 读屏需真人桌面会话。
+- **清理**：本轮临时任务 `dsk-sbx-final-20261230`、共享目录 `C:\dsk-sbx-final-20261230`、主机验证目录 `C:\dsk-host-verify-20261230b` 已删除，主机 `dsk-*` 任务/目录为 0；保留 `C:\Users\SQCYQS\.disk-clean` 与 3 个被占用失败项。沙箱运行后 C 盘可用 `14.32 GB（7.2%）`，较沙箱前 `15.86 GB` 低约 1.5 GB（疑为 Windows Sandbox/系统缓存，未进一步排查）。
+- 完整日志：本机 `logs/laptop-20261230/result-final-sandbox.txt`、`host-verify-new.out`（已被 `.gitignore` 忽略）。
+
 ### Windows Sandbox 实测环境（2026-12-26）
 
 - 笔记本 `wb_duzejun-1`（192.168.3.240，Windows 11 专业版，管理员 SQCYQS）；在一次性

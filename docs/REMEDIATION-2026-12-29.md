@@ -210,12 +210,12 @@
 - `clean recycle-bin --yes`（工具，交互 Session 1）：**111/111 项删除**，退出码 0，卷可用空间 **+1.4 GB**；`recycle list` 为空（审计 `recycle-bin` 条目 `executed=111, total=111, logicalRemovedBytes=1.72GB, spaceDelta=+1.47GB`）。
 - 最终 C 盘可用 **15.86 GB（7.9%）**；初始 12.75→15.86 GB（+3.11 GB）。
 
-### 6.4 未修复发现与未验证项
+### 6.4 后续修复（`7e9dd9f`）与剩余未验证项
 
-- SSH Session 0 下 `clean` 的终态误报（见 6.2）：产品应检测 `moved && recoveryKey===null` 并告警/返回非成功，避免声称“已移入回收站”；本轮未改代码。
-- `snapshotRecycle` 统计所有 SID 的回收站，而 `Clear-RecycleBin` 只清当前用户：存在孤立 SID 时 `clean recycle-bin` 计数与执行范围不一致（会报 partial）；本轮手工清理孤立 SID 绕过。
-- PowerShell 本地化异常消息（GBK）被按 UTF-8 解码，审计 `items[].reason` 乱码；应统一 `[Console]::OutputEncoding` 或强制英文错误码。
-- 全盘 `scan --oddities` 真实主机未能完成；duplicates/stale-large/old-files 的全盘真实建议未验证（仅 quick junk 路径）。
+- **Session 0 终态误报（已修，`7e9dd9f`）**：普通清理在映射阶段若 `moved` 项拿不到 `recoveryKey` 置 `recoveryUnverified:true`，审计同步记录；CLI 输出“无法确认已移入回收站（可能已永久删除）”并 exit 2；MCP `ok:false+recoveryUnverified`，HTTP 409+字段；worker 透传。主机 SSH Session 0 合成树复测（最终候选 `4ac2620`）：exit 2、warning 文本命中、审计 `recoveryUnverified=True keys=0`、keep 保留（`logs/laptop-20261230/host-verify-new.out`）。
+- **回收站多 SID 范围（已修，`7e9dd9f`）**：`recyclebin.currentUserSid()`（`whoami /user` 解析缓存）+ `snapshotRecycle` 按当前 SID 过滤（无 sid 条目兼容 fallback/测试替身，`currentSid` 可注入），与 `Clear-RecycleBin` 一致；`test/remediation-f.js` 单测（当前 SID+无 sid 2 项、其他 SID 排除；旧行为 3 项/60B 变红）。
+- **PowerShell UTF-8（已修，`7e9dd9f`）**：`clean.runPS` 与 `engine-core.runPS` 统一加 `[Console]::OutputEncoding=UTF8; $OutputEncoding=UTF8`；`test/remediation-f.js` 实测 `clean.runPS('Write-Output ([Console]::OutputEncoding.WebName)')` 输出 `utf-8`（注入去掉前缀返回 `gb2312` 变红）。
+- **oddities 时间预算（已修，`7e9dd9f`）**：`oddities.DEFAULTS.maxMs=30000`、`opts.maxMs`；超时 `timedOut/truncated` 并停止遍历；engine/CLI/MCP/HTTP/worker 透出，CLI 新增 `--max-ms`、MCP/HTTP 支持 `maxMs`，Markdown 注明结果不完整。主机复测 `oddities C:\Users --max-ms 3000 --json`：exit 0、`timedOut=true`、`truncated=true`、耗时 4.1s（`filesChecked=392`）PASS。全盘 `scan C: --oddities` 因 walk 本身约 25 分钟未在主机重跑（oddities 预算由 CLI 直接验证）；duplicates/stale-large/old-files 的全盘真实建议仍未验证。
 - GUI 高 DPI/读屏、长写关窗 >60s 仍未验证（同前）；v0.12.0 仍 pending（未 tag/未发布/未审批）。
 
 ### 6.5 主机最终残留状态
@@ -223,3 +223,41 @@
 - 已删除：`C:\dsk-sandbox`、`C:\dsk-sandbox-rem-20261230`、本次全部 `dsk-host-*` / `dsk-verify-*` 计划任务、`C:\dsk-host-verify-20261230` 工作目录；主机无 `dsk-*` 目录/任务。
 - 保留：`C:\Users\SQCYQS\.disk-clean`（产品状态/审计，含本轮清理收据与审计 66 KB，非测试目录）；3 个被占用失败项（`NVIDIA\DXCache`、`Temp\BE39…`、`~$KC6D3.tmp`）；`Administrator` 与 `wb_duzejun` 的空 Temp 根目录；`C:\Users\SQCYQS\AppData\Local\Temp\DiagOutputDir`（被 `--exclude`，持续变化）。
 - 证据：本机 `logs/laptop-20261230/`（忽略目录），含完整日志、`quick-report*.json`、`audit-final.jsonl`、清理输出；验证用候选 `32ab696` 引擎 SHA-256 `7db433558bb65f48833a939c091d891d1d20997ff5e04d6f839d9815538653bb`（本地 `dist/`，未构建安装器、未推送/发布）。
+
+## 7. 2026-12-30 续作：4 个真机发现修复与最终候选复验
+
+### 7.1 修复提交 `7e9dd9f`（+ CHANGELOG `4ac2620`）
+
+- `recoveryUnverified`：`lib/clean.js` 在映射阶段若 moved 项缺 `recoveryKey` 标 `recoveryUnverified:true` 并写入审计；note/CLI 不再声称“已移入回收站”；CLI 退出 2、MCP `ok:false+recoveryUnverified`、HTTP 409+字段、worker 透传。`test/remediation-a.js`/`remediation-c.js` 的 CLI 替身场景补 `recycleLists`。
+- 回收站 SID 过滤：`lib/recyclebin.js` 新增 `currentUserSid()`；`snapshotRecycle` 只统计当前用户 SID（无 sid 条目兼容；`currentSid` 可注入）。
+- PowerShell UTF-8：`clean.runPS` 与 `engine-core.runPS` 脚本前加 `[Console]::OutputEncoding=UTF8; $OutputEncoding=UTF8`。
+- `oddities` 时间预算：`DEFAULTS.maxMs=30000`、`opts.maxMs`、`timedOut/truncated` 提前停止；engine/CLI（`--max-ms`）/MCP/HTTP/worker 透出；Markdown 注明结果不完整。
+- 测试：新增 `test/remediation-f.js`（套件 55→56；README/SAFETY 同步）；4 组隔离副本注入均变红、恢复后绿；受影响套件全部 PASS；push 后 CI run `52746620556` build + compat 18.15.0/20/22 全绿。
+
+### 7.2 最终候选（HEAD `4ac2620`，干净树）
+
+- 引擎 `dist/disk-clean-win-x64.exe`：SHA-256 `2214b07170e193224e5794de3d20994b382a27ba2ba1a86e0b069f25e0b473a9`，fingerprint `0.12.0+4ac2620`、`dirty=false`、`scripts/fingerprint.js check` PASS。
+- 安装器 `gui/dist/disk-clean-setup-0.12.0.exe`：SHA-256 `c9f657d3490fae4fcf4ff4f4182e5443fc3feab49a43609caa451624c015d401`，内嵌引擎哈希 `2214b071…` 一致。
+
+### 7.3 笔记本主机复测（SSH Session 0）
+
+- 合成 Temp 排除 keep → `clean junk-temp --yes`（Session 0）：exit 2、输出“无法确认已移入回收站（可能已永久删除）：2/2 项；recoveryKey 缺失”、审计 `recoveryUnverified=True keys=0`、keep 保留 → PASS。
+- `oddities C:\Users --max-ms 3000 --json`：exit 0、`timedOut=true`、`truncated=true`、耗时 4.1s / `filesChecked=392` → PASS。
+
+### 7.4 Windows Sandbox 复验（一次性任务 `dsk-sbx-final-20261230`）
+
+| 项 | 结果 |
+|---|---|
+| 身份（hash / build-info / version） | PASS（`2214b071…` / `0.12.0+4ac2620 dirty=false` / `0.12.0`） |
+| A1 保留边界 + 真实回收往返 | PASS（2 项 10B；clean exit 0；recycle list keys=2；restore 2/2；keep 保留） |
+| B2 重复件预览后改写 | PASS（clean 被拒，文件保留 6B） |
+| oddities 时间预算 | PASS（`--max-ms 0` → `timedOut=true`/`truncated=true`） |
+| MCP E2E / hardlink E2E（新 exe） | PASS（E2E PASS；HARDLINK E2E PASS，nlink 1→2→1） |
+| 安装器 0.11.0→0.12.0 升级 + GUI + 卸载 | PASS（安装 exit 0；安装版 engine `4ac2620`；GUI 存活含 engine.exe/msedgewebview2.exe；卸载目录消失 reg=0） |
+| 全新安装 / 卸载 | PASS（install=0、uninstall=0、目录消失） |
+| 100k 基准（3 复跑） | full 56,438 / 58,534 / 58,655 ms（旧 107,632–108,299，约 1.9×），peakRSS 32.9–33.4 MB；quick 18,828 / 18,535 / 17,325 ms（旧 29,772–31,695），peakRSS 33.0–33.3 MB；首个 quick 计划 4,211 ms / 57 MB（旧 13,676 ms / 56 MB） |
+| 长写关窗 >60s | UNVERIFIED（未自动化） |
+| 1M 基准 | 未跑 |
+
+- 清理：`dsk-sbx-final-20261230` 任务、`C:\dsk-sbx-final-20261230` 与 `C:\dsk-host-verify-20261230b` 已删除；主机 `dsk-*` 任务/目录为 0；保留 `C:\Users\SQCYQS\.disk-clean` 与 3 个被占用失败项。沙箱运行后 C 盘可用 `14.32 GB（7.2%）`（较沙箱前 `15.86 GB` 低约 1.5 GB，疑为 Windows Sandbox/系统缓存，未进一步排查）。
+- 完整日志：本机 `logs/laptop-20261230/result-final-sandbox.txt`、`host-verify-new.out`（忽略目录）。

@@ -22,6 +22,7 @@
 - **oddities 时间预算**：`lib/oddities.js` 新增 `DEFAULTS.maxMs = 30000` 与 `opts.maxMs`，在文件/目录检查前检查预算，超时置 `timedOut:true`/`truncated:true` 并停止遍历；engine `scan --oddities`、CLI/MCP/HTTP/worker 透出 `timedOut`，Markdown 报告注明结果不完整；CLI 新增 `--max-ms`，MCP/HTTP 支持 `maxMs`。
 - **测试**：新增 `test/remediation-f.js`（套件 55→56）；4 组隔离副本注入（去掉 unverified 标记 / 去掉 SID 过滤 / 去掉 PS 前缀 / 去掉时间预算）均变红，恢复后绿；`test/remediation-a.js`、`test/remediation-c.js` 的 CLI 替身场景补 `recycleLists` 以模拟成功移入回收站。
 - **真实主机发现（已由 `7e9dd9f` 修复）**：① Session 0 清理退化永久删除却仍称移入回收站；② `snapshotRecycle` 统计所有 SID 而 `Clear-RecycleBin` 只清当前用户；③ PowerShell 本地化异常消息 GBK 乱码；④ `scan --oddities` 在主机上逐文件 open 过慢（20 万上限约 60 次/秒）。
+- **最终候选与复验（`4ac2620`）**：引擎 SHA-256 `2214b07170e193224e5794de3d20994b382a27ba2ba1a86e0b069f25e0b473a9`（fingerprint `0.12.0+4ac2620`，dirty=false）、安装器 `c9f657d3490fae4fcf4ff4f4182e5443fc3feab49a43609caa451624c015d401`（内嵌引擎一致，`fingerprint.js check` PASS）。主机 SSH Session 0 复测 `recoveryUnverified` exit 2 + 审计标记 + keep 保留 PASS，`oddities C:\Users --max-ms 3000 --json` 4.1s `timedOut=true` PASS；Windows Sandbox（`dsk-sbx-final-20261230`）identity/A1 真实回收往返/B2/oddities/MCP E2E/hardlink E2E/安装器 0.11.0→0.12.0 升级 + GUI 存活 + 卸载 reg=0/全新安装卸载全部 PASS；100k 3 复跑 full 56.4/58.5/58.7s（旧 107.6–108.3s，约 1.9×）、quick 17.3–18.8s（旧 29.8–31.7s）、首次计划 4.2s；长写关窗 UNVERIFIED、1M 未跑。测试目录/任务已清理，主机保留 `.disk-clean` 与 3 个被占用项，沙箱后 C 盘可用 14.32 GB（7.2%）。
 
 ### 2026-12-30 主机真机验证发现与修复（`37f4a29` / `71b90bd`）
 
