@@ -13,10 +13,11 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-30 主机真机验证发现与修复（`37f4a29`）
+### 2026-12-30 主机真机验证发现与修复（`37f4a29` / `71b90bd`）
 
 #### Fixed
-- **安全校验性能放大（真实主机发现）**：`lib/engine-core.js` `suggestDenied` 改为复用一次构建的安全上下文（quick 枚举替换 roots 后重置）；`lib/safety.js` `makeContext` 预计算 `normRoots/canonRoots`，`checkPath` 不再对每个文件重复 `realpath` 全部扫描根并复用自身 `canonKey`。真实主机 `scan C: --quick` 的 1 万文件曾耗时 637.7s。新增 `test/remediation-a.js` 多根性能回归（旧实现 realpath=420 变红，恢复后绿）。
+- **安全校验性能放大（真实主机发现）**：`lib/engine-core.js` `suggestDenied` 改为复用一次构建的安全上下文（quick 枚举替换 roots 后重置）；`lib/safety.js` `makeContext` 预计算 `normRoots/canonRoots`，`checkPath` 不再对每个文件重复 `realpath` 全部扫描根并复用自身 `canonKey`。真实主机 `scan C: --quick` 的 1 万文件曾耗时 637.7s，修复后同机实测 14.4s（二次 4.5s）。新增 `test/remediation-a.js` 多根性能回归（旧实现 realpath=420 变红，恢复后绿）。
+- **自扫描进度文件进入候选（真实主机发现，`71b90bd`）**：walk 与 `collectTempCandidates.expandSafe` 跳过 `--progress` 自身临时文件（`%TEMP%\dsk-progress-<pid>.json`）。此前 `clean junk-temp` 在主机上 107/111 成功、1 项失败正是扫描结束后已被 CLI 删除的进度文件，导致必然 `partial`（exit 2）。新增回归断言旧实现变红、恢复后绿。
 - **真实主机只读验证（笔记本 `wb_duzejun-1`）**：清理 4 个 `dsk-sbx-*` 任务与 `C:\dsk-sandbox*` 两目录（C 盘可用 12.75→13.34 GB）；`build-info 0.12.0+d3575b2`、`doctor`、`drives`、`health`（两块 SSD Healthy）、`quota C:`（17.9s / 1,243,854 条）、`mftscan C:` 两次增量与 `--refresh` 全量完全一致（972,760 文件 / 267,508 目录 / 153 GB）、交互 Session 1 真实回收往返 PASS。另记录两项真实环境发现：SSH Session 0 下 `clean` 会永久删除且 `recoveryKey` 为空（产品文案仍称移入回收站）；`clean junk-temp` 在 128 目录/1 万文件上预览缓慢（已由 `37f4a29` 修复，待新候选复测）。
 
 ### 2026-12-30 F2/候选验证（`2186763` + 沙箱）
