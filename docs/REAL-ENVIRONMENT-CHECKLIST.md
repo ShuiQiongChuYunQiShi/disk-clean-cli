@@ -1,6 +1,6 @@
 # 真实环境验证清单
 
-> 文档状态：现行 ｜ 最后校验 2026-12-23
+> 文档状态：现行 ｜ 最后校验 2026-12-30
 
 > 自动套件在合成镜像、注入执行器和隔离临时目录上验证逻辑；本清单管的是另一件事：
 > **在真实 Windows 环境里，工具是否真的可用**。每项都写清命令、预期、证据保存方式，
@@ -34,10 +34,10 @@
 |---|---|---|---|---|---|---|
 | 1 | **MFT 增量与全量一致** | `mftscan D:` → 制造变更 → `mftscan D:` → `mftscan D: --refresh` | 增量与全量逐字段相等；缓存模式行显示 命中/增量/全量 | 三次输出 | [管理员] | ✅ 已实测（差异个位数，见上） |
 | 2 | **真实回收站恢复** | 测试目录 → `clean ... --yes` → `recycle list` → `recycle restore <key> --yes` | 文件回到原路径；同名冲突改名不覆盖 | 命令输出 + `dir` | [写操作] | ✅ 已实测（测试目录） |
-| 3 | **清空回收站** | `clean recycle-bin --yes` | 显示条目数，执行后下降；失败非 0 退出 | 前后计数 | [写操作] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：回收站 1 项 → `clean recycle-bin --yes` exit 0 → 0 项 |
+| 3 | **清空回收站** | `clean recycle-bin --yes` | 显示条目数，执行后下降；失败非 0 退出 | 前后计数 | [写操作] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：回收站 1 项 → `clean recycle-bin --yes` exit 0 → 0 项；2026-12-30 笔记本主机实测 111 项 → exit 0、可用空间 +1.4 GB、`recycle list` 为空 |
 | 4 | **硬链接合并与回滚** | `dedup <dir> --hardlink --yes` → `dedup rollback --yes` | nlink 2→1 | 输出 + nlink | [写操作] | ✅ 已实测（测试文件） |
 | 5 | **目录整理与快捷方式** | `organize plan/apply --yes/rollback --yes` | 移动 + 快捷方式重写 + 回滚 | 输出 | [写操作] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26）：`organize plan` → `apply` 移动 2/2 项、自动重写 1 个快捷方式 → `rollback` 2/2 项、恢复快捷方式 1 个 |
-| 6 | **SMART / SSD 健康** | `disk-clean health` | 等级/温度/寿命/通电 | 输出 | [管理员] | ✅ 已实测 |
+| 6 | **SMART / SSD 健康** | `disk-clean health` | 等级/温度/寿命/通电 | 输出 | [管理员] | ✅ 已实测（2026-12-23 本机）；2026-12-30 笔记本主机真实物理盘复测：SAMSUNG MZVL2512HCJQ-00BL2 40°C、Samsung SSD 980 1TB 33°C，均 Healthy、寿命已用 0%（补齐沙箱无 WMI 缺口） |
 | 7 | **每用户配额** | `disk-clean quota C:` | 用户排行与明细 | 输出 | [管理员] | ✅ 已实测 |
 | 8 | **安装器安装/升级/卸载** | 构建 → 静默安装 → 启动 GUI → 卸载 | 安装成功、可启动、卸载干净 | 日志 + 截图 | [VM] | ✅ 已在笔记本 Windows Sandbox 实测（2026-12-26，v0.11.0 安装器）：先装 .NET 8 Desktop Runtime，`/VERYSILENT` 安装 exit 0；`disk-clean-ui.exe` 启动 8 秒后仍存活（子进程 engine.exe、msedgewebview2.exe）；静默卸载 exit 0，安装目录消失、注册表 0 条（WebView2 bootstrapper exit -2147219198，但沙箱内 WebView2 已存在，安装器仍成功） |
 | 9 | **GUI 高 DPI / 读屏** | 960×640、200% 缩放、键盘全流程 | 无溢出；焦点可见；读屏可读 | 截图 | [VM/桌面] | ⚠ 未做：需要真人桌面会话与读屏软件；自动化套件 `gui-e2e`/`gui-i18n` 仅覆盖静态/无头部分 |
@@ -50,6 +50,22 @@
 - 环境限制/未验证：`health` 在 Sandbox 无物理盘 WMI（exit 1）；高 DPI/读屏仍待真人；长写关窗 >60 秒未自动验证；100k 合成树 3 复跑 full 107.6–108.3s / quick 29.8–31.7s / peakRSS ≈33MB（沙箱 VM I/O 慢，1M 未跑）。
 - 最终候选 `d3575b2`（SHA-256 `cca3bbad…`）在第二次一次性 Sandbox（`dsk-sbx-rem-20261230b`）用 `run2.ps1` 复验：身份/指纹、A1 保留边界、B2 重复改写拒绝、空回收站 noop、整理快捷方式改写（目标变为整理区）与回滚全部 PASS；完整日志 `logs/sandbox-20261230/result.remote.txt` 与 `result2.remote.txt`。
 - 完整日志：`logs/sandbox-20261230/result.remote.txt`（本机忽略目录）。
+
+### 2026-12-30 笔记本主机实测（非沙箱，`wb_duzejun-1`，Windows 11 10.0.26300，SQCYQS 管理员）
+
+- **背景**：C: 200 GB，初始可用 12.83 GB（6.4%；残留清理前另一次采样 12.75 GB）。
+- **测试残留清理**：注销 4 个 `dsk-sbx-*` 计划任务并删除精确路径 `C:\dsk-sandbox`、`C:\dsk-sandbox-rem-20261230`（合计约 635 MB），可用 → 13.34 GB；之后本阶段任务/工作目录 `C:\dsk-host-verify-20261230` 全部清理，主机 `dsk-*` 任务/目录为 0。
+- **候选身份与基础**：`build-info` `0.12.0+d3575b2 dirty=false`（后修复版 `32ab696`，SHA-256 `7db43355…`）；`doctor` 管理员=True、状态目录可写、回收站可访问；`drives` C: 187/200 GB（93.3%）、D/F/G 正常；`health` 两块 SSD Healthy（40°C / 33°C，寿命已用 0%）。
+- **MFT 与配额**：`quota C:` 17.9s / 1,243,854 条记录（wb_duzejun 54.6 GB、SQCYQS 16.5 GB）；`mftscan C:` 增量 #1（重放 39 条变更，13.0s）/#2（重放 26 条，12.6s）与 `--refresh` 全量（16.9s）完全一致：**972,760 文件 / 267,508 目录 / 1,243,856 记录 / 153 GB**。
+- **真实回收位往返（交互 Session 1）**：合成 Temp 排除 keep 的 `scan` 只出 a.bin/b.tmp（10 B）→ `clean junk-temp --yes` 2/2 → `recycle list` 匹配 2 个 `$I` → `recycle restore --yes` 2/2；keep 保留。**重要环境发现**：SSH 会话在 Session 0，Shell 删除退化为永久删除且 `recoveryKey` 为 null，需在交互 Session（或真实桌面）执行清理才是移入回收站。
+- **快速扫描**：`scan C: --quick --no-mft` 枚举 35 个垃圾根 / 5 个 profile，10,050 文件 / 2.0 GB / 571 空目录，触发 E 的浏览器 profile 截断告警（2 处，`truncated=true`）。修复前 637.7s，修复后（`37f4a29`）14.4s / 4.5s。全盘 `scan C: --oddities` 的 oddities 阶段因逐文件 open 约 60 次/秒、20 万上限需时过久，中途终止未完成（未取得 full 建议）。
+- **真实清理（用户确认范围：junk-temp + empty-dirs + 清空回收站）**：
+  - `clean junk-temp --yes`（交互 Session 1，修复版 `32ab696`）：107/111 成功、逻辑量 1.72 GB、退出码 2（部分）；失败 4 项中 1 项为扫描自身进度文件（`71b90bd` 已修），其余 3 项为被占用对象：`SQCYQS\AppData\Local\NVIDIA\DXCache`（160.8 MB）、`Temp\BE39…\swap.vhdx`（36 MB，WSL 运行中）、`Temp\~$KC6D3.tmp`（252 KB）；重试 `0/3` exit 1，保留原状。
+  - `clean empty-dirs --yes`（交互 Session 1）：4/4 成功、退出码 0（刻意保留 `Administrator` / `wb_duzejun` 的空 Temp 根目录，避免删系统 Temp 目录本身）。
+  - 孤立旧账户 SID（`S-1-5-21-2564635362-2982989232-1758174225-191698`）回收站 132 个 `$I/$R` 条目、1.31 GB 手工清理（工具 `Clear-RecycleBin` 只作用于当前用户；该 SID 不在本机账户列表）。
+  - `clean recycle-bin --yes`（交互 Session 1，工具）：111/111 项删除，退出码 0，卷可用空间 +1.4 GB；`recycle list` 返回空。
+  - **最终 C 盘可用 15.86 GB（7.9%）**；保留 `C:\Users\SQCYQS\.disk-clean`（审计/状态，属于产品运行数据，非测试目录）。
+- 完整日志：本机 `logs/laptop-20261230/`（已被 `.gitignore` 忽略）。
 
 ### Windows Sandbox 实测环境（2026-12-26）
 

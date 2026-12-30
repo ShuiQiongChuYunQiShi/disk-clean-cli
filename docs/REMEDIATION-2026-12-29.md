@@ -185,3 +185,41 @@
 
 - 笔记本 `jishi-laptop`：新增目录 `C:\dsk-sandbox-rem-20261230\`（候选 exe/安装器/脚本/out/out2）；新增计划任务 `dsk-sbx-rem-20261230`、`dsk-sbx-rem-20261230b`。旧 `C:\dsk-sandbox\` 与旧任务 `dsk-sbx-hello`、`dsk-sbx-run` 未改动。
 - 本机：构建产物 `dist\`、`gui\stage\`、`gui\dist\disk-clean-setup-0.12.0.exe*`（以及本机 `logs\sandbox-20261230\` 证据，均被 `.gitignore` 忽略）；未删除任何旧文件/旧安装器/测试残留。
+
+## 6. 2026-12-30 主机真机验证与 C 盘清理（非沙箱）
+
+### 6.1 真实主机暴露并修复的缺陷
+
+- **`37f4a29` 安全校验性能放大**：`engine.suggestDenied` 每个文件重建安全上下文，`safety.checkPath` 又对每个 quick 根逐个 `realpath`；35 根 × 1 万文件放大成约 70 万次 realpath。修复为 `suggestDenied` 缓存上下文（quick 根替换时重置）、`makeContext` 预计算 `normRoots/canonRoots`、`checkPath` 复用自身 `canonKey`。同机 `scan C: --quick` 从 **637.7s → 14.4s**（二次 4.5s），`clean junk-temp` 预览 >4 分钟 CPU 空转 → **12.9s**。`test/remediation-a.js` 新增多根性能回归（旧实现 realpath=420 变红，恢复后绿）。
+- **`71b90bd` 自扫描进度文件进入 junk-temp 候选**：扫描自身在 `%TEMP%` 写 `dsk-progress-<pid>.json` 并在结束时删除，旧实现把它列入 junk-temp 候选，真实主机执行因此必然 `partial`（107/111 中 1 项失败）。walk 与 `collectTempCandidates.expandSafe` 跳过自身 progress 文件；新增回归旧实现变红（候选含 `dsk-progress-99999.json`）、恢复后绿。
+- 其余受影响套件：`remediation-a/b/c/d/e`、`quick-scan`、`clean-safety`、`app-cache-rules` 全部 PASS；`npm run check` PASS（142 文件）。
+
+### 6.2 主机验证（`wb_duzejun-1`，Windows 11 10.0.26300，管理员 SSH `SQCYQS`）
+
+- C: 200 GB，初始可用 12.83 GB（6.4%；清理残留前采样 12.75 GB）。
+- 测试残留：4 个 `dsk-sbx-*` 任务 + `C:\dsk-sandbox` / `C:\dsk-sandbox-rem-20261230`（约 635 MB）按精确路径删除，可用 12.75→13.34 GB。
+- 候选身份 `0.12.0+d3575b2 dirty=false`；`doctor`（管理员 True、状态目录可写、回收站可访问）；`drives` C: 187/200 GB（93.3%）；`health` 两块 SSD Healthy（SAMSUNG MZVL2512HCJQ-00BL2 40°C / Samsung SSD 980 1TB 33°C，寿命已用 0%）；`quota C:` 17.9s / 1,243,854 条；`mftscan C:` 两次增量（39、26 条变更）与 `--refresh` 全量完全一致（972,760 文件 / 267,508 目录 / 1,243,856 记录 / 153 GB，12.6–16.9s）。
+- 真实回收往返（交互 Session 1 计划任务）：合成 Temp 排除 keep → scan 2 项 10 B → clean 2/2 → recycle list 匹配 2 key → restore 2/2 PASS。**发现**：SSH Session 0 下 VB DeleteFile 退化为永久删除且 `recoveryKey` 为 null（审计 keys=0），需交互会话执行；已在文档记录，未改产品。
+- 快速扫描（`scan C: --quick --no-mft`）：35 个垃圾根 / 5 profile / 10,050 文件 / 2.0 GB / 571 空目录；E 的 `browserProfilesTruncated=2`、`truncated=true` 在真实主机触发；修复后耗时 14.4s/4.5s。全盘 `scan C: --oddities` 在 oddities 阶段（20 万 open 上限，约 60 次/秒）耗时不可接受，中途终止未完成，未取得全盘 duplicates/stale-large/old-files 建议。
+
+### 6.3 清理结果（用户确认：junk-temp + empty-dirs + 清空回收站；交互 Session 1）
+
+- `clean junk-temp --yes`（`32ab696`）：**107/111 成功**，逻辑量 1.72 GB，退出码 2（partial；卷空间变化 0 B，符合移入回收站不释放空间的预期）。失败：扫描自身进度文件 1 项（`71b90bd` 修复）+ 被占用 3 项（`NVIDIA\DXCache` 160.8 MB、`Temp\BE39…/swap.vhdx` 36 MB（WSL 运行中）、`Temp\~$KC6D3.tmp` 252 KB）；重试 `0/3` 退出码 1，保留原状；手动 VB 重试在 `NVIDIA\DXCache` 阻塞后终止（无窗口/疑似占用），不强删。
+- `clean empty-dirs --yes`（显式 4 项，跳过两条空 Temp 根目录）：**4/4 成功**，退出码 0。
+- 孤立旧 SID（`S-1-5-21-2564635362-2982989232-1758174225-191698`，不在本机 LocalUser 列表）的回收站：132 个 `$I/$R` 条目、1.31 GB 手工清理（C 盘可用 13.98→15.29 GB）。
+- `clean recycle-bin --yes`（工具，交互 Session 1）：**111/111 项删除**，退出码 0，卷可用空间 **+1.4 GB**；`recycle list` 为空（审计 `recycle-bin` 条目 `executed=111, total=111, logicalRemovedBytes=1.72GB, spaceDelta=+1.47GB`）。
+- 最终 C 盘可用 **15.86 GB（7.9%）**；初始 12.75→15.86 GB（+3.11 GB）。
+
+### 6.4 未修复发现与未验证项
+
+- SSH Session 0 下 `clean` 的终态误报（见 6.2）：产品应检测 `moved && recoveryKey===null` 并告警/返回非成功，避免声称“已移入回收站”；本轮未改代码。
+- `snapshotRecycle` 统计所有 SID 的回收站，而 `Clear-RecycleBin` 只清当前用户：存在孤立 SID 时 `clean recycle-bin` 计数与执行范围不一致（会报 partial）；本轮手工清理孤立 SID 绕过。
+- PowerShell 本地化异常消息（GBK）被按 UTF-8 解码，审计 `items[].reason` 乱码；应统一 `[Console]::OutputEncoding` 或强制英文错误码。
+- 全盘 `scan --oddities` 真实主机未能完成；duplicates/stale-large/old-files 的全盘真实建议未验证（仅 quick junk 路径）。
+- GUI 高 DPI/读屏、长写关窗 >60s 仍未验证（同前）；v0.12.0 仍 pending（未 tag/未发布/未审批）。
+
+### 6.5 主机最终残留状态
+
+- 已删除：`C:\dsk-sandbox`、`C:\dsk-sandbox-rem-20261230`、本次全部 `dsk-host-*` / `dsk-verify-*` 计划任务、`C:\dsk-host-verify-20261230` 工作目录；主机无 `dsk-*` 目录/任务。
+- 保留：`C:\Users\SQCYQS\.disk-clean`（产品状态/审计，含本轮清理收据与审计 66 KB，非测试目录）；3 个被占用失败项（`NVIDIA\DXCache`、`Temp\BE39…`、`~$KC6D3.tmp`）；`Administrator` 与 `wb_duzejun` 的空 Temp 根目录；`C:\Users\SQCYQS\AppData\Local\Temp\DiagOutputDir`（被 `--exclude`，持续变化）。
+- 证据：本机 `logs/laptop-20261230/`（忽略目录），含完整日志、`quick-report*.json`、`audit-final.jsonl`、清理输出；验证用候选 `32ab696` 引擎 SHA-256 `7db433558bb65f48833a939c091d891d1d20997ff5e04d6f839d9815538653bb`（本地 `dist/`，未构建安装器、未推送/发布）。
