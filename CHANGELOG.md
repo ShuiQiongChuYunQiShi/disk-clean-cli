@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-31 v0.30.0 UNC 根前缀保留 + 逃生白名单审计（R7）
+### 2026-12-31 v0.30.0 UNC 根前缀保留 + 逃生白名单审计（R7，`0456422`）
 
 #### Fixed
 - **UNC 扫描根路径构造**：`lib/engine-core.js` 新增 `uncPrefix()`；`splitSegs` 先剥 `\\server\share` 前缀再分段（规则匹配不再把 server/share 当普通段）；`rootPathOf` 对 UNC 偏移 2 段并补回 `\\` 前缀（旧实现把 UNC 垃圾根拼成相对路径 `server\share\...`）。纯函数提升到模块级并导出 `_paths` 供单测。
