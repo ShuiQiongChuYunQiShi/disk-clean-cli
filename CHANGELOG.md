@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-31 v0.28.0 测试加固（R6）
+### 2026-12-31 v0.28.0 测试加固（R6，`60b2ec1`）
 
 #### Changed
 - **engine-edge 显式 SKIP**：链接/长路径创建失败不再静默 `console.log`，记录为 `SKIP-RECORD: ...`；若 symlink 与 junction 同时不可用则测试失败（受控环境可 `DSK_ALLOW_SKIP_LINKS=1` 显式降级）。
