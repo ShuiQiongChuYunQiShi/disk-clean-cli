@@ -228,6 +228,49 @@ async function main() {
       }
     }
 
+    // ---- R7（v0.30.0）：UNC 根前缀保留（splitSegs/rootPathOf/guard/safety/clean 计划，不触网）----
+    {
+      const core = require(path.join(__dirname, '..', 'lib', 'engine-core.js'));
+      const pth = core._paths;
+      const uncDir = '\\\\server\\share\\Users\\K\\AppData\\Local\\Temp';
+      assert(JSON.stringify(pth.splitSegs(uncDir)) === JSON.stringify(['users', 'k', 'appdata', 'local', 'temp']),
+        'R7 UNC splitSegs 应去掉 \\\\server\\share 前缀：' + JSON.stringify(pth.splitSegs(uncDir)));
+      assert(JSON.stringify(pth.splitSegs('C:\\Users\\K\\AppData\\Local\\Temp')) === JSON.stringify(['users', 'k', 'appdata', 'local', 'temp']),
+        'R7 盘符路径 splitSegs 行为不变');
+      const rp = pth.rootPathOf(uncDir, 5);
+      assert(rp === uncDir, 'R7 UNC rootPathOf 应保留 \\\\server\\share 前缀：' + rp);
+      assert(pth.rootPathOf('C:\\Users\\K\\AppData\\Local\\Temp', 5) === 'C:\\Users\\K\\AppData\\Local\\Temp', 'R7 盘符路径 rootPathOf 行为不变');
+      // guard.canonKey 对 UNC 不做 realpath（不阻塞/不触网），保留 UNC 前缀并小写
+      const guardLib = require(path.join(__dirname, '..', 'lib', 'guard.js'));
+      const t0 = Date.now();
+      const ck = guardLib.canonKey(uncDir + '\\Sub');
+      assert(ck === uncDir.toLowerCase() + '\\sub' && Date.now() - t0 < 2000, 'R7 guard.canonKey 应对 UNC 走词法归一且不阻塞：' + ck + ' (' + (Date.now() - t0) + 'ms)');
+      // safety.checkPath：UNC 根内的路径不被判根外；另一个共享被判根外
+      const safetyLib = require(path.join(__dirname, '..', 'lib', 'safety.js'));
+      const ctx = safetyLib.makeContext({ roots: ['\\\\server\\share\\Users\\K'], excludes: [] });
+      const inRoot = safetyLib.checkPath('\\\\server\\share\\Users\\K\\AppData\\Local\\Temp\\a.tmp', ctx, true);
+      assert(inRoot.denied === false, 'R7 UNC 根内路径不应被判根外：' + JSON.stringify(inRoot));
+      const outRoot = safetyLib.checkPath('\\\\other\\share\\Users\\K\\AppData\\Local\\Temp\\a.tmp', ctx, true);
+      assert(outRoot.denied === true && outRoot.kind === 'outside-roots', 'R7 其他共享应被判根外：' + JSON.stringify(outRoot));
+      // clean 计划往返（合成报告；对 UNC 的 lstat 用桩抛 ENOENT，避免 Windows 触网解析）
+      const cleanLib = require(path.join(__dirname, '..', 'lib', 'clean.js'));
+      const origLstat = fs.lstatSync;
+      let plan;
+      try {
+        fs.lstatSync = function (p) {
+          if (/^\\\\server\\share/i.test(String(p))) { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; }
+          return origLstat.apply(fs, arguments);
+        };
+        const rep = {
+          summary: { excludes: [], roots: ['\\\\server\\share\\Users\\K'] },
+          suggestions: [{ type: 'junk-temp', estBytes: 0, paths: [uncDir], pathItems: [{ path: uncDir, bytes: 0 }] }],
+          emptyDirSample: [],
+        };
+        plan = cleanLib.buildPlan('junk-temp', [uncDir], rep);
+      } finally { fs.lstatSync = origLstat; }
+      assert(plan.ok && plan.paths.length === 1 && plan.paths[0] === uncDir, 'R7 UNC junk-temp 计划应保留原 UNC 路径：' + JSON.stringify(plan).slice(0, 200));
+    }
+
     // R6（v0.28.0）：能力跳过不得静默 —— 显式汇总；symlink 与 junction 都不可用则判失败
     // （受控环境可设 DSK_ALLOW_SKIP_LINKS=1 显式降级，但必须在输出里看到 SKIP-RECORD）。
     console.log('SKIP-RECORD: ' + (skips.length ? skips.join(', ') : 'none'));

@@ -13,6 +13,15 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.30.0 UNC 根前缀保留 + 逃生白名单审计（R7）
+
+#### Fixed
+- **UNC 扫描根路径构造**：`lib/engine-core.js` 新增 `uncPrefix()`；`splitSegs` 先剥 `\\server\share` 前缀再分段（规则匹配不再把 server/share 当普通段）；`rootPathOf` 对 UNC 偏移 2 段并补回 `\\` 前缀（旧实现把 UNC 垃圾根拼成相对路径 `server\share\...`）。纯函数提升到模块级并导出 `_paths` 供单测。
+- **`guard.canonKey` UNC 安全**：UNC 路径不做 `realpathSync.native`（网络共享 realpath 可能阻塞/触网），改为词法 `path.resolve` + 小写并保留 UNC 前缀。
+- **`escapedWhitelist` 写入审计**：`lib/clean.js` 普通清理审计条目新增 `escapedWhitelist`（junk-temp 临时段逃生通道的路径清单），事后可核对哪些路径绕过白名单。
+- **测试**：`test/engine-edge.js` R7（splitSegs/rootPathOf/guard.canonKey/safety.checkPath UNC 根内外/clean 计划往返，lstat 桩避免触网）；`test/remediation-c.js` R7（escapedWhitelist 计划与审计）。
+- **注入验证（v0.30.0）**：4 组旧行为注入均变红、恢复后绿——① splitSegs 不剥 UNC 前缀；② rootPathOf 丢 UNC 前缀；③ canonKey UNC 不归一；④ 审计不写 escapedWhitelist。
+
 ### 2026-12-31 v0.29.0 验证补证：长写等待行为 + 100 万级基准（R3，`de96dfe`）
 
 #### Added / Changed

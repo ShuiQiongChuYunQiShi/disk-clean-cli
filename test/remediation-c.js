@@ -322,6 +322,26 @@ async function jsonFetch(url, token, method, body) {
       ]);
       assert(matched.length === 1 && matched[0].key === 'K-MOVED', 'R2 matchToolCleaned 只应匹配成功项：' + JSON.stringify(matched));
     }
+    {
+      // ④ R7（v0.30.0）：escapedWhitelist（临时段逃生）写入审计
+      const d = path.join(tmp, 'r7-escape');
+      const escDir = path.join(d, 'Temp', 'sub');
+      fs.mkdirSync(escDir, { recursive: true });
+      fs.writeFileSync(path.join(escDir, 'x.tmp'), 'x');
+      const rep = mkReport([tmp], [{ type: 'junk-temp', estBytes: 0, paths: [], pathItems: [] }]);
+      const plan = clean.buildPlan('junk-temp', [escDir], rep);
+      assert(plan.ok && Array.isArray(plan.escapedWhitelist) && plan.escapedWhitelist.length === 1,
+        'R7 临时段逃生计划应记录 escapedWhitelist：' + JSON.stringify(plan).slice(0, 200));
+      const audits = [];
+      const res = await clean.execute('junk-temp', plan.paths, rep, false, {
+        plan: plan,
+        runPS: function () { fs.rmSync(escDir, { recursive: true, force: true }); return { ok: true, out: 'ITEM 0 OK\nOK 1\n', err: '' }; },
+        statfs: statfsSeq([100000, 100000]), appendAudit: function (e) { audits.push(e); return true; },
+      });
+      assert(res.ok === true, 'R7 逃生执行应成功：' + JSON.stringify(res).slice(0, 200));
+      assert(audits.length === 1 && Array.isArray(audits[0].escapedWhitelist) && audits[0].escapedWhitelist[0] === escDir,
+        'R7 审计必须记录 escapedWhitelist：' + JSON.stringify(audits[0] && audits[0].escapedWhitelist));
+    }
 
     // ============ CLI：清空回收站零次执行假成功修复 + 退出码 ============
     {
