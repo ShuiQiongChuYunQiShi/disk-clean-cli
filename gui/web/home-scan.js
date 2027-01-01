@@ -119,10 +119,15 @@
     var mftOn = true;
     try { var mt = $('mftToggle'); if (mt) mftOn = !!mt.checked; } catch (e) { /* default on */ }
     if (!mftOn) extra += '<p class="muted">' + esc(t('home.mftOffNote')) + '</p>';
+    // R4：快扫只支持单根（与引擎 --quick 一致）；多选盘时在发请求前拦截并提示。
+    var quickOn = false;
+    try { var qt = $('quickToggle'); if (qt) quickOn = !!qt.checked; } catch (e) { quickOn = false; }
+    if (quickOn && S.selectedDrives.length !== 1) { toast(t('home.quickSingleRoot'), 'err'); return; }
+    if (quickOn) extra += '<p class="muted">' + esc(t('home.quickNote')) + '</p>';
     confirmModal(t('confirm.scanTitle'),
       '<p>' + esc(t('home.scanConfirmRows')) + '</p><p class="mono-list">' + rows + '</p>' +
       '<p class="muted">' + esc(t('home.scanConfirmTotal', { total: fmtBytes(sumTotal), avail: fmtBytes(sumAvail) })) + t('confirm.scanHint') + '</p>' + extra,
-      t('home.scanBtn'), function () { startScan(S.selectedDrives.slice(), exclude, mftOn); }, false);
+      t('home.scanBtn'), function () { startScan(S.selectedDrives.slice(), exclude, mftOn, quickOn); }, false);
   });
   // 初始/取消扫描时清空阶段公告
   $('cancelScanBtn').addEventListener('click', function () {
@@ -133,7 +138,7 @@
     }).catch(function (e) { toast(e.message, 'err'); });
   });
 
-  function startScan(roots, exclude, mft) {
+  function startScan(roots, exclude, mft, quick) {
     var hadReport = !$('homeReport').classList.contains('hidden');
     S.scanning = true;
     S.lastScanRoots = roots.slice();
@@ -146,7 +151,9 @@
     lastRate = null;
     setProgress(0, '…');
     announceScan('start', t('scan.scanning'));
-    api('/api/scan', { roots: roots, exclude: exclude, mft: mft !== false, oddities: !!($('odditiesToggle') && $('odditiesToggle').checked), lang: S.lang === 'en' ? 'en' : 'zh' }).then(function (j) {
+    var scanBody = { roots: roots, exclude: exclude, mft: mft !== false, oddities: !!($('odditiesToggle') && $('odditiesToggle').checked), lang: S.lang === 'en' ? 'en' : 'zh' };
+    if (quick === true) scanBody.quick = true;
+    api('/api/scan', scanBody).then(function (j) {
       S.currentJobId = j.jobId;
       return pollScan(j.jobId);
     }).catch(function (e) {
@@ -244,6 +251,7 @@
     historicalReportName = opts.historicalName || null;
     lastReportData = { rep: rep, prov: prov, opts: opts };
     $('homeReport').classList.remove('hidden');
+    var tabsEl = $('reportTabs'); if (tabsEl) tabsEl.classList.remove('hidden');
     var s = rep.summary || {};
     var rangeTxt = (s.roots || []).join('、') || '—';
     var odNote = (s.dupScan && s.dupScan.cloudSyncSkipped) ? '<div class="notice" style="margin:6px 0">' + esc(t('home.oneDriveSkipped', { n: s.dupScan.cloudSyncSkipped })) + '</div>' : '';
@@ -435,9 +443,27 @@
     api('/api/report').then(function (j) {
       if (j && j.report) renderReport(j.report, j.provenance, { execSummary: j.execSummary });
     }).catch(function (e) {
-      if (e && e.status === 404) return;
+      if (e && e.status === 404) { renderNoReport(); return; }
       toast(t('home.reportLoadFailed', { msg: e && e.message ? e.message : e }), 'err');
     });
+  }
+
+  // R4（v0.26.0）：无报告时的清理中心入口 —— 清空回收站不需要扫描报告；
+  // 其他清理类型仍提示先扫描（卡片文案 msg.noReport）。隐藏报告 tab，只展示清理中心。
+  function renderNoReport() {
+    lastReportData = null;
+    historicalReportName = null;
+    $('homeReport').classList.remove('hidden');
+    var range = $('scanRange');
+    if (range) range.innerHTML = '<span class="muted">' + esc(t('msg.noReport')) + '</span>';
+    var tabs = $('reportTabs');
+    if (tabs) tabs.classList.add('hidden');
+    currentRepTab = 'clean';
+    ['overview', 'clean', 'dupes', 'organize'].forEach(function (n) {
+      var pane = $('rtab-' + n);
+      if (pane) pane.classList.toggle('hidden', n !== 'clean');
+    });
+    if (DC.homeReport && DC.homeReport.renderCleanCenter) DC.homeReport.renderCleanCenter(null);
   }
 
   // 报告历史（关闭能力矩阵 §1 报告历史 GUI 无界面可达的缺口）
@@ -518,7 +544,7 @@
   }
 
   function findSugg(rep, type) {
-    return (rep.suggestions || []).find(function (s) { return s.type === type; }) || null;
+    return ((rep && rep.suggestions) || []).find(function (s) { return s.type === type; }) || null;
   }
 
   // 首次引导（R4 / M2）：首次打开显示三步安全上手，关闭后写入 localStorage 不再打扰。
@@ -576,6 +602,7 @@
     findSugg: findSugg,
     suggestionBadge: suggestionBadge,
     openReportHistory: openReportHistory,
+    renderNoReport: renderNoReport,
     isHistorical: function () { return !!historicalReportName; }
   };
 })();

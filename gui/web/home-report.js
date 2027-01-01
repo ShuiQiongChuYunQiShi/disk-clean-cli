@@ -43,7 +43,8 @@
     box.innerHTML = '';
     var hist = isHistorical();
     if (hist) box.appendChild(el('div', 'notice', t('rep.historicalDisabled')));
-    if (rep.quick && rep.quickScope) {
+    if (!rep) box.appendChild(el('div', 'notice', t('rep.noReportCleanHint')));
+    if (rep && rep.quick && rep.quickScope) {
       var qs = rep.quickScope;
       var qmsg = t('rep.quickScopeNote', { input: qs.inputRoot || '—', roots: qs.rootsFound || 0, profiles: qs.profiles || 0 });
       if (qs.rootsFiltered) qmsg += t('rep.quickFilteredNote', { n: qs.rootsFiltered });
@@ -118,7 +119,8 @@
     var rbBtn = el('button', 'btn small danger', t('sugg.clean'));
     rbBtn.dataset.cleanType = 'recycle-bin';
     rbBtn.dataset.action = 'clean';
-    rbBtn.disabled = !rb || hist;
+    // R4：清空回收站不需要扫描报告 —— 无报告/无建议时按钮也保持可用（先预览后确认）。
+    rbBtn.disabled = hist;
     rbBtn.onclick = function () { cleanByType('recycle-bin', t('sugg.recycle-bin')); };
     rbHead.appendChild(rbBtn);
     rbCard.appendChild(rbHead);
@@ -131,7 +133,7 @@
     bulkCard.appendChild(el('div', 'muted', t('rep.bulkDesc')));
     var bulkBtn = el('button', 'btn primary', t('rep.bulkBtn'));
     bulkBtn.dataset.action = 'bulk-clean';
-    bulkBtn.disabled = hist;
+    bulkBtn.disabled = hist || !rep;
     bulkBtn.onclick = function(){ bulkLowRiskClean(); };
     bulkCard.appendChild(bulkBtn);
     box.appendChild(bulkCard);

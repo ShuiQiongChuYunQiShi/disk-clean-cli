@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.26.0 GUI 快扫入口 + 无报告清理中心（R4）
+
+#### Added
+- **GUI 快扫开关**：`gui/web/index.html` 扫描区新增「快扫（只查常见缓存）」勾选；`home-scan.js` 点击扫描时校验单根（多选盘直接提示 `home.quickSingleRoot`，不发请求），确认弹窗显示「不覆盖全盘」范围提示，`/api/scan` 请求体带 `quick:true`。
+- **`/api/scan` 透传 `--quick`**：`lib/serve.js` `spawnScanJob` 接受 `body.quick===true` 追加 `--quick`；多根 + quick 返回 400（与 engine-core 单根约束一致）。
+- **无报告清理中心**：`gui/web/home-scan.js` 新增 `renderNoReport()`（隐藏报告 tab、只显示清理中心）；`boot.js` 在 `/api/report` 404 时调用它；`home-report.js` `renderCleanCenter(null)` 安全渲染并提示「清空回收站不需要报告」，回收站按钮不再因无报告/无建议而禁用（仍先预览后确认），一键全清在无报告时禁用；`findSugg` 空安全。
+- **i18n**：`home.quick`/`home.quickNote`/`home.quickSingleRoot`/`rep.noReportCleanHint` 中英。
+- **测试**：`test/serve-integration.js` 7q（多根快扫 400、单根 quick 真实走 worker 得 quick 专属错误证明 `--quick` 透传）；`test/gui-e2e.js` 3b（多盘快扫拦截、单盘确认弹窗提示、请求带 `quick:true`）与 9b（无报告启动：隐藏 tab、显示说明、回收站按钮可用、junk-temp 禁用）。
+- **注入验证（v0.26.0）**：4 组旧行为注入均变红、恢复后绿——① serve 不透传 `--quick`；② 去掉多根快扫 400；③ GUI 不发送 `quick` 字段；④ 无报告时回收站按钮仍禁用。
+
 ### 2026-12-31 v0.25.0 收据语义四点收口（R2，`0ae4547`）
 
 #### Fixed

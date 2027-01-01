@@ -737,6 +737,30 @@ function rawHttp(port, requestText) {
       }
     }
 
+    // 7q. R4（v0.26.0）：/api/scan quick 透传 --quick + 多根快扫 400
+    {
+      const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-quick-http-'));
+      try {
+        r = await postJson('/api/scan', { roots: [qroot, path.join(qroot, 'x')], quick: true, mft: false });
+        assert(r.status === 400 && /快扫.*恰好一个/.test(r.body), 'R4 多根快扫应 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // 单根 + quick：真实走 worker；空目录根下无缓存根 → 引擎返回 quick 专属错误（证明 --quick 已透传）
+        const sq = await postJson('/api/scan', { roots: [qroot], quick: true, mft: false });
+        const sqj = JSON.parse(sq.body || '{}');
+        assert(sq.status === 200 && sqj.ok && sqj.jobId, 'R4 单根快扫应启动任务：' + sq.status + ' ' + sq.body.slice(0, 140));
+        let qd = null;
+        const qdeadline = Date.now() + 30000;
+        while (Date.now() < qdeadline) {
+          const st = JSON.parse((await req(port, '/api/scan/status?job=' + encodeURIComponent(sqj.jobId), { headers: { Authorization: 'Bearer ' + token } })).body || '{}');
+          if (st.done) { qd = st; break; }
+          await new Promise(function (rs) { setTimeout(rs, 150); });
+        }
+        assert(qd && qd.done && /定向快速扫描未发现任何垃圾根/.test(String(qd.error || '')),
+          'R4 快扫应透传 --quick（空根应得 quick 专属错误）：' + JSON.stringify(qd && { done: qd.done, error: qd.error, report: !!qd.report }).slice(0, 240));
+      } finally {
+        try { fs.rmSync(qroot, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
+
     console.log('serve-integration OK (auth/traversal/cancel/host)');
   } finally {
     try { if (server.closeAllConnections) server.closeAllConnections(); } catch (e) { /* ignore */ }

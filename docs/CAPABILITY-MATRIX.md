@@ -30,7 +30,7 @@
 
 | 能力 | CLI | MCP | GUI |
 |---|---|---|---|
-| 磁盘扫描（分类/大文件/垃圾/空目录；--quick 直达枚举垃圾根） | `scan`（--quick） | `disk_scan`（quick） | `/api/scan` |
+| 磁盘扫描（分类/大文件/垃圾/空目录；--quick 直达枚举垃圾根） | `scan`（--quick） | `disk_scan`（quick） | `/api/scan`（quick） |
 | 扫描进度反馈 | 状态行轮询 | `disk_scan`、`disk_job` 以及各长工具（起始与阶段 progress 通知） | `/api/scan/status`、`/api/scan/cancel` |
 | 扫描范围确认（防误扫） | `scan`（多根时需加 --yes） | — | 前端弹窗（无独立端点） |
 | 报告渲染与读取 | `report` | `disk_report` | `/api/report` |
@@ -90,6 +90,10 @@ HTTP `/api/report` 与 GUI 清理中心 `#quickScopeNotice` 均可回读。
 **2026-12-31 R1（v0.24.0）**：HTTP 写通道（`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback`）执行前
 必须回传预览签发的一次性 `planId`（10 分钟 TTL，服务端登记计划），单请求直发/伪造/复用/过期均 400 拒绝；
 GUI 对应流程改为先 dry-run 预览再带 `planId` 执行。能力集合未变。
+
+**2026-12-31 R4（v0.26.0）**：GUI 首页扫描区新增快扫开关（`/api/scan` 透传 `quick:true` → `--quick`，仅单根，
+多根 400）；无报告启动时 GUI 展示清理中心（回收站清空不需要报告，其余清理类型禁用并提示先扫描）。
+能力集合未变（入口补齐）。
 
 ## 3. 已登记的不一致
 

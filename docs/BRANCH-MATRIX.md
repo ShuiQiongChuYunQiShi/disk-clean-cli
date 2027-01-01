@@ -84,6 +84,7 @@
 |---|---|---|---|
 | `lib/serve.js` | 鉴权（Bearer 头/拒绝 query token/401）、Host 校验 403、方法 405、畸形 URL 400、静态越界 403 | `test/serve-integration.js`（§1–5c/7g）、`test/serve-routes-golden.js` | 行为断言 |
 | `lib/serve.js` | 写通道预览绑定（R1，v0.24.0）：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback` 执行必须回传预览签发的一次性 `planId`（TTL 10min、`DSK_PREVIEW_TTL_MS` 可注入）；按登记参数重算并比对计划指纹；拒绝单请求直发/伪造/复用/过期；GUI 三处先预览再带 `planId` 执行 | `test/serve-integration.js`（7p）、`test/remediation-a/c/f.js`、`test/gui-e2e.js`（R1 断言） | **v0.24.0 注入**：跳过 clean 绑定 / organize apply 接受任意 items / dedup rollback 忽略 dryRun → 3 组均红（详见 CHANGELOG） |
+| `lib/serve.js` / `gui/web/*.js` | GUI 快扫与无报告清理中心（R4，v0.26.0）：`/api/scan` 透传 `quick:true` → `--quick`，多根 + quick 400；GUI 快扫开关（多盘拦截、确认弹窗提示不覆盖全盘）；无报告启动 `renderNoReport` 展示清理中心（回收站可用、其他禁用） | `test/serve-integration.js`（7q）、`test/gui-e2e.js`（3b/9b） | **v0.26.0 注入**：不透传 `--quick` / 去掉多根 400 / GUI 不发 `quick` / 无报告回收站仍禁用 → 4 组均红 |
 | `lib/serve.js` | 扫描单飞 409；报告指纹/roots 归属；旧报告被覆盖后 `report:null/reportOverwritten`；失败不回落旧报告 | `test/serve-integration.js`（7o） | **D3 注入**：去掉单飞/无条件读报告 → 变红 |
 | `lib/serve.js` | 进度/取消临时文件完成即删；启动清理过期残留；`/api/oddities` 走 worker + maxFiles 校验 | `test/serve-integration.js`（7n/7o） | **D3 注入**：跳过清理、去掉 maxFiles、改坏 worker 接线 → 变红 |
 | `lib/serve.js` | 回收站恢复只允许工具清理集合；报告归档只接受历史目录内文件名 | `test/serve-integration.js`（7g/7h） | 行为断言 |

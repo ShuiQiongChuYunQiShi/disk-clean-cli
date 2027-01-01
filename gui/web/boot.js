@@ -14,8 +14,8 @@
   DC.api('/api/report').then(function (j) {
     if (j && j.report) DC.home.renderReport(j.report, j.provenance, { execSummary: j.execSummary });
   }).catch(function (e) {
-    // 404 = 还没有报告（首次使用，正常）；其他错误（401/5xx/网络）不能静默吞掉
-    if (e && e.status === 404) return;
+    // 404 = 还没有报告（首次使用，正常）；R4：无报告也展示清理中心（回收站清理不需要报告）
+    if (e && e.status === 404) { if (DC.home.renderNoReport) DC.home.renderNoReport(); return; }
     DC.toast(DC.t('home.reportLoadFailed', { msg: e && e.message ? e.message : e }), 'err');
   });
 })();

@@ -302,6 +302,30 @@ async function main() {
     assert(qnText.indexOf('定向快速扫描') >= 0 && qnText.indexOf('D:\\') >= 0 && qnText.indexOf('过滤 1 个根') >= 0 && qnText.indexOf('不完整') >= 0,
       'GUI 清理中心应显示 quickScope 范围/过滤/截断告警：' + qnText.slice(0, 300));
 
+    // ---- 3b. R4（v0.26.0）：快扫开关 —— 多盘拦截；单盘带 quick:true 透传 ----
+    {
+      await page.click('#quickToggle');
+      const beforeQuick = state.scanBodies.length;
+      await page.click('#scanBtn'); // 当前选中 D: + C:
+      await page.waitFor('Array.prototype.some.call(document.querySelectorAll(".toast"), function(t){return t.textContent.indexOf("恰好选择一个")>=0;})', 5000, 'quick multi-root toast');
+      await sleep(120);
+      assert(state.scanBodies.length === beforeQuick, 'R4 多盘快扫不得发出 /api/scan：' + state.scanBodies.length);
+      assert(await page.evaluate('document.getElementById("modalWrap").classList.contains("hidden")'), 'R4 多盘快扫不应打开确认弹窗');
+      // 取消 C:（只剩 D:）→ 确认弹窗含快扫范围提示 → 确认后请求 quick:true
+      await page.evaluate('document.querySelector(".drive-card[data-drive=\\"C:\\"]").click()');
+      await page.waitFor('document.querySelector(".drive-card[data-drive=\\"C:\\"]").getAttribute("aria-checked") === "false"', 3000, 'unselect C:');
+      await page.click('#scanBtn');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'quick scan modal open');
+      assert((await page.text('#modalBody')).indexOf('不覆盖全盘') >= 0, 'R4 快扫确认弹窗应提示不覆盖全盘：' + (await page.text('#modalBody')).slice(0, 160));
+      await page.click('#modalOk');
+      await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'quick scan modal closed');
+      await page.waitFor('document.getElementById("statFiles").textContent === "42" && !document.getElementById("homeReport").classList.contains("hidden")', 8000, 'quick scan report rendered');
+      const qb = state.scanBodies[state.scanBodies.length - 1];
+      assert(state.scanBodies.length === beforeQuick + 1 && JSON.stringify(qb.roots) === JSON.stringify(['D:']) && qb.quick === true,
+        'R4 快扫请求应单根 D: 且带 quick:true：' + JSON.stringify(qb));
+      await page.click('#quickToggle'); // 取消快扫
+    }
+
     // ---- 4. 清理确认 + 回收站不可逆确认门禁 ----
     await page.click('#rtabBtn-clean');
     await page.waitFor('!document.getElementById("rtab-clean").classList.contains("hidden")', 5000, 'clean tab visible');
@@ -530,12 +554,30 @@ async function main() {
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'escape closes history modal');
     await page.setViewport(1280, 800, 1, false);
 
+    // ---- 9b. R4（v0.26.0）：无报告启动 → 清理中心可用（清空回收站不需要扫描报告）----
+    {
+      const savedReport = fs.readFileSync(audit.reportFile(), 'utf8');
+      try {
+        fs.unlinkSync(audit.reportFile());
+        await page.navigate(baseUrl + '/', 'document.getElementById("homeReport") && !document.getElementById("homeReport").classList.contains("hidden") && !!document.querySelector("#rtab-clean .clean-card")');
+        assert(await page.evaluate('document.getElementById("reportTabs").classList.contains("hidden")'), 'R4 无报告应隐藏报告 tab');
+        assert((await page.text('#rtab-clean')).indexOf('清空回收站不需要报告') >= 0, 'R4 无报告清理中心应显示说明');
+        const rbDisabled = await page.evaluate('(function(){var b=document.querySelector("[data-action=\\"clean\\"][data-clean-type=\\"recycle-bin\\"]");return b?b.disabled:null;})()');
+        assert(rbDisabled === false, 'R4 无报告时回收站清理按钮应可用：' + rbDisabled);
+        const junkDisabled = await page.evaluate('(function(){var b=document.querySelector("[data-action=\\"clean\\"][data-clean-type=\\"junk-temp\\"]");return b?b.disabled:null;})()');
+        assert(junkDisabled === true, 'R4 无报告时 junk-temp 按钮应禁用（提示先扫描）：' + junkDisabled);
+      } finally {
+        fs.writeFileSync(audit.reportFile(), savedReport);
+      }
+    }
+
     // 全程无未捕获错误；console error 只允许本测试故意触发的 3 条 stub 错误响应
-    // （400：去重/相似错误态；409：4d 部分成功待核）
+    // （400：去重/相似错误态；409：4d 部分成功待核；404：9b 无报告启动的 /api/report 预期 404）
     assert(page.errors.length === 0, '页面存在未捕获异常：' + JSON.stringify(page.errors));
     const unexpectedConsole = page.consoleErrors.filter(function (x) {
       return !/Failed to load resource: the server responded with a status of 400 \(Bad Request\)/.test(String(x)) &&
-        !/Failed to load resource: the server responded with a status of 409 \(Conflict\)/.test(String(x));
+        !/Failed to load resource: the server responded with a status of 409 \(Conflict\)/.test(String(x)) &&
+        !/Failed to load resource: the server responded with a status of 404 \(Not Found\)/.test(String(x));
     });
     assert(unexpectedConsole.length === 0, '浏览器 console 存在非预期 error：' + JSON.stringify(unexpectedConsole));
 
