@@ -111,6 +111,12 @@ assert(unused.length === 0, 'CLI_EN 有未被引用的死条目：' + unused.map
   assert(zhHelp.indexOf('用法:') >= 0 && zhHelp.indexOf('命令:') >= 0, '默认 help 应为中文');
   assert(enHelp.indexOf('Usage:') >= 0 && enHelp.indexOf('Commands:') >= 0, '--lang en help 应为英文');
   assert(!CJK.test(enHelp), '--lang en help 仍有中文：\n' + enHelp.split(/\r?\n/).filter((l) => CJK.test(l)).slice(0, 5).join('\n'));
+  // R8（v0.27.0）：帮助必须列退出码语义、--quick 单根约束与无报告清空回收站说明（中英）
+  assert(zhHelp.indexOf('退出码:') >= 0 && zhHelp.indexOf('0  成功') >= 0 && zhHelp.indexOf('2  部分完成或结果未知') >= 0 && zhHelp.indexOf('3  扫描被取消') >= 0,
+    '中文 help 应列退出码 0/1/2/3 语义');
+  assert(enHelp.indexOf('Exit codes:') >= 0 && enHelp.indexOf('3  scan cancelled') >= 0, '英文 help 应列退出码');
+  assert(zhHelp.indexOf('仅单根') >= 0 && enHelp.indexOf('single root only') >= 0, 'help 应写明 --quick 仅单根');
+  assert(zhHelp.indexOf('无报告也可清空回收站') >= 0 && enHelp.indexOf('works without a report') >= 0, 'help 应写明无报告可清空回收站');
   const enDrives = run(['--lang', 'en', 'drives']);
   assert(/Local drive capacity/.test(enDrives) && /Drive/.test(enDrives), '--lang en drives 应为英文表头');
   const zhDrives = run(['drives']);

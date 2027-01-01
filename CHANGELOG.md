@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.27.0 文案诚实化 + 帮助/退出码（R5 + R8）
+
+#### Fixed
+- **首页文案**：`gui/web/index.html` 副标题去掉「微信/QQ 等缓存」（与 `core.js` 的 `home.sub` 中性文案一致；rules 并无微信/QQ 规则）。
+- **风险列 i18n**：`home-scan.js` 执行摘要风险列改为 `risk.*` 翻译（zh: 低/中/高（不可逆）/未知；en: low/medium/high (irreversible)/unknown），`core.js` 增 4 对键。
+- **README 口径诚实化（中英）**：`~8x faster` 改为「单机实测约 8×，非逐机保证」（4 处 + 中文对应）；`Markdown report (EN/ZH)` 改为「中文模板；快扫范围段中英双语」；截图说明由「kept out of repo」改为 `docs/images/`（文件确实存在）；GUI 双语声明去掉「fully/完整」；退出码改为实际语义「0 成功 / 1 错误 / 2 部分完成或结果未知 / 3 扫描取消」。
+- **CLI 帮助**：`--help` 新增退出码段（0/1/2/3 语义）、`--quick` 仅单根约束、无报告也可清空回收站说明；`lib/i18n.js` 同步英文条目；mftscan 说明改「单机实测约 8x 提速」。
+- **日程视图**：`view-schedule.js` 频率/星期/状态本地化（daily/weekly/once、周一..周日、Ready/Running/Disabled），`core.js` 增中英键。
+- **测试**：`test/gui-e2e.js` 断言 zh 风险列为中文标签、切英文后为英文标签；`test/cli-i18n.js` 断言中英 help 均含退出码、`--quick` 单根与无报告回收站说明。
+- **注入验证（v0.27.0）**：2 组旧行为注入均变红、恢复后绿——① 风险列恢复原样输出 `x.risk` → gui-e2e「R5 风险列应本地化为中文标签」红；② 帮助去掉 `--quick` 仅单根说明 → cli-i18n 红。
+
 ### 2026-12-31 v0.26.0 GUI 快扫入口 + 无报告清理中心（R4，`6035aa0`）
 
 #### Added

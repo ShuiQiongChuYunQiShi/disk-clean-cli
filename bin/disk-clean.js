@@ -1258,11 +1258,11 @@ function help() {
   console.log(L('                              示例: disk-clean scan C:\\ D:\\'));
   console.log(L('      --no-mft               关闭默认的 MFT 概览预扫（单盘符根默认尝试）'));
   console.log(L('      --refresh              忽略 MFT 增量缓存与程序证据缓存，强制全量重读/重采（mftscan/quota/scan 概览）'));
-  console.log(L('      --quick                定向快速垃圾扫描: 只遍历按规则锚点枚举的现存垃圾根 (不扫全盘)'));
+  console.log(L('      --quick                定向快速垃圾扫描: 只遍历按规则锚点枚举的现存垃圾根 (不扫全盘; 仅单根)'));
   console.log(L('  report [file]              读取报告并渲染 (终端 + Markdown)'));
   console.log(L('      --history              列出报告历史（每次扫描自动归档，保留最近 N 份）'));
   console.log(L('      --html                 额外导出一份单文件 HTML（可分享、可存档）'));
-  console.log(L('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, ~8x 提速; 未指定默认 D:; --refresh 忽略缓存)'));
+  console.log(L('  mftscan <盘符>             实验: NTFS MFT 直读快速扫描 (需管理员, 单机实测约 8x 提速; 未指定默认 D:; --refresh 忽略缓存)'));
   console.log(L('  quota [盘符]               每用户配额分析 (MFT 直读, 需管理员; 未指定默认 C:; --refresh 忽略缓存)'));
   console.log(L('  similar [roots...]         相似图片检测 (感知哈希; 只读, JPEG/PNG; 默认单文件 64MB/40MP 上限;'));
   console.log('                              --threshold 0-7 --min-bytes N --max-files N --max-file-bytes N --max-pixels N --json)');
@@ -1270,7 +1270,7 @@ function help() {
   console.log(L('  drives                     列出本地盘符与真实容量 (总/已用/可用/使用率)'));
   console.log(col(C.bold, L('── 清理与回收站 ──')));
   console.log(L('  clean <type> [paths...]    清理: junk-temp|empty-dirs|duplicates|stale-large|old-files|recycle-bin'));
-  console.log(L('                              (默认预览, --yes 执行; 前五类移入回收站可恢复，recycle-bin 清空回收站=永久删除)'));
+  console.log(L('                              (默认预览, --yes 执行; 前五类移入回收站可恢复，recycle-bin 清空回收站=永久删除; 无报告也可清空回收站)'));
   console.log(L('      --older-than <dur>     只清理早于该年龄的项 (如 24h / 7d / 30d / 1y; 仅 junk-temp/stale-large/old-files)'));
   console.log(L('      --continue             候选超过每批 500 项上限时自动分批续跑 (需配 --yes 才执行; 逐批显示已处理/剩余)'));
   console.log(L('  clean / organize apply --restore-point   执行前先建系统还原点 (失败不中断)'));
@@ -1306,6 +1306,12 @@ function help() {
   console.log(L('  --yes / -y       确认执行破坏性操作'));
   console.log(L('  --help / -h      帮助   --version / -v 版本'));
   console.log(L('  --lang en|zh    界面与报告语言（默认 zh；en 为英文）'));
+  console.log('');
+  console.log(L('退出码:'));
+  console.log(L('  0  成功'));
+  console.log(L('  1  错误（参数错误或运行失败）'));
+  console.log(L('  2  部分完成或结果未知（有项失败/无法核实，见输出）'));
+  console.log(L('  3  扫描被取消（部分报告）'));
   return 0;
 }
 

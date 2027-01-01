@@ -136,7 +136,7 @@
 
 ## 界面截图
 
-> GUI 是原生 WebView2 窗口。下面三个界面最值得先看；截图不进仓库（体积原因），跑一次 `disk-clean doctor` 把环境准备好即可直接看到实际界面。
+> GUI 是原生 WebView2 窗口。下面三个界面最值得先看；样例截图在 `docs/images/`（home.png / clean.png / config.png），跑一次 `disk-clean doctor` 把环境准备好即可直接看到实际界面。
 
 | 界面 | 回答什么 |
 |---|---|
@@ -148,7 +148,7 @@
 
 | 功能 | disk-clean | WizTree | CCleaner | 360/火绒 |
 |---|---|---|---|---|
-| 基于 raw NTFS MFT 的快速扫描（管理员） | ✅ **约 8 倍速** | ✅ | ❌ | ✅ |
+| 基于 raw NTFS MFT 的快速扫描（管理员） | ✅ **更快**（单机实测约 8×，非逐机保证） | ✅ | ❌ | ✅ |
 | 移动目录到 `整理区` 且**可回滚** | ✅ | ❌ | ❌ | ❌ |
 | 移动程序目录后**重写桌面/开始菜单快捷方式** | ✅（独有） | ❌ | ❌ | ❌ |
 | 重复文件检测（用户区，基于哈希） | ✅ | ❌ | ✅ | ✅ |
@@ -156,7 +156,7 @@
 | **按用户配额分析** | ✅ | ✅ | ❌ | ❌ |
 | **SMART / SSD 健康检查** | ✅ | ✅ | ❌ | ❌ |
 | 每项操作的审计日志（JSONL） | ✅ | ❌ | ❌ | ❌ |
-| 可读的 **Markdown 报告（中/英）** | ✅ | ❌ | ❌ | ❌ |
+| 可读的 **Markdown 报告**（中文模板；快扫范围段中英双语） | ✅ | ❌ | ❌ | ❌ |
 | 回收站安全（非直接永久删除） | ✅ | ❌ | ✅ | ✅ |
 | OneDrive 云端安全（统计保留，不哈希/不删） | ✅ | ❌ | ❌ | ❌ |
 | 一键全清（仅低风险批量） | ✅ | ❌ | ❌ | ❌ |
@@ -230,7 +230,7 @@ DSH 用 `@deepseek-ai/dsh-mcp-client` 插件读 MCP server。在你的 agent pre
 
 ### 方式 D —— 原生 GUI 窗口（WebView2）
 
-从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），界面文案完整中英双语（由 `test/gui-i18n.js` 静态门禁守住）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 问题文件 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
+从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 `disk-clean-setup-<版本>.exe` —— 原生桌面窗口（WinForms + WebView2），界面文案中英双语（由 `test/gui-i18n.js` 静态门禁守住）：一键扫描、智能建议、一键清理，另含高级页（整理 / 健康 / 去重 / 相似图片 / 问题文件 / 配额 / MFT / 计划任务 / 配置 / 审计）。安装器检测 .NET 8 Desktop Runtime 与 WebView2，缺失时引导下载。详见 [docs/GUI-PLAN.md](docs/GUI-PLAN.md)。
 
 ---
 
@@ -266,7 +266,7 @@ disk-clean fix-shortcuts pairs.json
 # 8. 查看审计日志
 disk-clean audit
 
-# 9. MFT 快速扫描（需管理员，比目录遍历约快 8 倍）
+# 9. MFT 快速扫描（需管理员；raw NTFS MFT 直读，单机实测约快 8 倍）
 disk-clean mftscan D:
 
 # 10. 全盘重复文件检测（排除系统/程序目录）
@@ -309,7 +309,7 @@ disk-clean mcp
 | `audit` | 显示 JSONL 审计日志。 |
 | `config` | 规则配置：白名单/黑名单、阈值、保留策略，以及 `scan.mftPrepass`（默认 true）。 |
 | `schedule` | 通过 Windows 任务计划程序进行定时扫描（`remove` 默认预览，加 `--yes` 才删除）。 |
-| `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 比目录遍历约快 8 倍；解析分片 $MFT runlist、重建完整路径（`topFiles` 为完整路径），按 alloc/real 规则计算大小；未指定盘符时明确提示并使用默认 `D:`。重复运行默认使用 USN 日志驱动的增量缓存（`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`），`--refresh` 忽略缓存并重读整个 $MFT。缓存只加速 MFT 派生视图——完整遍历与所有清理/整理/查重决策始终实时执行。任何不确定因素（无管理员、非 NTFS、USN 不可用、日志回绕/重建、校验失败）都会静默回退为全量读取。 |
+| `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 单机实测约快 8 倍；解析分片 $MFT runlist、重建完整路径（`topFiles` 为完整路径），按 alloc/real 规则计算大小；未指定盘符时明确提示并使用默认 `D:`。重复运行默认使用 USN 日志驱动的增量缓存（`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`），`--refresh` 忽略缓存并重读整个 $MFT。缓存只加速 MFT 派生视图——完整遍历与所有清理/整理/查重决策始终实时执行。任何不确定因素（无管理员、非 NTFS、USN 不可用、日志回绕/重建、校验失败）都会静默回退为全量读取。 |
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
 | `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--max-file-bytes`（默认 64MB）、`--max-pixels`（默认 40MP）、`--json`）。超大文件/像素计入 `skipped.tooLarge`/`tooManyPixels`；已知未支持格式（webp/gif/bmp/tif/heic）计入 `skipped.unsupportedFormat`。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
 | `oddities [roots...]` | 只读问题文件检测：空文件、不可读文件（带错误码）、失效符号链接/junction。`--max-items`、`--max-files`、`--min-age-days`、`--json`。跳过受保护/云同步目录，绝不删除。对应 MCP `disk_oddities` 与 GUI「问题文件」页。 |
@@ -332,7 +332,7 @@ disk-clean mcp
 - **受保护路径** —— 16 个受保护段永远拒绝操作：`\windows\`、`\windows.old\`、`\program files\`、`\program files (x86)\`、`\programdata\`、`\winsxs\`、`\system volume information\`、`\$recycle.bin\`、`\$windows.~bt\`、`\$windows.~ws\`、`\recovery\`、`\perflogs\`、`\msocache\`、`\config.msi\`、`\boot\`、`\efi\`。名单只有一份（`lib/guard.js`），由 `test/docs-consistency.js` 断言本清单与它逐条一致。
 - **OneDrive 云同步** —— 含 `\OneDrive\` 段的路径一并拒绝破坏性操作（删除会同步影响云端；哈希会触发占位文件静默下载）。
 - **审计日志** —— 每项操作追加到 `~/.disk-clean/audit.jsonl`（时间 / 类型 / 路径 / 结果 / 真实条目数）。
-- **退出码** —— 0 正常 · 1 用户取消/参数错误 · 2 运行错误 · 3 扫描被取消。
+- **退出码** —— 0 正常 · 1 错误（参数或运行失败）· 2 部分完成或结果未知（有项失败/无法核实，见输出）· 3 扫描被取消。
 
 状态文件位于 `~/.disk-clean/`：
 ```
@@ -362,7 +362,7 @@ organize-plan.json     # 最近一次计划
   [empty-dirs] 删除空文件夹 — 4490 项
 
 ▶ MFT 直读扫描: D:
-✔ 扫描完成  (5.5s)   ← 比目录遍历约快 8 倍
+✔ 扫描完成  (5.5s)   ← raw MFT 直读（单机实测约快 8 倍）
   D:  总大小: 532 GB  文件: 1362274  目录: 196450
 
 ▶ 全盘重复检测: D:\

@@ -341,8 +341,11 @@
       tbl.innerHTML = '<tr><th>' + esc(t('rep.execColItem')) + '</th><th>' + esc(t('rep.execColSize')) + '</th><th>' + esc(t('rep.execColRisk')) + '</th><th>' + esc(t('rep.execColAction')) + '</th></tr>';
       list.forEach(function (x) {
         var tr = el('tr');
+        var rk = x.risk ? 'risk.' + x.risk : '';
+        var rv = rk ? t(rk) : '';
+        var riskText = rv && rv !== rk ? rv : (x.risk || '—');
         tr.innerHTML = '<td>' + esc(x.title) + '</td><td>' + (x.estBytes != null ? fmtBytes(x.estBytes) : '—') + '</td><td>' +
-          esc(x.risk || '—') + '</td><td>' +
+          esc(riskText) + '</td><td>' +
           esc(t(ACTION_KEY[x.action] || 'rep.action.review')) + '</td>';
         tbl.appendChild(tr);
       });

@@ -30,7 +30,19 @@
       });
       var daySel = el('select', 'input');
       daySel.setAttribute('aria-label', t('sched.dayLabel'));
-      ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].forEach(function (d) { var opt = el('option', null, d); opt.value = d; daySel.appendChild(opt); });
+      var DAY_KEYS = { MON: 'sched.mon', TUE: 'sched.tue', WED: 'sched.wed', THU: 'sched.thu', FRI: 'sched.fri', SAT: 'sched.sat', SUN: 'sched.sun' };
+      function dayLabel(d) { var k = DAY_KEYS[String(d || '').toUpperCase()]; return k ? t(k) : String(d || ''); }
+      function whenLabel(w) {
+        if (w === 'daily') return t('sched.daily');
+        if (w === 'weekly') return t('sched.weekly');
+        if (w === 'once') return t('sched.once');
+        return String(w || '');
+      }
+      function statusLabel(s) {
+        var k = s === 'Ready' ? 'sched.statusReady' : s === 'Running' ? 'sched.statusRunning' : s === 'Disabled' ? 'sched.statusDisabled' : '';
+        return k ? t(k) : (s || t('sched.unknown'));
+      }
+      ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].forEach(function (d) { var opt = el('option', null, esc(dayLabel(d))); opt.value = d; daySel.appendChild(opt); });
       daySel.style.display = 'none';
       whenSel.addEventListener('change', function () { daySel.style.display = whenSel.value === 'weekly' ? '' : 'none'; });
       var timeInput = mkInput(t('sched.timePh'), '03:00');
@@ -82,8 +94,8 @@
             }).catch(function (e) { rmB.disabled = false; showErr(e.message); toast(e.message, 'err'); });
           });
         };
-        tr.innerHTML = '<td>' + esc(it.name) + '</td><td>' + esc(it.when + (it.day ? ' ' + it.day : '')) + '</td><td>' + esc(it.time) + '</td>' +
-          '<td>' + esc(it.status || t('sched.unknown')) + '</td><td>' + esc(it.nextRun || '—') + '</td>' +
+        tr.innerHTML = '<td>' + esc(it.name) + '</td><td>' + esc(whenLabel(it.when) + (it.day ? ' ' + dayLabel(it.day) : '')) + '</td><td>' + esc(it.time) + '</td>' +
+          '<td>' + esc(statusLabel(it.status)) + '</td><td>' + esc(it.nextRun || '—') + '</td>' +
           '<td>' + esc((it.roots || []).join(', ')) + '</td>';
         tr.appendChild(td);
         tbl.appendChild(tr);

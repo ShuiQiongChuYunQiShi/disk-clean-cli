@@ -210,6 +210,13 @@ async function main() {
     assert((await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()')).indexOf('风险') >= 0,
       '可执行摘要表头应含风险列');
     assert(await page.count('#execSummaryCard table tr') >= 2, '可执行摘要应渲染建议行');
+    // R5（v0.27.0）：风险列走 i18n（zh 显示中文标签；切英文后显示英文）
+    {
+      const riskZh = await page.evaluate('Array.prototype.map.call(document.querySelectorAll("#execSummaryCard table tr"), function(tr){return tr.children[2] ? tr.children[2].textContent : "";}).slice(1)');
+      assert(riskZh.length >= 2 && riskZh.every(function (x) { return ['低', '中', '高（不可逆）', '未知', '—'].indexOf(x) >= 0; }),
+        'R5 风险列应本地化为中文标签：' + JSON.stringify(riskZh));
+      assert(riskZh.indexOf('低') >= 0, 'R5 中文风险列应包含「低」：' + JSON.stringify(riskZh));
+    }
     // v0.18：unused-programs 只读卡片 + ageBuckets 图
     assert(await page.exists('#unusedProgramsCard') && (await page.text('#unusedProgramsCard')).indexOf('OldApp') >= 0,
       '概览应显示 unused-programs 只读卡片（v0.18）');
@@ -251,6 +258,11 @@ async function main() {
     await page.click('#langBtn');
     await page.waitFor('document.documentElement.lang === "en" && document.querySelector("h1").textContent === "Disk Cleanup & Analysis"', 5000, 'switch to en');
     await page.waitFor('document.getElementById("scanRange").textContent.indexOf("Scan roots") >= 0', 5000, 'report re-rendered in en');
+    {
+      const riskEn = await page.evaluate('Array.prototype.map.call(document.querySelectorAll("#execSummaryCard table tr"), function(tr){return tr.children[2] ? tr.children[2].textContent : "";}).slice(1)');
+      assert(riskEn.every(function (x) { return ['low', 'medium', 'high (irreversible)', 'unknown', '—'].indexOf(x) >= 0; }) && riskEn.indexOf('low') >= 0,
+        'R5 英文风险列应为英文标签：' + JSON.stringify(riskEn));
+    }
     assert(await page.text('#rtabBtn-clean') === 'Clean Center', '语言切换后报告 Tab 应为英文');
     assert(await page.attr('#langBtn', 'aria-label') === 'Switch language', '语言按钮 aria-label 应切换');
     assert(await page.evaluate('localStorage.getItem("dc_lang")') === 'en', '语言选择应写入 localStorage');

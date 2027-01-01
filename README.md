@@ -132,7 +132,7 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 
 ## Screenshots
 
-> The GUI ships as a native WebView2 window. The three views below are the ones worth seeing first; screenshots are kept out of the repo for size, so run `disk-clean doctor` to get a working setup and see them live.
+> The GUI ships as a native WebView2 window. The three views below are the ones worth seeing first; sample screenshots live in `docs/images/` (home.png / clean.png / config.png), so run `disk-clean doctor` to get a working setup and see them live.
 
 | View | What it answers |
 |---|---|
@@ -144,7 +144,7 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 
 | Feature | disk-clean | WizTree | CCleaner | 360/火绒 |
 |---|---|---|---|---|
-| Fast scan via raw NTFS MFT (admin) | ✅ **~8x faster** | ✅ | ❌ | ✅ |
+| Fast scan via raw NTFS MFT (admin) | ✅ **faster** (measured ~8× on one machine; not a per-machine guarantee) | ✅ | ❌ | ✅ |
 | Move dirs to `整理区` with **rollback** | ✅ | ❌ | ❌ | ❌ |
 | **Rewrite desktop/start-menu shortcuts** after moving program dirs | ✅ (unique) | ❌ | ❌ | ❌ |
 | Duplicate detection (user zones, hash-based) | ✅ | ❌ | ✅ | ✅ |
@@ -152,7 +152,7 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 | **Per-user quota analysis** | ✅ | ✅ | ❌ | ❌ |
 | **SMART / SSD health check** | ✅ | ✅ | ❌ | ❌ |
 | Audit log (JSONL) of every action | ✅ | ❌ | ❌ | ❌ |
-| Readable **Markdown report (EN/ZH)** | ✅ | ❌ | ❌ | ❌ |
+| Readable **Markdown report** (Chinese template; quick-scan scope section bilingual) | ✅ | ❌ | ❌ | ❌ |
 | Recycle-bin safety (not permanent delete) | ✅ | ❌ | ✅ | ✅ |
 | OneDrive cloud-safe (stats kept, no hash/delete) | ✅ | ❌ | ❌ | ❌ |
 | Bulk low-risk one-click clean | ✅ | ❌ | ❌ | ❌ |
@@ -228,7 +228,7 @@ With the npm package installed globally you can use `command: npx` and `args: ['
 
 ### Option D — Native GUI (WebView2 window)
 
-Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a zh/en dashboard whose UI strings are fully bilingual (guarded by `test/gui-i18n.js`): one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / odd files / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
+Download `disk-clean-setup-<ver>.exe` from [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) — a native desktop window (WinForms + WebView2) with a zh/en dashboard whose UI strings are bilingual (guarded by `test/gui-i18n.js`): one-click scan, suggestions, cleanup, plus advanced tabs (organize / health / dedup / similar images / odd files / quota / MFT / schedule / config / audit). The installer detects and bootstraps .NET 8 Desktop Runtime and WebView2 when missing. See [docs/GUI-PLAN.md](docs/GUI-PLAN.md) and [README.zh-CN.md](README.zh-CN.md).
 
 ---
 
@@ -264,7 +264,7 @@ disk-clean fix-shortcuts pairs.json
 # 8. View the audit log
 disk-clean audit
 
-# 9. Fast MFT scan (needs admin, ~8x faster than traversal)
+# 9. Fast MFT scan (needs admin; raw NTFS MFT read, measured ~8× faster than traversal on one machine)
 disk-clean mftscan D:
 
 # 10. Full-disk duplicate detection (excludes system/program dirs)
@@ -307,7 +307,7 @@ disk-clean mcp
 | `audit` | Show the JSONL audit log. |
 | `config` | Rules config: exclude prefixes, thresholds, retention, and `scan.mftPrepass` (default true). |
 | `schedule` | Scheduled scans via Windows Task Scheduler (`remove` previews unless `--yes`). |
-| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — ~8x faster than directory traversal; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. Repeat runs use an incremental USN-journal cache (`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`); `--refresh` ignores it and re-reads the whole $MFT. The cache only accelerates MFT-derived views — the full walk and every clean/organize/dedup decision always run live. Any uncertainty (no admin, non-NTFS, USN unavailable, journal wrap/reset, failed validation) silently falls back to a full read. |
+| `mftscan <drive>` | **Experimental:** raw NTFS MFT scan (needs admin) — measured ~8× faster than directory traversal on one machine; parses fragmented $MFT runlists, rebuilds full paths (including `topFiles`), sizes via alloc/real rule. Defaults to `D:` with an explicit notice if omitted. Repeat runs use an incremental USN-journal cache (`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`); `--refresh` ignores it and re-reads the whole $MFT. The cache only accelerates MFT-derived views — the full walk and every clean/organize/dedup decision always run live. Any uncertainty (no admin, non-NTFS, USN unavailable, journal wrap/reset, failed validation) silently falls back to a full read. |
 | `dedup [roots...]` | Full-disk duplicate detection (excludes system/program dirs; head/tail + full-hash strategy). `--hardlink --yes` merges duplicates into hardlinks; `dedup rollback` restores. |
 | `similar [roots...]` | Read-only perceptual-hash similar image detection (JPEG/PNG; `--threshold 0-7`, `--min-bytes`, `--max-files`, `--max-file-bytes` default 64MB, `--max-pixels` default 40MP, `--json`). Oversized images go to `skipped.tooLarge`/`tooManyPixels`; known unsupported formats (webp/gif/bmp/tif/heic) are counted in `skipped.unsupportedFormat`. Similar is not identical; nothing is deleted. Also in the GUI Similar Images tab. |
 | `oddities [roots...]` | Read-only odd-file detection: empty files, unreadable files (open/read errors with code) and broken symlinks/junctions. `--max-items`, `--max-files`, `--min-age-days`, `--json`. Skips protected/cloud dirs, never deletes. Also `disk_oddities` MCP tool and GUI Odd Files tab. |
@@ -331,7 +331,7 @@ disk-clean mcp
 - **Protected paths** — 16 protected segments are always refused: `\windows\`, `\windows.old\`, `\program files\`, `\program files (x86)\`, `\programdata\`, `\winsxs\`, `\system volume information\`, `\$recycle.bin\`, `\$windows.~bt\`, `\$windows.~ws\`, `\recovery\`, `\perflogs\`, `\msocache\`, `\config.msi\`, `\boot\`, `\efi\`. The list exists in exactly one place (`lib/guard.js`), and `test/docs-consistency.js` fails if this enumeration and that list stop matching.
 - **OneDrive cloud sync** — paths containing a `\OneDrive\` segment are refused for destructive operations too (deleting syncs to the cloud; hashing triggers silent placeholder downloads).
 - **Audit log** — every action is appended to `~/.disk-clean/audit.jsonl` (time / type / paths / result / real item counts).
-- **Exit codes** — 0 ok · 1 user cancel/args · 2 runtime error · 3 scan cancelled.
+- **Exit codes** — 0 ok · 1 error (bad arguments or runtime failure) · 2 partial/unknown result (some items failed or could not be verified; see output) · 3 scan cancelled.
 
 State files live in `~/.disk-clean/`:
 ```
@@ -361,7 +361,7 @@ organize-plan.json     # last plan
   [empty-dirs] 删除空文件夹 — 4490 项
 
 ▶ MFT 直读扫描: D:
-✔ 扫描完成  (5.5s)   ← ~8x faster than traversal
+✔ 扫描完成  (5.5s)   ← raw MFT read (measured ~8× faster on one machine)
   D:  总大小: 532 GB  文件: 1362274  目录: 196450
 
 ▶ 全盘重复检测: D:\
