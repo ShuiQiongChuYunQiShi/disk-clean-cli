@@ -1,6 +1,6 @@
 # 2026-12-31 复盘整改实施记录（v0.24–v0.31 / R1–R9）
 
-> 文档状态：现行 ｜ 最后校验 2026-12-31
+> 文档状态：现行 ｜ 最后校验 2027-01-02
 >
 > 依据：[COMPREHENSIVE-REVIEW-2026-12-31.md](COMPREHENSIVE-REVIEW-2026-12-31.md) 的 R1–R12 与路线图；
 > 基线 `40ec815`。本记录只登记**本轮实际实施的代码修复、行为测试与注入证据**；
@@ -23,7 +23,8 @@
 | R12 | 沙箱后 C 盘可用 15.86→14.32 GB 未解释 | 仅记录（未排查） | — | — |
 
 **未验证（需真人/外部）**：真实交互式关窗长写 >60s（C# 壳）；GUI 高 DPI / 200% 缩放 / 读屏（#9）；
-push/CI 远端验证；tag/Release/npm/WinGet/签名与候选制品重建（均待人工批准）。
+新候选的主机/Sandbox 真机复验；tag/Release/npm/WinGet/签名（均待人工批准）。
+**已完成（2027-01-02）**：push `40ec815..f21d8c3` → `origin/master`；候选制品重建（见 §5）。
 
 ## 2. 逐版变更摘要
 
@@ -104,6 +105,20 @@ push/CI 远端验证；tag/Release/npm/WinGet/签名与候选制品重建（均�
 
 - **需真人/外部**：真实交互式关窗长写 >60s（C# 壳 `MainForm.cs`/`Program.cs` 仍为静态断言 + 手工验证）；GUI 高 DPI/200%/读屏（#9）。
 - **未做**：R10 分发/签名/采用数据（外部约束）；R12 沙箱后 C 盘 1.5GB 变化（仅记录）；`1M` 基准为单次合成树运行，不代表真实卷；`dedup` 225,920 组是合成内容周期性重复所致，不是产品缺陷。
-- **候选制品未重建**：本轮改动后尚未重建 `dist/disk-clean-win-x64.exe` / 安装器（需按计划由人确认后重建并核 fingerprint/内嵌哈希）；
-  也未 push/tag/发布/审批（AGENTS.md 硬边界）。
-- 本轮全部为本地提交（`40ec815..HEAD` 共 17 个提交：1 复盘快照 + 8 组 fix+记录），工作树最终应保持 clean（除忽略产物）。
+- **候选制品已重建（2027-01-02，`f21d8c3`）**：见 §5；push 已执行（`40ec815..f21d8c3` → `origin/master`，触发远端 CI）；
+  未 tag/发布/审批（AGENTS.md 硬边界）。
+- 本轮全部为本地提交（`40ec815..HEAD` 共 17 个提交：1 复盘快照 + 8 组 fix+记录），工作树保持 clean（除忽略产物）。
+
+## 5. 候选重建记录（2027-01-02，`f21d8c3`）
+
+- **前置**：`git push origin master` → `40ec815..f21d8c3  master -> master`（18 提交）。工作树中仅有本地 `.agents/`（ZCode 技能目录，未跟踪）；
+  通过 `.git/info/exclude` 本地忽略使构建树 `dirty=false`（未改动仓库文件、未删除该目录）。
+- **构建**：`powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1`（make-icon → dotnet publish → build-sea → stage → ISCC → checksums），EXIT=0。
+- **引擎**：`dist/disk-clean-win-x64.exe`（86,892,544 字节）SHA-256 `d782a82b18cc9cb599e6d5df08a3089d10252156f35b91897378ab5c2a60e50d`；
+  `build-info` = `{"version":"0.12.0","commit":"f21d8c3","dirty":false,"builtAt":"2027-01-01T17:51:08Z","fingerprint":"0.12.0+f21d8c3","form":"sea"}`；
+  `--version` = `disk-clean v0.12.0 (build f21d8c3)`。
+- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6e8c142ed00890f515cbfab0649c305f7e3e19fa27ccf48a1636b5b59c341dec`；
+  `.engine.sha256` == 引擎 SHA-256（内嵌引擎一致）。
+- **验证**：`node scripts/fingerprint.js check` 与 `--require-clean-worktree` 均 PASS（6/6 项）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status --porcelain` 为空。
+- **未做**：新候选的主机/Sandbox 真机复验（安装器静默安装、真实回收往返等证据仍来自旧候选 `4ac2620`；产品差异为 v0.24–v0.31）；
+  长写关窗 >60s、GUI 高 DPI/读屏仍待真人。`docs/REAL-ENVIRONMENT-CHECKLIST.md` 已同步新候选哈希。

@@ -1,6 +1,6 @@
 # 真实环境验证清单
 
-> 文档状态：现行 ｜ 最后校验 2026-12-30
+> 文档状态：现行 ｜ 最后校验 2027-01-02
 
 > 自动套件在合成镜像、注入执行器和隔离临时目录上验证逻辑；本清单管的是另一件事：
 > **在真实 Windows 环境里，工具是否真的可用**。每项都写清命令、预期、证据保存方式，
@@ -94,6 +94,15 @@
 - **长写等待行为（serve 层）**：`lib/serve.js` 抽出 `mutatingWaitStep` 与 `waitForMutatingDrain`（shutdown 使用）；`test/remediation-d.js` 行为断言覆盖：`count=0` 才结束等待、`-1`（查询失败/未知）不得当作已归零、超过 60s 只告警一次、超时永不 `done`（不杀 mutating 子进程）。**仍待真人**：真实交互式关窗超过 60 秒的 C# 壳场景（`MainForm.cs`/`Program.cs`）只能静态断言 + 手工验证，自动化不覆盖。
 - **100 万级合成基准（本机，隔离临时 HOME，自清理）**：`node scripts/bench-scan.js --dataset --files 1000000 --dirs 10000 --dup-groups 20 --json` → 数据集生成 486,073 ms；walk 311,239 ms（1,000,000 文件 / 10,001 目录 / 487,895,960 字节，exit 0，峰值 RSS 169.9 MB）；dedup 123,979 ms（950,000 文件，225,920 组——合成内容周期性重复所致）；oddities 30,000 ms 触达默认 30s 预算（149,368 文件，`truncated=true`）；MFT skipped。详见 `docs/BENCHMARKS.md` §2.5。
 - **仍待真人**：GUI 高 DPI / 200% 缩放 / 读屏（#9）与真实交互式关窗长写场景（未变）。
+
+### 2027-01-02 候选重建（`f21d8c3`，v0.24–v0.31 整改后）
+
+- **推送**：`40ec815..f21d8c3` → `origin/master`（18 提交：复盘快照 + v0.24–v0.31 八组 fix+记录）。
+- **重建**：`scripts/build-installer.ps1`（make-icon → dotnet publish → build-sea → stage → ISCC → checksums），EXIT=0，工作树 `dirty=false`。
+- **引擎**：`dist/disk-clean-win-x64.exe`（86,892,544 字节）SHA-256 `d782a82b18cc9cb599e6d5df08a3089d10252156f35b91897378ab5c2a60e50d`；`build-info` `0.12.0+f21d8c3`（dirty=false，builtAt `2027-01-01T17:51:08Z`）；`--version` = `disk-clean v0.12.0 (build f21d8c3)`。
+- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6e8c142ed00890f515cbfab0649c305f7e3e19fa27ccf48a1636b5b59c341dec`；`.engine.sha256` == 引擎哈希（内嵌一致）。
+- **验证**：`node scripts/fingerprint.js check`（含 `--require-clean-worktree`）PASS；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
+- **未做**：新候选的主机/Sandbox 真机复验（静默安装、真实回收往返、升级/卸载等证据仍来自 `4ac2620`；产品代码差异为 v0.24–v0.31）；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。
 
 ## 三、执行约定
 
