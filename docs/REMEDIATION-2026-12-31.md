@@ -122,3 +122,6 @@
 - **验证**：`node scripts/fingerprint.js check` 与 `--require-clean-worktree` 均 PASS（6/6 项）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status --porcelain` 为空。
 - **未做**：新候选的主机/Sandbox 真机复验（安装器静默安装、真实回收往返等证据仍来自旧候选 `4ac2620`；产品差异为 v0.24–v0.31）；
   长写关窗 >60s、GUI 高 DPI/读屏仍待真人。`docs/REAL-ENVIRONMENT-CHECKLIST.md` 已同步新候选哈希。
+- **CI 环境依赖修复**：首次推送后的远端 `build`/`compat` 失败于 `test/remediation-f.js` 的 R2 `currentUserSid` 重试用例——旧写法把 `SystemRoot` 指向假目录，
+  依赖 PATH 里 `whoami` 是 Unix 版（Git Bash）；CI 的 PowerShell 下 `whoami` 是 Windows 版仍成功。改为在 require 前替换 `child_process.spawnSync`
+  （第一次模拟失败、第二次恢复），测试与宿主无关；Git Bash/PowerShell 两宿主均绿，注入旧缓存行为变红（`a=null,b=null,calls=1`）→ 恢复绿。

@@ -102,14 +102,18 @@ function runCliFake(args, scenario, logFile, preload) {
     {
       if (process.platform === 'win32') {
         const rbPath = path.join(__dirname, '..', 'lib', 'recyclebin.js');
-        const code = 'const rb=require(' + JSON.stringify(rbPath) + ');' +
-          "const orig=process.env.SystemRoot;process.env.SystemRoot='C:\\\\no-such-winroot';const a=rb.currentUserSid();" +
-          'process.env.SystemRoot=orig;const b=rb.currentUserSid();' +
-          'console.log(JSON.stringify({a:a,b:b}));';
+        // 不依赖 SystemRoot/PATH 的 whoami 解析差异（CI 的 PowerShell 里 whoami 是 Windows 版，
+        // 即使 SystemRoot 指向假目录也仍能成功）：在 require 前替换 child_process.spawnSync，
+        // 让第一次调用模拟 whoami 失败，第二次恢复真实执行器，验证“失败不缓存、下次重试成功”。
+        const code = 'const cp=require("child_process");const real=cp.spawnSync;let calls=0;' +
+          'cp.spawnSync=function(){calls++;if(calls===1)return {status:1,stdout:"",stderr:"simulated whoami failure"};return real.apply(cp,arguments);};' +
+          'const rb=require(' + JSON.stringify(rbPath) + ');' +
+          'const a=rb.currentUserSid();const b=rb.currentUserSid();' +
+          'console.log(JSON.stringify({a:a,b:b,calls:calls}));';
         const pr = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 60000, windowsHide: true });
         let out = null;
         try { out = JSON.parse(String(pr.stdout || '').trim().split(/\r?\n/).pop()); } catch (e) { out = null; }
-        assert(pr.status === 0 && out && out.a === null && typeof out.b === 'string' && /^S-\d+(?:-\d+)+$/i.test(out.b),
+        assert(pr.status === 0 && out && out.a === null && typeof out.b === 'string' && /^S-\d+(?:-\d+)+$/i.test(out.b) && out.calls === 2,
           'R2 currentUserSid 失败不得缓存 null，恢复后应重试成功：' + JSON.stringify({ st: pr.status, out: out, err: String(pr.stderr || '').slice(0, 200) }));
       }
     }
