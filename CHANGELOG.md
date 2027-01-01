@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.24.0 HTTP 写通道预览绑定（R1）
+
+#### Fixed
+- **HTTP 写通道缺跨请求预览绑定（R1）**：`lib/serve.js` 新增一次性预览登记表（`issuePreview`/`consumePreview`，TTL 10 分钟、上限 200、`DSK_PREVIEW_TTL_MS` 可注入）：
+  - `/api/clean`：dry-run 预览返回服务端签发的一次性 `planId`（`pv-…`）并登记类型/原始输入路径/olderThan/cursor/cutoffMs/计划指纹；执行（`dryRun:false`）必须回传该 `planId`，服务端按登记参数重算 `clean.validate` 并比对计划指纹（文件/报告/回收站在预览后变化即 400），并保留“执行必须原样回传预览候选 paths”检查；`recycle-bin` 同样预览→执行；响应新增 `planDigest`（确定性计划指纹）。
+  - `/api/organize`：`apply`/`rollback` 的 dry-run 预览签发 `planId`（apply 绑定 items+roots，rollback 绑定 batch 摘要）；执行必须带该 `planId`，apply 只执行服务端登记的 items/roots（篡改 `body.items` 400），rollback 将 `expectBatch` 透传给 worker。
+  - `/api/dedup`：`rollback:true` 默认只 dry-run 预览（返回 `wouldRestore` 与 `planId`，不改文件）；执行需 `dryRun:false` + `planId`，可回滚记录自预览后变化时 400 拒绝。
+  - GUI：`view-dedup.js` 回滚先预览再确认再带 `planId` 执行；`view-organize.js` apply/rollback 预览→确认→带 `planId` 执行。
+- **测试**：`test/serve-integration.js` 新增 7p（单请求直发 400、伪造/复用/过期 planId、预览后候选变化 400、organize apply 预览→执行与篡改 items 400、organize/dedup 直发 400、dedup rollback 默认只预览）；`test/remediation-a/c/f.js` 的 HTTP 执行用例改为预览→带 planId；`test/gui-e2e.js` stub 返回 planId 并断言回收站/junk/批量/续跑/回滚执行都回传 planId。
+- **注入验证（v0.24.0）**：3 组旧行为注入均使目标断言变红、恢复后绿——① 跳过 clean planId 绑定 → “R1 直发 clean 必须 400：200 …”；② organize apply 接受任意 items → “R1 直发 organize apply 必须 400：200 …”；③ dedup rollback 忽略 dryRun → “dedup rollback 默认应只预览并签发 planId：400 …”。
+- **文档**：`docs/SAFETY.md` 安全不变量 16、`docs/BRANCH-MATRIX.md` serve 写通道行、`docs/CAPABILITY-MATRIX.md` R1 口径。
+
 ### 2026-12-30 真机发现修复（`7e9dd9f`）
 
 #### Fixed

@@ -86,6 +86,12 @@
     （无 sid 条目兼容 Shell fallback/测试替身），与 `Clear-RecycleBin` 只清当前用户的范围一致；
     PowerShell 脚本统一 `[Console]::OutputEncoding=UTF8`，避免本地化异常消息在审计里乱码；
     `oddities` 默认 30s 时间预算，超时置 `timedOut/truncated` 并明确结果不完整。`test/remediation-f.js` 守门。
+16. **HTTP 写通道预览绑定（R1，v0.24.0）**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback`
+    的执行请求必须回传 dry-run 预览签发的一次性 `planId`（TTL 10 分钟、上限 200、`DSK_PREVIEW_TTL_MS` 可注入）；
+    服务端按预览登记的参数/内容重算并核对计划指纹（文件、报告或回收站自预览后变化即 400 拒绝），
+    单请求直发、伪造、复用、过期均 400；`/api/clean` 执行仍须原样回传预览候选 `paths`。
+    GUI 的清理/整理/去重回滚流程均为“先预览 → 确认 → 带 `planId` 执行”。`test/serve-integration.js`（7p）、
+    `test/remediation-a/c/f.js`、`test/gui-e2e.js` 守门。
 
 ---
 

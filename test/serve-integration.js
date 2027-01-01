@@ -250,8 +250,13 @@ function rawHttp(port, requestText) {
         const fakeGroup = { files: [{ path: path.join(dd, 'nope1.bin') }, { path: path.join(dd, 'nope2.bin') }] };
         r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, groups: [fakeGroup] });
         assert(r.status === 400 && /不在本次扫描结果/.test(r.body), '伪造 groups 应被 400 拒绝，实际 ' + r.status + ' ' + r.body.slice(0, 120));
-        // 回滚
+        // 回滚（R1：先预览拿一次性 planId，再执行）
         r = await post('/api/dedup', { rollback: true });
+        sj = JSON.parse(r.body || '{}');
+        assert(r.status === 200 && sj.ok && sj.dryRun === true && sj.wouldRestore === 1 && /^pv-/.test(sj.planId || ''),
+          'dedup rollback 默认应只预览并签发 planId：' + r.status + ' ' + r.body.slice(0, 160));
+        assert(fs.statSync(a1).nlink === 2 || fs.statSync(a2).nlink === 2, '回滚预览不得改动文件');
+        r = await post('/api/dedup', { rollback: true, dryRun: false, planId: sj.planId });
         sj = JSON.parse(r.body || '{}');
         assert(r.status === 200 && sj.ok && sj.restored === 1 && sj.failed === 0, 'dedup rollback 应还原 1 个，实际 ' + r.status + ' ' + r.body.slice(0, 160));
         assert(fs.statSync(a1).nlink === 1 && fs.statSync(a2).nlink === 1, '回滚后 a 组应恢复为独立副本');
@@ -522,7 +527,10 @@ function rawHttp(port, requestText) {
         assert(hlRes.status === 200 && hj.ok && hj.hardlinked === 9 && hj.failed === 0,
           '硬链接子进程任务应合并 9 个：' + hlRes.body.slice(0, 200));
         assert(hlMs > healthMs, '硬链接任务耗时应大于 health 响应（' + hlMs + 'ms vs ' + healthMs + 'ms）');
-        const rbRes = await postJson('/api/dedup', { rollback: true });
+        const rbPv = JSON.parse((await postJson('/api/dedup', { rollback: true })).body || '{}');
+        assert(rbPv.ok && rbPv.dryRun === true && rbPv.wouldRestore === 9 && /^pv-/.test(rbPv.planId || ''),
+          'R1 回滚预览应列出 9 项并签发 planId：' + JSON.stringify(rbPv).slice(0, 160));
+        const rbRes = await postJson('/api/dedup', { rollback: true, dryRun: false, planId: rbPv.planId });
         const rj = JSON.parse(rbRes.body || '{}');
         assert(rbRes.status === 200 && rj.ok && rj.restored === 9, '回滚子进程任务应还原 9 个：' + rbRes.body.slice(0, 200));
       } finally {
@@ -654,6 +662,80 @@ function rawHttp(port, requestText) {
       rq.on('error', reject); rq.end();
     });
     assert(r.status === 403, 'forged Host must be 403, got ' + r.status);
+
+    // 7p. R1（v0.24.0）：HTTP 写通道预览绑定 —— 单请求直发被拒，只有预览签发的一次性 planId 才能执行
+    {
+      const taskRunner = require('../lib/task-runner.js');
+      const origRun = taskRunner.runTask;
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-r1-http-'));
+      try {
+        const emptyDir = path.join(root, 'empty');
+        const emptyDir2 = path.join(root, 'empty2');
+        fs.mkdirSync(emptyDir);
+        fs.mkdirSync(emptyDir2);
+        auditLib.writeJson(auditLib.reportFile(), { summary: { excludes: [], roots: [root] }, suggestions: [], emptyDirSample: [emptyDir, emptyDir2] });
+        const calls = [];
+        taskRunner.runTask = async function (name, args) {
+          calls.push({ name: name, args: args });
+          if (args && args.dryRun) return { ok: true, dryRun: true, paths: args.paths, estBytes: 0 };
+          return { ok: true, dryRun: false, executed: 1, total: 1, items: [], failedPaths: [], note: 'fake ok' };
+        };
+        // clean：直发无 planId / 伪造 planId 均 400 且不调用 worker
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: false });
+        assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 clean 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: [emptyDir], dryRun: false, planId: 'pv-forged' });
+        assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 伪造 planId 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        assert(!calls.some(function (x) { return x.args && x.args.dryRun === false; }), 'R1 被拒的直发请求不得调用 worker');
+        const pv = JSON.parse((await postJson('/api/clean', { type: 'empty-dirs', paths: [], dryRun: true })).body || '{}');
+        assert(pv.ok && /^pv-/.test(pv.planId || ''), 'R1 预览应签发一次性 planId：' + JSON.stringify(pv).slice(0, 160));
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: pv.paths, dryRun: false, planId: pv.planId });
+        assert(r.status === 200 && JSON.parse(r.body).ok === true, 'R1 预览→执行应成功：' + r.status + ' ' + r.body.slice(0, 160));
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: pv.paths, dryRun: false, planId: pv.planId });
+        assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 planId 一次性：复用必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // planId 过期（TTL 可由 DSK_PREVIEW_TTL_MS 注入，验证过期判定生效）
+        process.env.DSK_PREVIEW_TTL_MS = '1';
+        let pvExp = {};
+        try {
+          pvExp = JSON.parse((await postJson('/api/clean', { type: 'empty-dirs', paths: [], dryRun: true })).body || '{}');
+        } finally { delete process.env.DSK_PREVIEW_TTL_MS; }
+        await new Promise(function (res2) { setTimeout(res2, 40); });
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: pvExp.paths, dryRun: false, planId: pvExp.planId });
+        assert(r.status === 400 && /已过期/.test(r.body), 'R1 过期 planId 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // 预览后候选变化 → 执行 400（重算计划指纹不一致 / 空目录变化）
+        const pv2 = JSON.parse((await postJson('/api/clean', { type: 'empty-dirs', paths: [], dryRun: true })).body || '{}');
+        fs.writeFileSync(path.join(emptyDir, 'late.txt'), 'x');
+        r = await postJson('/api/clean', { type: 'empty-dirs', paths: pv2.paths, dryRun: false, planId: pv2.planId });
+        assert(r.status === 400 && /已变化|不一致/.test(r.body), 'R1 预览后候选变化必须拒绝：' + r.status + ' ' + r.body.slice(0, 160));
+        // organize：apply/rollback 直发 400
+        r = await postJson('/api/organize', { cmd: 'apply', items: [{ src: emptyDir2, dst: path.join(root, 'dst') }], dryRun: false });
+        assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 organize apply 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        r = await postJson('/api/organize', { cmd: 'rollback', dryRun: false });
+        assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 organize rollback 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // organize apply：预览签发 planId → 带 planId 执行成功；篡改 items 400
+        const orgDst = 'C:\\整理区\\其他\\r1-test-dst';
+        const orgItems = [{ src: emptyDir2, dst: orgDst, bytes: 0, cat: '其他', kind: 'dir' }];
+        const opv = JSON.parse((await postJson('/api/organize', { cmd: 'apply', items: orgItems, dryRun: true })).body || '{}');
+        assert(opv.ok && opv.dryRun === true && /^pv-/.test(opv.planId || ''), 'R1 organize apply 预览应签发 planId：' + JSON.stringify(opv).slice(0, 160));
+        r = await postJson('/api/organize', { cmd: 'apply', items: orgItems, dryRun: false, planId: opv.planId });
+        assert(r.status === 200 && JSON.parse(r.body).dryRun === false, 'R1 organize apply 预览→执行应成功：' + r.status + ' ' + r.body.slice(0, 160));
+        const opv2 = JSON.parse((await postJson('/api/organize', { cmd: 'apply', items: orgItems, dryRun: true })).body || '{}');
+        r = await postJson('/api/organize', { cmd: 'apply', items: [{ src: emptyDir, dst: orgDst, bytes: 0, cat: '其他', kind: 'dir' }], dryRun: false, planId: opv2.planId });
+        assert(r.status === 400 && /不一致/.test(r.body), 'R1 organize apply 篡改 items 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // dedup rollback：默认只预览；dryRun:false 无 planId 400
+        const dedupLib = require('../lib/dedup.js');
+        const victim = path.join(root, 'v.bin');
+        fs.writeFileSync(victim, 'x');
+        dedupLib.writeDedupMap([{ victim: victim, keep: path.join(root, 'k.bin'), size: 1, at: new Date().toISOString() }]);
+        r = await postJson('/api/dedup', { rollback: true, dryRun: false });
+        assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 dedup rollback 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        const rpv = JSON.parse((await postJson('/api/dedup', { rollback: true })).body || '{}');
+        assert(rpv.ok && rpv.dryRun === true && rpv.wouldRestore === 1 && /^pv-/.test(rpv.planId || ''),
+          'R1 dedup rollback 默认应只预览：' + JSON.stringify(rpv).slice(0, 160));
+      } finally {
+        taskRunner.runTask = origRun;
+        try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+      }
+    }
 
     console.log('serve-integration OK (auth/traversal/cancel/host)');
   } finally {

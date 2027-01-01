@@ -117,28 +117,40 @@
     applyBtn.onclick = function () {
       var sel = selectedPlanItems();
       if (sel.length === 0) { toast(t('org.selectRequired'), 'err'); return; }
-      confirmModal(t('org.applyConfirmTitle'), '<p class="mono">' + esc(t('org.applyConfirmBody', { n: sel.length })) + '</p>', t('common.run'), function () {
-        setBusy(true);
-        clearOrgError();
-        api('/api/organize', { cmd: 'apply', items: sel, dryRun: false }).then(function (j) {
-          setBusy(false);
-          var failed = j.failed && j.failed.length ? t('org.failedCount', { n: j.failed.length }) : '';
-          if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: failed }), 'err');
-          else toast(t('org.applyDone', { note: j.note || '', failed: failed }), 'ok');
-          if (j.restorePointWarning) toast(t('rep.restorePointWarn', { msg: j.restorePointWarning }), 'err');
-        }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
-      });
+      setBusy(true);
+      clearOrgError();
+      // R1：执行前先做 dry-run 预览（服务端登记计划并签发一次性 planId），确认后带 planId 执行。
+      api('/api/organize', { cmd: 'apply', items: sel, dryRun: true }).then(function (pv) {
+        setBusy(false);
+        confirmModal(t('org.applyConfirmTitle'), '<p>' + esc(pv.note || '') + '</p><p class="mono">' + esc(t('org.applyConfirmBody', { n: sel.length })) + '</p>', t('common.run'), function () {
+          setBusy(true);
+          clearOrgError();
+          api('/api/organize', { cmd: 'apply', items: sel, dryRun: false, planId: pv.planId }).then(function (j) {
+            setBusy(false);
+            var failed = j.failed && j.failed.length ? t('org.failedCount', { n: j.failed.length }) : '';
+            if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: failed }), 'err');
+            else toast(t('org.applyDone', { note: j.note || '', failed: failed }), 'ok');
+            if (j.restorePointWarning) toast(t('rep.restorePointWarn', { msg: j.restorePointWarning }), 'err');
+          }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
+        });
+      }).catch(function (e) { setBusy(false); showOrgError(e.message); toast(e.message, 'err'); });
     };
     rbBtn.onclick = function () {
-      confirmModal(t('org.rollbackConfirmTitle'), '<p>' + esc(t('org.rollbackConfirmBody')) + '</p>', t('common.rollback'), function () {
-        setBusy(true);
-        clearOrgError();
-        api('/api/organize', { cmd: 'rollback', dryRun: false }).then(function (j) {
-          setBusy(false);
-          if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: '' }), 'err');
-          else toast('✔ ' + (j.note || ''), 'ok');
-        }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
-      });
+      setBusy(true);
+      clearOrgError();
+      // R1：回滚先预览（拿到 batch 绑定的 planId），确认后带 planId 执行。
+      api('/api/organize', { cmd: 'rollback', dryRun: true }).then(function (pv) {
+        setBusy(false);
+        confirmModal(t('org.rollbackConfirmTitle'), '<p>' + esc(pv.note || '') + '</p><p>' + esc(t('org.rollbackConfirmBody')) + '</p>', t('common.rollback'), function () {
+          setBusy(true);
+          clearOrgError();
+          api('/api/organize', { cmd: 'rollback', dryRun: false, planId: pv.planId }).then(function (j) {
+            setBusy(false);
+            if (j.partial) toast(t('org.applyPartial', { note: j.note || '', failed: '' }), 'err');
+            else toast('✔ ' + (j.note || ''), 'ok');
+          }).catch(function (e) { setBusy(false); showOrgError(e.message); toast('✗ ' + e.message, 'err'); });
+        });
+      }).catch(function (e) { setBusy(false); showOrgError(e.message); toast(e.message, 'err'); });
     };
     box.appendChild(wrap);
   }

@@ -420,13 +420,14 @@ async function jsonFetch(url, token, method, body) {
         await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
         const baseUrl = 'http://127.0.0.1:' + server.address().port;
         const pv = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: [], dryRun: true });
-        assert(pv.status === 200 && pv.body.ok, 'HTTP C 预览');
-        const part = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false });
+        assert(pv.status === 200 && pv.body.ok && pv.body.planId, 'HTTP C 预览应签发 planId');
+        const part = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false, planId: pv.body.planId });
         assert(part.status === 409 && part.body.ok === false && part.body.partial === true, 'HTTP 部分成功应 409+partial：' + JSON.stringify(part).slice(0, 240));
         assert(JSON.stringify((part.body.failedPaths || []).map(low)) === JSON.stringify([low(f2)]) && part.body.freedBytesPartial === true && part.body.space.status === 'unknown',
           'HTTP 部分响应应带失败清单/不完整标志/空间未知：' + JSON.stringify(part.body).slice(0, 260));
         mode = 'ok';
-        const okRes = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false });
+        const pv2 = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: [], dryRun: true });
+        const okRes = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv2.body.paths, dryRun: false, planId: pv2.body.planId });
         assert(okRes.status === 200 && okRes.body.ok && okRes.body.logicalRemovedBytes === 12 && okRes.body.recycledConfirmedBytes === 12 && okRes.body.volumeDeltaBytes === -20000,
           'HTTP 成功响应应分列逻辑量/确认量/卷净变化：' + JSON.stringify(okRes.body).slice(0, 280));
       } finally {

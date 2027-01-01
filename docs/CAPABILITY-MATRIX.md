@@ -87,6 +87,10 @@
 浏览器 profile 截断）在 Markdown、CLI `scan`/`report`、MCP `disk_report`（默认与 `section=quickScope`）、
 HTTP `/api/report` 与 GUI 清理中心 `#quickScopeNotice` 均可回读。
 
+**2026-12-31 R1（v0.24.0）**：HTTP 写通道（`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback`）执行前
+必须回传预览签发的一次性 `planId`（10 分钟 TTL，服务端登记计划），单请求直发/伪造/复用/过期均 400 拒绝；
+GUI 对应流程改为先 dry-run 预览再带 `planId` 执行。能力集合未变。
+
 ## 3. 已登记的不一致
 
 **当前未修复：0 项。**

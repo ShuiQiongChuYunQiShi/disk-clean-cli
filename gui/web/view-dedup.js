@@ -128,15 +128,22 @@
     };
 
     rbBtn.onclick = function () {
-      confirmModal(t('dedup.rollbackConfirmTitle'), '<p>' + esc(t('dedup.rollbackConfirmBody')) + '</p>', t('common.rollback'), function () {
-        rbBtn.disabled = true;
-        actionBox.innerHTML = '';
-        api('/api/dedup', { rollback: true }).then(function (j) {
-          rbBtn.disabled = false;
-          var msg = '✔ ' + t('dedup.rollbackDone', { n: j.restored || 0 }) + (j.failed ? t('rep.failedN', { n: j.failed }) : '');
-          toast(msg, j.failed ? 'err' : 'ok');
-        }).catch(function (e) { rbBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
-      });
+      rbBtn.disabled = true;
+      actionBox.innerHTML = '';
+      // R1：回滚先 dry-run 预览（服务端签发一次性 planId），确认后带 planId 执行。
+      api('/api/dedup', { rollback: true, dryRun: true }).then(function (pv) {
+        rbBtn.disabled = false;
+        var body = '<p>' + esc(pv.note || '') + '</p><p>' + esc(t('dedup.rollbackConfirmBody')) + '</p>';
+        confirmModal(t('dedup.rollbackConfirmTitle'), body, t('common.rollback'), function () {
+          rbBtn.disabled = true;
+          actionBox.innerHTML = '';
+          api('/api/dedup', { rollback: true, dryRun: false, planId: pv.planId }).then(function (j) {
+            rbBtn.disabled = false;
+            var msg = '✔ ' + t('dedup.rollbackDone', { n: j.restored || 0 }) + (j.failed ? t('rep.failedN', { n: j.failed }) : '');
+            toast(msg, j.failed ? 'err' : 'ok');
+          }).catch(function (e) { rbBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
+        });
+      }).catch(function (e) { rbBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
     };
   }
 

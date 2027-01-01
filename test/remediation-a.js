@@ -370,16 +370,28 @@ async function jsonFetch(url, token, method, body) {
         await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
         const baseUrl = 'http://127.0.0.1:' + server.address().port;
         const pv = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: [], dryRun: true });
-        assert(pv.status === 200 && pv.body.ok && pv.body.paths.length === 2, 'HTTP 预览 A1：' + JSON.stringify(pv).slice(0, 200));
-        const ex = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: pv.body.paths, dryRun: false });
+        assert(pv.status === 200 && pv.body.ok && pv.body.paths.length === 2 && /^pv-/.test(pv.body.planId || ''),
+          'HTTP 预览 A1 应签发一次性 planId：' + JSON.stringify(pv).slice(0, 200));
+        // R1：跳过预览直接执行 / 伪造 planId 必须 400 拒绝
+        const noPv = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: pv.body.paths, dryRun: false });
+        assert(noPv.status === 400 && /planId/.test(noPv.body.error || ''), 'HTTP 缺 planId 执行必须拒绝：' + JSON.stringify(noPv).slice(0, 200));
+        const badPv = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: pv.body.paths, dryRun: false, planId: 'pv-bogus' });
+        assert(badPv.status === 400 && /无效的 planId/.test(badPv.body.error || ''), 'HTTP 伪造 planId 执行必须拒绝：' + JSON.stringify(badPv).slice(0, 200));
+        const ex = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: pv.body.paths, dryRun: false, planId: pv.body.planId });
         assert(ex.status === 200 && ex.body.ok, 'HTTP 执行 A1：' + JSON.stringify(ex).slice(0, 200));
+        // planId 一次性：同一 planId 再次执行必须拒绝
+        const reuse = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: pv.body.paths, dryRun: false, planId: pv.body.planId });
+        assert(reuse.status === 400 && /无效的 planId/.test(reuse.body.error || ''), 'HTTP planId 复用必须拒绝：' + JSON.stringify(reuse).slice(0, 200));
         const execCall = calls.find(function (x) { return !x.args.dryRun; });
         const hl = (execCall.args.paths || []).map(low);
         assert(hl.length === 2 && hl.indexOf(low(aBin)) >= 0 && hl.indexOf(low(bTmp)) >= 0 && hl.indexOf(low(hidden)) < 0 && hl.indexOf(low(tempRoot)) < 0,
           'HTTP 传给 worker 的实际路径只能含 a.bin/b.tmp：' + JSON.stringify(execCall.args.paths));
         // 空数组执行请求必须 400 拒绝，不能从报告重新选择
         const bad = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: [], dryRun: false });
-        assert(bad.status === 400 && /缺少 paths/.test(bad.body.error || ''), 'HTTP 空数组执行必须拒绝：' + JSON.stringify(bad));
+        assert(bad.status === 400 && /planId/.test(bad.body.error || ''), 'HTTP 空数组无 planId 执行必须拒绝：' + JSON.stringify(bad));
+        const pv2 = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: [], dryRun: true });
+        const bad2 = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'junk-temp', paths: [], dryRun: false, planId: pv2.body.planId });
+        assert(bad2.status === 400 && /缺少 paths/.test(bad2.body.error || ''), 'HTTP 空数组带 planId 执行必须拒绝：' + JSON.stringify(bad2).slice(0, 200));
       } finally {
         taskRunner.runTask = origRun;
         audit.writeJson(audit.reportFile(), saved);

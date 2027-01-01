@@ -125,9 +125,9 @@ async function main() {
           state.cleanBodies.push(b);
           if (b.dryRun !== false) {
             if (!b.cursor) {
-              return { status: 200, body: { ok: true, dryRun: true, note: '（dry-run 预览）将清理 1 个路径', estBytes: 1024, paths: [junkPath], pathCount: 1, totalCount: 2, remaining: 1, truncated: true, nextCursor: 'k1:YzpcZGF0YVx0ZW1wXGEudG1w', estPartial: true, result: { note: '预览' } } };
+              return { status: 200, body: { ok: true, dryRun: true, planId: 'pv-cont-1', note: '（dry-run 预览）将清理 1 个路径', estBytes: 1024, paths: [junkPath], pathCount: 1, totalCount: 2, remaining: 1, truncated: true, nextCursor: 'k1:YzpcZGF0YVx0ZW1wXGEudG1w', estPartial: true, result: { note: '预览' } } };
             }
-            return { status: 200, body: { ok: true, dryRun: true, note: '（dry-run 预览）将清理 1 个路径', estBytes: 512, paths: [junkPath], pathCount: 1, totalCount: 1, remaining: 0, truncated: false, estPartial: false, result: { note: '预览' } } };
+            return { status: 200, body: { ok: true, dryRun: true, planId: 'pv-cont-2', note: '（dry-run 预览）将清理 1 个路径', estBytes: 512, paths: [junkPath], pathCount: 1, totalCount: 1, remaining: 0, truncated: false, estPartial: false, result: { note: '预览' } } };
           }
           return { status: 200, body: { ok: true, dryRun: false, note: '已移入回收站 1/1 项', partial: false, executed: 1, total: 1, result: { partial: false } } };
         }
@@ -153,7 +153,7 @@ async function main() {
         if (b.dryRun !== false && b.type !== 'recycle-bin') return null;
         state.cleanBodies.push(b);
         if (b.dryRun !== false) {
-          return { status: 200, body: { ok: true, dryRun: true, note: '将永久清空回收站全部 3 项（约 4 KB）', estBytes: 4096, itemCount: 3, irreversible: true, result: { note: '预览' } } };
+          return { status: 200, body: { ok: true, dryRun: true, planId: 'pv-rb-1', note: '将永久清空回收站全部 3 项（约 4 KB）', estBytes: 4096, itemCount: 3, irreversible: true, result: { note: '预览' } } };
         }
         return { status: 200, body: { ok: true, dryRun: false, note: '清理完成', partial: false, executed: 1, total: 1, result: { partial: false } } };
       }
@@ -163,12 +163,23 @@ async function main() {
         if (b.cmd === 'plan') {
           return { status: 200, body: { ok: true, items: [{ src: loosePath, dst: 'C:\\整理区\\其他\\loose', bytes: 2048, cat: '其他', kind: 'dir' }], note: '整理计划 1 项' } };
         }
-        return { status: 200, body: { ok: true, dryRun: b.dryRun !== false, note: '预览整理', failed: [], partial: false } };
+        if (b.cmd === 'rollback' && b.dryRun !== false) {
+          return { status: 200, body: { ok: true, dryRun: true, planId: 'pv-org-rb-1', note: '（dry-run 预览）将回滚 1 项', failed: [], partial: false } };
+        }
+        if (b.cmd === 'apply' && b.dryRun !== false) {
+          return { status: 200, body: { ok: true, dryRun: true, planId: 'pv-org-1', note: '预览整理', failed: [], partial: false } };
+        }
+        return { status: 200, body: { ok: true, dryRun: false, note: '整理完成', failed: [], partial: false, planId: b.planId } };
       }
       if (p === '/api/dedup' && m === 'POST') {
         const b = JSON.parse(req.postData || '{}');
         state.dedupBodies.push(b);
-        if (b.rollback) return { status: 200, body: { ok: true, restored: 1, failed: 0, failedList: [] } };
+        if (b.rollback) {
+          if (b.dryRun !== false) {
+            return { status: 200, body: { ok: true, dryRun: true, wouldRestore: 1, planId: 'pv-drb-1', note: '（dry-run 预览）将还原 1 个硬链接项' } };
+          }
+          return { status: 200, body: { ok: true, restored: 1, failed: 0, failedList: [], planId: b.planId } };
+        }
         if (b.hardlink) return { status: 200, body: { ok: true, dryRun: b.dryRun !== false, hardlinked: 1, failed: 0, refused: 0, totalSaveBytes: 1024 } };
         if (state.dedupError) return { status: 400, body: { ok: false, error: '去重扫描模拟失败' } };
         return { status: 200, body: { ok: true, groups: [{ size: 1024, files: [{ path: dupKeep, size: 1024 }, { path: dupDel, size: 1024 }] }], scannedFiles: 2, totalDupBytes: 1024, totalSaveBytes: 1024, elapsedMs: 5 } };
@@ -313,6 +324,7 @@ async function main() {
     const execRecycle = state.cleanBodies.filter(function (b) { return b.type === 'recycle-bin' && b.dryRun === false; });
     assert(execRecycle.length === 1, '勾选后应恰好发出 1 次回收站执行请求，实际 ' + execRecycle.length + ' / ' + JSON.stringify(state.cleanBodies));
     assert(execRecycle[0].paths.length === 0 && !Object.prototype.hasOwnProperty.call(execRecycle[0], 'restorePoint'), '回收站执行 payload 不应含 restorePoint：' + JSON.stringify(execRecycle[0]));
+    assert(execRecycle[0].planId === 'pv-rb-1', 'R1 回收站执行必须回传预览签发的 planId：' + JSON.stringify(execRecycle[0]));
 
     // 普通 junk-temp：确认弹窗应携带 restorePoint（默认勾选）
     await page.click('[data-action="clean"][data-clean-type="junk-temp"]');
@@ -329,6 +341,7 @@ async function main() {
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'junk modal closed');
     const execJunk = state.cleanBodies.filter(function (b) { return b.type === 'junk-temp' && b.dryRun === false; });
     assert(execJunk.length === 1 && execJunk[0].restorePoint === true, 'junk-temp 执行应携带 restorePoint:true：' + JSON.stringify(execJunk));
+    assert(/^pv-/.test(execJunk[0].planId || ''), 'R1 junk-temp 执行必须回传预览签发的 planId：' + JSON.stringify(execJunk));
 
     // ---- 4b. 一键全清：确认弹窗列预览路径，执行回传同一份 paths（v0.18）----
     {
@@ -347,6 +360,8 @@ async function main() {
         '一键全清 junk-temp 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[0]));
       assert(bulkExec[1].type === 'empty-dirs' && Array.isArray(bulkExec[1].paths) && bulkExec[1].paths.length >= 1,
         '一键全清 empty-dirs 执行应回传预览的 paths（v0.18）：' + JSON.stringify(bulkExec[1]));
+      assert(/^pv-/.test(bulkExec[0].planId || '') && /^pv-/.test(bulkExec[1].planId || ''),
+        'R1 一键全清两条执行都必须回传各自预览签发的 planId：' + JSON.stringify(bulkExec.map(function (b) { return b.planId; })));
     }
 
     // ---- 4b2. B 整改：批量预览失败必须停止，不得用空数组重新选择并发出写请求 ----
@@ -395,6 +410,8 @@ async function main() {
         '「继续清理」应以 nextCursor 重新预览下一批（v0.19）：' + JSON.stringify(cs));
       assert(ex.length === 2 && ex[0].paths.indexOf(junkPath) >= 0 && ex[1].cursor === CURSOR,
         '第二批执行应回传 cursor（v0.19）：' + JSON.stringify(ex));
+      assert(ex[0].planId === 'pv-cont-1' && ex[1].planId === 'pv-cont-2',
+        'R1 分批续跑每批执行都应回传对应预览的 planId：' + JSON.stringify(ex.map(function (b) { return b.planId; })));
       state.continueMode = false;
     }
 
@@ -441,6 +458,21 @@ async function main() {
     assert((await page.text('#modalBody')).indexOf(dupDel) >= 0, '硬链接确认弹窗应列出待合并的文件路径（v0.18）：' + (await page.text('#modalBody')).slice(0, 200));
     await page.click('#modalCancel');
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink modal closed');
+
+    // ---- 6b. R1：硬链接回滚先预览（planId）再确认执行 ----
+    {
+      const before = state.dedupBodies.length;
+      await page.click('[data-action="dedup-rollback"]');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden") && document.getElementById("modalTitle").textContent.indexOf("回滚硬链接") >= 0', 5000, 'rollback confirm modal');
+      await page.click('#modalOk');
+      await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'rollback modal closed');
+      await sleep(150);
+      const rbBodies = state.dedupBodies.slice(before).filter(function (b) { return b.rollback; });
+      assert(rbBodies.length === 2 && rbBodies[0].dryRun === true && !rbBodies[0].planId,
+        'R1 回滚必须先 dry-run 预览：' + JSON.stringify(rbBodies));
+      assert(rbBodies[1].dryRun === false && rbBodies[1].planId === 'pv-drb-1',
+        'R1 回滚执行必须带预览 planId：' + JSON.stringify(rbBodies));
+    }
 
     // ---- 7. 相似图片：错误内联 + 空态 ----
     await page.evaluate('document.querySelector(\'.nav-item[data-view="similar"]\').click()');

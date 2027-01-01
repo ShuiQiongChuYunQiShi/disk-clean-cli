@@ -188,8 +188,8 @@ function runCliFake(args, scenario, logFile, preload) {
         await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
         const baseUrl = 'http://127.0.0.1:' + server.address().port;
         const pv = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: [], dryRun: true });
-        assert(pv.status === 200 && pv.body.ok, 'HTTP F 预览');
-        const ex = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false });
+        assert(pv.status === 200 && pv.body.ok && pv.body.planId, 'HTTP F 预览应签发 planId');
+        const ex = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false, planId: pv.body.planId });
         assert(ex.status === 409 && ex.body.ok === false && ex.body.recoveryUnverified === true, 'HTTP 未验证移入回收站应 409+recoveryUnverified：' + JSON.stringify(ex).slice(0, 260));
       } finally {
         taskRunner.runTask = origRun;
