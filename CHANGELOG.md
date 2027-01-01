@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.25.0 收据语义四点收口（R2）
+
+#### Fixed
+- **无逐项行不再凭 `OK N` 假成功**：`lib/clean.js` 删除“无逐项行且 OK N>0 时把前 N 项强标 moved”的替身兼容分支；无逐项行时只按原路径是否仍存在判定，不能证明的项保持 `failed`（`ok:false`/`partial` 如实呈现）。
+- **`recycledConfirmedBytes` 只计可确认项**：`recoveryUnverified` 时只计拿到 `recoveryKey` 的 moved 项，未确认部分单列 `recycledUnverifiedBytes`（结果与审计同步）；已验证路径口径不变；`logicalRemovedBytes` 仍为原路径消失的逻辑量。
+- **`currentUserSid` 失败不缓存**：解析失败不再置 `_currentSidResolved`（下次调用重试）；whoami 改用 `%SystemRoot%\System32\whoami.exe` 绝对路径优先（修复 Git Bash 等 PATH 先命中 Unix whoami 导致恒失败的环境）。
+- **恢复归属只认成功项**：`lib/recycle-index.js` 的 `cleanedPathSet/cleanedKeySet` 对含 `items` 的审计只取 `status==='moved'`（清空回收站按 `removed`），排除 `result==='error'` 条目与 `*:\$RECYCLE.BIN` 通配符；无 items 的旧审计回退 paths 但仍排除通配符。
+- **测试**：`test/remediation-c.js` 新增 R2 三组（无逐项行假成功、unverified 确认量分列、恢复归属集合）；`test/remediation-f.js` 新增 R2 `currentUserSid` 失败后重试（子进程模拟 SystemRoot 缺失再恢复）。
+- **注入验证（v0.25.0）**：4 组旧行为注入均使目标断言变红、恢复后绿——① 恢复 okCount 强标回退；② `recycledConfirmedBytes` 计入全部 moved；③ `cleanedPathSet` 纳入失败项；④ `currentUserSid` 失败缓存 null。
+- **文档**：`docs/SAFETY.md` 不变量 17、`docs/BRANCH-MATRIX.md` 收据/恢复索引行。
+
 ### 2026-12-31 v0.24.0 HTTP 写通道预览绑定（R1，`0ab7245`）
 
 #### Fixed

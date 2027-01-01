@@ -92,6 +92,11 @@
     单请求直发、伪造、复用、过期均 400；`/api/clean` 执行仍须原样回传预览候选 `paths`。
     GUI 的清理/整理/去重回滚流程均为“先预览 → 确认 → 带 `planId` 执行”。`test/serve-integration.js`（7p）、
     `test/remediation-a/c/f.js`、`test/gui-e2e.js` 守门。
+17. **收据语义收口（R2，v0.25.0）**：无逐项行时不得凭执行器总数 `OK N` 把前 N 项标为已移走（不能证明即
+    `failed`）；`recoveryUnverified` 时 `recycledConfirmedBytes` 只计拿到 `recoveryKey` 的 moved 项，
+    未确认部分单列 `recycledUnverifiedBytes`；`currentUserSid` 失败不缓存（下次重试，whoami 用 System32
+    绝对路径优先）；恢复归属 `cleanedPathSet/cleanedKeySet` 只认 `status==='moved'` 的项，排除失败项、
+    error 条目与清空回收站通配符。`test/remediation-c.js`、`test/remediation-f.js` 守门。
 
 ---
 

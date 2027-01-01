@@ -98,6 +98,22 @@ function runCliFake(args, scenario, logFile, preload) {
       if (process.platform === 'win32') assert(!sid || /^S-\d+(?:-\d+)+$/i.test(sid), 'currentUserSid 应返回 SID 或 null：' + sid);
     }
 
+    // ============ R2（v0.25.0）：currentUserSid 失败不缓存（下次重试）============
+    {
+      if (process.platform === 'win32') {
+        const rbPath = path.join(__dirname, '..', 'lib', 'recyclebin.js');
+        const code = 'const rb=require(' + JSON.stringify(rbPath) + ');' +
+          "const orig=process.env.SystemRoot;process.env.SystemRoot='C:\\\\no-such-winroot';const a=rb.currentUserSid();" +
+          'process.env.SystemRoot=orig;const b=rb.currentUserSid();' +
+          'console.log(JSON.stringify({a:a,b:b}));';
+        const pr = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+        let out = null;
+        try { out = JSON.parse(String(pr.stdout || '').trim().split(/\r?\n/).pop()); } catch (e) { out = null; }
+        assert(pr.status === 0 && out && out.a === null && typeof out.b === 'string' && /^S-\d+(?:-\d+)+$/i.test(out.b),
+          'R2 currentUserSid 失败不得缓存 null，恢复后应重试成功：' + JSON.stringify({ st: pr.status, out: out, err: String(pr.stderr || '').slice(0, 200) }));
+      }
+    }
+
     // ============ F3：PowerShell 输出统一 UTF-8（异常消息不再 GBK 乱码）============
     {
       const r = clean.runPS('Write-Output ([Console]::OutputEncoding.WebName)');

@@ -267,6 +267,62 @@ async function jsonFetch(url, token, method, body) {
       assert(res.ok && res.logicalRemovedBytes === 30 && res.recycledConfirmedBytes === 30, '逻辑量只计一次 30B：' + JSON.stringify({ l: res.logicalRemovedBytes, r: res.recycledConfirmedBytes }));
     }
 
+    // ============ R2（v0.25.0）：收据语义 4 点 ============
+    {
+      // ① 无逐项行时不得凭 OK N 强标前 N 项 moved（旧实现假成功）
+      const d = path.join(tmp, 'r2-noitem');
+      fs.mkdirSync(d, { recursive: true });
+      const f1 = path.join(d, 'a.bin'); fs.writeFileSync(f1, Buffer.alloc(4, 1));
+      const rep = mkReport([tmp], [{ type: 'stale-large', estBytes: 4, items: [{ path: f1, bytes: 4 }] }]);
+      const plan = clean.buildPlan('stale-large', [f1], rep);
+      const res = await clean.execute('stale-large', plan.paths, rep, false, {
+        plan: plan,
+        runPS: function () { return { ok: true, out: 'OK 1\n', err: '' }; }, // 无 ITEM 行且文件仍在
+        statfs: statfsSeq([100000, 100000]), appendAudit: function () { return true; },
+      });
+      assert(res.ok === false && res.executed === 0 && res.items[0].status === 'failed',
+        'R2 无逐项行不得凭 OK N 假成功：' + JSON.stringify({ ok: res.ok, executed: res.executed, items: res.items }));
+    }
+    {
+      // ② recoveryUnverified 时 recycledConfirmedBytes 只计拿到 recoveryKey 的 moved 项
+      const d = path.join(tmp, 'r2-unverified');
+      fs.mkdirSync(d, { recursive: true });
+      const f1 = path.join(d, 'a.bin'), f2 = path.join(d, 'b.bin');
+      fs.writeFileSync(f1, Buffer.alloc(4, 1)); fs.writeFileSync(f2, Buffer.alloc(8, 2));
+      const rep = mkReport([tmp], [{ type: 'stale-large', estBytes: 12, items: [{ path: f1, bytes: 4 }, { path: f2, bytes: 8 }] }]);
+      const x = await runNormal([f1, f2], rep, { listRecycle: function () { return [{ key: 'K1', originalPath: f1, size: 4 }]; } });
+      assert(x.res.recoveryUnverified === true, 'R2 缺一个恢复键应标 recoveryUnverified：' + JSON.stringify(x.res).slice(0, 240));
+      assert(x.res.recycledConfirmedBytes === 4 && x.res.recycledUnverifiedBytes === 8,
+        'R2 未验证部分不得计入 recycledConfirmedBytes：' + JSON.stringify({ c: x.res.recycledConfirmedBytes, u: x.res.recycledUnverifiedBytes }));
+      assert(x.res.logicalRemovedBytes === 12, 'R2 logicalRemovedBytes 仍为原路径消失的逻辑量 12');
+      assert(x.audits[0].recycledConfirmedBytes === 4 && x.audits[0].recycledUnverifiedBytes === 8, 'R2 审计同步分列确认/未确认量');
+    }
+    {
+      // ③ cleanedPathSet/cleanedKeySet：失败项/error/清空回收站通配符不得被认领；moved 项可认领
+      const recycleIndex = require('../lib/recycle-index.js');
+      const guard = require('../lib/guard.js');
+      const d = path.join(tmp, 'r2-index');
+      fs.mkdirSync(d, { recursive: true });
+      const movedP = path.join(d, 'moved.bin'), failedP = path.join(d, 'failed.bin'), errP = path.join(d, 'err.bin');
+      audit.appendAudit({ ts: new Date().toISOString(), type: 'stale-large', action: 'move-to-recycle-bin', paths: [movedP, failedP],
+        items: [{ path: movedP, status: 'moved', recoveryKey: 'K-MOVED' }, { path: failedP, status: 'failed', recoveryKey: null }],
+        result: 'partial', executed: 1 });
+      audit.appendAudit({ ts: new Date().toISOString(), type: 'recycle-bin', action: 'empty-recycle-bin', paths: ['*:\\$RECYCLE.BIN'],
+        items: [{ key: 'K-RB', originalPath: path.join(d, 'rb.bin'), status: 'removed', recoveryKey: null }], result: 'ok', executed: 1 });
+      audit.appendAudit({ ts: new Date().toISOString(), type: 'stale-large', action: 'move-to-recycle-bin', paths: [errP], result: 'error', executed: 0 });
+      const ps = recycleIndex.cleanedPathSet();
+      const ks = recycleIndex.cleanedKeySet();
+      assert(ps.has(guard.canonKey(movedP)) === true, 'R2 moved 项应可认领：' + movedP);
+      assert(ps.has(guard.canonKey(failedP)) === false, 'R2 失败项不得被认领：' + failedP);
+      assert(ps.has(guard.canonKey(errP)) === false, 'R2 error 条目的 paths 不得被认领：' + errP);
+      assert(!Array.from(ps).some(function (p) { return /\$recycle\.bin$/i.test(p); }), 'R2 清空回收站通配符不得进入路径集合');
+      assert(ks.has('k-moved') === true && ks.has('k-rb') === false, 'R2 key 集合只认 moved 恢复键');
+      const matched = recycleIndex.matchToolCleaned([
+        { key: 'K-MOVED', originalPath: movedP }, { key: 'K-FAIL', originalPath: failedP }, { key: 'K-ERR', originalPath: errP },
+      ]);
+      assert(matched.length === 1 && matched[0].key === 'K-MOVED', 'R2 matchToolCleaned 只应匹配成功项：' + JSON.stringify(matched));
+    }
+
     // ============ CLI：清空回收站零次执行假成功修复 + 退出码 ============
     {
       const cliTmp = path.join(tmp, 'cli');
