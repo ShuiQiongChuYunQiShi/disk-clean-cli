@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-31 v0.24.0 HTTP 写通道预览绑定（R1）
+### 2026-12-31 v0.24.0 HTTP 写通道预览绑定（R1，`0ab7245`）
 
 #### Fixed
 - **HTTP 写通道缺跨请求预览绑定（R1）**：`lib/serve.js` 新增一次性预览登记表（`issuePreview`/`consumePreview`，TTL 10 分钟、上限 200、`DSK_PREVIEW_TTL_MS` 可注入）：
