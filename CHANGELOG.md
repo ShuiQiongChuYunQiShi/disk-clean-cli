@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-31 v0.29.0 验证补证：长写等待行为 + 100 万级基准（R3）
+### 2026-12-31 v0.29.0 验证补证：长写等待行为 + 100 万级基准（R3，`de96dfe`）
 
 #### Added / Changed
 - **长写等待循环行为化**：`lib/serve.js` 在 `mutatingWaitStep` 之上抽出 `waitForMutatingDrain`（可注入 getCount/now/grace/poll），shutdown 改用它；`test/remediation-d.js` 增行为断言（count 序列 -1→2→0：持续等待、只告警一次、最终 done；`-1` 未知永不当作已归零；超时永不 done）。
