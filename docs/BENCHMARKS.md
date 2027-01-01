@@ -94,6 +94,23 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 >
 > **为什么定向快速扫描（v0.22）不用 MFT 驱动**：MFT 只按扩展名粗分类、没有目录语境、对碎片化 `$MFT` 覆盖约 98%+，不能作为清理白名单来源（SAFETY「MFT 不参与清理决策」不变量保持不变）。`--quick` 改为按规则锚点枚举现存垃圾根（每 profile Temp/开发缓存/浏览器 profile 缓存 + Windows Temp·Prefetch·Update 缓存）后交给现有 walk 产出正常 schema 报告；清理仍须走白名单/guard/token/回收站。
 
+### 2.5 合成数据集快照（2027-01-01，v0.29.0 R3：100 万文件级）
+
+- 环境：同 §2.1（13th Gen Intel Core i7-13700K / 24 逻辑核；Windows x64；Node v22.21.1；disk-clean 0.12.0）。
+- 命令：`node scripts/bench-scan.js --dataset --files 1000000 --dirs 10000 --dup-groups 20 --json --out <temp>`（隔离临时 HOME，结束后自清理）。
+- 数据：1,000,000 文件 / 10,000 目录 / 487,895,960 字节（约 465 MB 逻辑）/ 20 组显式重复 / 50,000 空文件；数据集生成 **486,073 ms（约 8.1 min）**。
+- 结果（单次运行，仅作量级参考；不是 CI 门禁）：
+
+| 阶段 | 耗时 | 结果 |
+|---|---|---|
+| `walk`（--suggest --no-mft） | **311,239 ms（约 5.2 min）** | 1,000,000 文件 / 10,001 目录 / 487,895,960 字节；exit 0；峰值 RSS **169.9 MB** |
+| `dedup scan`（minBytes=1） | **123,979 ms（约 2.1 min）** | 225,920 组（合成内容按 (size,fill) 周期性重复所致）/ 扫描 950,000 文件 / 理论可省 371,849,280 字节 |
+| `oddities scan` | **30,000 ms（触达默认 30s 时间预算）** | 检查 149,368 文件 / 空文件 7,470；`truncated=true`（结果不完整，符合时间预算设计） |
+| `mft` | skipped | 合成目录不是 NTFS 卷根（不伪造数字） |
+
+- 说明：`oddities` 自 v0.12.0 起有默认 `maxMs=30000` 时间预算，100 万文件时 30s 内只检查约 15% 文件并明确标 `truncated`（有界抽样而非全量）；`walk` 峰值 RSS ~170 MB 表明引擎在 100 万文件下内存有界。数据来自合成树（每目录 100 文件），不代表真实卷或目录深度分布；跨机/跨数据集不可直接比较。
+- 对照（同日 50k 试跑，仅用于估算）：`--files 50000 --dirs 500`：生成 15,519 ms / walk 12,657 ms / dedup 1,839 ms / oddities 4,749 ms（truncated）/ walk 峰值 RSS 173.8 MB。
+
 ## 3. 与安全/发布的关系
 
 - 基准脚本不参与清理/整理决策，只读；输出文件写 `logs/`（git 忽略）或用户指定 `--out`。

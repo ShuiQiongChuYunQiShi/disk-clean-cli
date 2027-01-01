@@ -222,7 +222,23 @@ async function jsonFetch(url, token, method, body) {
         'D-b 行为：超 60 秒首次告警');
       assert(serveMod.mutatingWaitStep(2, 120000, true, 60000).warn === false && serveMod.mutatingWaitStep(2, 999999, true, 60000).done === false,
         'D-b 行为：告警只发一次且永不 done（超时也不杀 mutating）');
-      assert(/mutatingWaitStep\(left, Date\.now\(\) - waitStarted, waitWarned, 60000\)/.test(serveSrc), 'serve shutdown 必须使用 mutatingWaitStep 做等待决策');
+      assert(/mutatingWaitStep\(left, Date\.now\(\) - waitStarted, waitWarned, 60000\)/.test(serveSrc) || /waitForMutatingDrain\(\{/.test(serveSrc),
+        'serve shutdown 必须使用 mutatingWaitStep/waitForMutatingDrain 做等待决策');
+      // R3（v0.29.0）：等待循环行为测试 —— count 序列 [-1, 2, 0]：持续等待、只告警一次、最终 done
+      {
+        assert(typeof serveMod.waitForMutatingDrain === 'function', 'serve 应导出 waitForMutatingDrain 供行为测试');
+        const seq = [-1, 2, 0];
+        let i = 0, warns = 0, done = 0, t = 0;
+        await new Promise(function (resolve) {
+          serveMod.waitForMutatingDrain({
+            getCount: function () { return seq[Math.min(i++, seq.length - 1)]; },
+            graceMs: 30, pollMs: 5, now: function () { t += 20; return t; },
+            onWarn: function () { warns++; },
+            onDone: function () { done++; resolve(); },
+          });
+        });
+        assert(done === 1 && warns === 1 && i >= 3, 'R3 行为：waitForMutatingDrain 应等待 -1/2 直到 0，且只告警一次：' + JSON.stringify({ done: done, warns: warns, calls: i }));
+      }
     }
 
     // ============ D-c：恢复索引（审计轮转后仍可匹配；CLI/MCP/GUI 统一来源）============

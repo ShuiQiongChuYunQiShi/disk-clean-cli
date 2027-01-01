@@ -89,6 +89,12 @@
   `hardlink-e2e` PASS（`disk_dedup cmd=hardlink confirm:true` 返回 `results` 非空，nlink 1→2→1）。
 - 与自动套件结论一致；未覆盖：#9 读屏/真人桌面；真实外接设备的 SMART/配额（仅本机 2026-12-23 已做）。
 
+### 2026-12-31/2027-01-01 R3 验证补证（v0.29.0：长写等待行为 + 100 万级基准）
+
+- **长写等待行为（serve 层）**：`lib/serve.js` 抽出 `mutatingWaitStep` 与 `waitForMutatingDrain`（shutdown 使用）；`test/remediation-d.js` 行为断言覆盖：`count=0` 才结束等待、`-1`（查询失败/未知）不得当作已归零、超过 60s 只告警一次、超时永不 `done`（不杀 mutating 子进程）。**仍待真人**：真实交互式关窗超过 60 秒的 C# 壳场景（`MainForm.cs`/`Program.cs`）只能静态断言 + 手工验证，自动化不覆盖。
+- **100 万级合成基准（本机，隔离临时 HOME，自清理）**：`node scripts/bench-scan.js --dataset --files 1000000 --dirs 10000 --dup-groups 20 --json` → 数据集生成 486,073 ms；walk 311,239 ms（1,000,000 文件 / 10,001 目录 / 487,895,960 字节，exit 0，峰值 RSS 169.9 MB）；dedup 123,979 ms（950,000 文件，225,920 组——合成内容周期性重复所致）；oddities 30,000 ms 触达默认 30s 预算（149,368 文件，`truncated=true`）；MFT skipped。详见 `docs/BENCHMARKS.md` §2.5。
+- **仍待真人**：GUI 高 DPI / 200% 缩放 / 读屏（#9）与真实交互式关窗长写场景（未变）。
+
 ## 三、执行约定
 
 - 写操作一律先在测试目录 / 测试用户 / VM，**不要**对真实文档目录执行。

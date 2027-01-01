@@ -13,6 +13,14 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.29.0 验证补证：长写等待行为 + 100 万级基准（R3）
+
+#### Added / Changed
+- **长写等待循环行为化**：`lib/serve.js` 在 `mutatingWaitStep` 之上抽出 `waitForMutatingDrain`（可注入 getCount/now/grace/poll），shutdown 改用它；`test/remediation-d.js` 增行为断言（count 序列 -1→2→0：持续等待、只告警一次、最终 done；`-1` 未知永不当作已归零；超时永不 done）。
+- **100 万级合成基准（R3）**：运行 `scripts/bench-scan.js --dataset --files 1000000 --dirs 10000 --dup-groups 20`（隔离临时 HOME、自清理，约 16 分钟）：生成 486,073 ms；walk 311,239 ms / 1,000,000 文件 / 峰值 RSS 169.9 MB；dedup 123,979 ms（225,920 组，合成内容周期性重复）；oddities 30,000 ms 触达默认 30s 预算（`truncated=true`，149,368 文件）。结果记入 `docs/BENCHMARKS.md` §2.5 与 `docs/REAL-ENVIRONMENT-CHECKLIST.md`。
+- **注入验证（v0.29.0）**：`mutatingWaitStep` 恢复旧行为（`left<=0` 当作已归零）→ remediation-d R3 行为断言红、恢复后绿。
+- **仍未验证（需真人）**：真实交互式关窗长写 >60s（C# 壳）、GUI 高 DPI/读屏。
+
 ### 2026-12-31 v0.28.0 测试加固（R6，`60b2ec1`）
 
 #### Changed
