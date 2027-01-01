@@ -95,13 +95,14 @@
 - **100 万级合成基准（本机，隔离临时 HOME，自清理）**：`node scripts/bench-scan.js --dataset --files 1000000 --dirs 10000 --dup-groups 20 --json` → 数据集生成 486,073 ms；walk 311,239 ms（1,000,000 文件 / 10,001 目录 / 487,895,960 字节，exit 0，峰值 RSS 169.9 MB）；dedup 123,979 ms（950,000 文件，225,920 组——合成内容周期性重复所致）；oddities 30,000 ms 触达默认 30s 预算（149,368 文件，`truncated=true`）；MFT skipped。详见 `docs/BENCHMARKS.md` §2.5。
 - **仍待真人**：GUI 高 DPI / 200% 缩放 / 读屏（#9）与真实交互式关窗长写场景（未变）。
 
-### 2027-01-02 候选重建（`f21d8c3`，v0.24–v0.31 整改后）
+### 2027-01-02 候选重建（`7f55e94`，v0.24–v0.31 整改后）
 
-- **推送**：`40ec815..f21d8c3` → `origin/master`（18 提交：复盘快照 + v0.24–v0.31 八组 fix+记录）。
+- **推送**：`40ec815..f21d8c3` → `origin/master`（18 提交：复盘快照 + v0.24–v0.31 八组 fix+记录）；随后 `7f55e94`（修复 `remediation-f` SID 重试测试的宿主依赖）推送，CI build/codeql/zizmor 全绿。
 - **重建**：`scripts/build-installer.ps1`（make-icon → dotnet publish → build-sea → stage → ISCC → checksums），EXIT=0，工作树 `dirty=false`。
-- **引擎**：`dist/disk-clean-win-x64.exe`（86,892,544 字节）SHA-256 `d782a82b18cc9cb599e6d5df08a3089d10252156f35b91897378ab5c2a60e50d`；`build-info` `0.12.0+f21d8c3`（dirty=false，builtAt `2027-01-01T17:51:08Z`）；`--version` = `disk-clean v0.12.0 (build f21d8c3)`。
-- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6e8c142ed00890f515cbfab0649c305f7e3e19fa27ccf48a1636b5b59c341dec`；`.engine.sha256` == 引擎哈希（内嵌一致）。
-- **验证**：`node scripts/fingerprint.js check`（含 `--require-clean-worktree`）PASS；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
+  （`f21d8c3` 上首次重建后因 CI 修复提交 `7f55e94` 前进 HEAD，又在 `7f55e94` 重建为最终候选。）
+- **引擎**：`dist/disk-clean-win-x64.exe`（86,892,544 字节）SHA-256 `9a685e7a57a2deb24b910df748214dac81072233441ff5b43b4aa8b5c4b0a55c`；`build-info` `0.12.0+7f55e94`（dirty=false，builtAt `2027-01-01T18:02:47Z`）；`--version` = `disk-clean v0.12.0 (build 7f55e94)`。
+- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `471acaa5f7b7740b34481d2ea532fe21df267b4a05c005ea1c0ae516cfec0fbb`；`.engine.sha256` == 引擎哈希（内嵌一致）。
+- **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7 项，commit == HEAD）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
 - **未做**：新候选的主机/Sandbox 真机复验（静默安装、真实回收往返、升级/卸载等证据仍来自 `4ac2620`；产品代码差异为 v0.24–v0.31）；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。
 
 ## 三、执行约定

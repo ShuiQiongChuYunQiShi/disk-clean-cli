@@ -13,12 +13,12 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2027-01-02 v0.12.0 候选重建（`f21d8c3`）
+### 2027-01-02 v0.12.0 候选重建（`7f55e94`）
 
 #### Changed
-- **候选制品重建**：v0.24–v0.31 整改合并后重新构建引擎与安装器（干净树 `dirty=false`）：引擎 SHA-256 `d782a82b18cc9cb599e6d5df08a3089d10252156f35b91897378ab5c2a60e50d`（fingerprint `0.12.0+f21d8c3`，86,892,544 字节）、安装器 SHA-256 `6e8c142ed00890f515cbfab0649c305f7e3e19fa27ccf48a1636b5b59c341dec`（26.0 MB，内嵌引擎哈希一致）。
+- **候选制品重建**：v0.24–v0.31 整改合并后重新构建引擎与安装器（干净树 `dirty=false`）：引擎 SHA-256 `9a685e7a57a2deb24b910df748214dac81072233441ff5b43b4aa8b5c4b0a55c`（fingerprint `0.12.0+7f55e94`，86,892,544 字节）、安装器 SHA-256 `471acaa5f7b7740b34481d2ea532fe21df267b4a05c005ea1c0ae516cfec0fbb`（26.0 MB，内嵌引擎哈希一致）。
 - **验证**：`scripts/fingerprint.js check`（含 `--require-clean-worktree`）PASS；`scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）。
-- **说明**：取代旧候选 `4ac2620`（其真机/Sandbox 复验证据仍见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`；新候选的真机复验未做）；已推送 `40ec815..f21d8c3` 到 `origin/master`，未 tag/发布。
+- **说明**：构建于 `7f55e94`（产品代码同 `f21d8c3`；后续提交仅测试/文档）。取代旧候选 `4ac2620`（其真机/Sandbox 复验证据仍见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`；新候选的真机复验未做）；已推送 `40ec815..7f55e94` 到 `origin/master`（CI build/codeql/zizmor 绿），未 tag/发布。
 
 ### 2026-12-31 v0.31.0 架构收敛：统一 PowerShell 执行器 / 收据字段单源 / 路径键单源（R9，`f5786b4`）
 
