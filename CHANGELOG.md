@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2026-12-31 v0.31.0 架构收敛：统一 PowerShell 执行器 / 收据字段单源 / 路径键单源（R9）
+### 2026-12-31 v0.31.0 架构收敛：统一 PowerShell 执行器 / 收据字段单源 / 路径键单源（R9，`f5786b4`）
 
 #### Changed
 - **统一 PowerShell 执行器 `lib/ps.js`**（新文件）：`-NoProfile -NonInteractive -EncodedCommand` + UTF-8 输出前缀 + 超时/maxBuffer 默认值归一；提供 `runScript`（spawnSync，`{ok,status,out,err}`）、`execScriptSync`（execFileSync，返回 stdout，失败抛错）、`runFile`（`-File`，同时返回 out/err 与 stdout/stderr 兼容字段）。
