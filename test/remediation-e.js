@@ -109,10 +109,8 @@ async function httpGetJson(url, token) {
         audit.writeJson(audit.reportFile(), saved);
         if (server) await new Promise(function (r) { server.close(function () { r(); }); });
       }
-      // GUI 前端存在范围提示渲染与 i18n 文案（行为在 gui-e2e 中验证）
-      const hr = fs.readFileSync(path.join(__dirname, '..', 'gui', 'web', 'home-report.js'), 'utf8');
-      assert(/quickScopeNotice/.test(hr) && /rep\.quickScopeNote/.test(hr) && /rep\.quickBrowserTruncatedNote/.test(hr),
-        'GUI 清理中心应渲染 quickScopeNotice 与截断提示');
+      // R6（v0.28.0）：GUI 的 quickScopeNotice 渲染改由 gui-e2e 行为断言（有 quickScope 显示、
+      // 无 quickScope 的历史报告不显示）；本套件不再做源码字符串断言。
     }
 
     console.log('PASS remediation-e.js（E：51 profile 截断/50 边界、报告 quickScope、Markdown zh/en、CLI/MCP/HTTP/GUI 范围回读）');

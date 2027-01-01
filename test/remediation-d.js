@@ -213,6 +213,16 @@ async function jsonFetch(url, token, method, body) {
       assert(/FormClosing/.test(mainForm) && !/最长 60 秒/.test(mainForm), '关窗提示不得再承诺“最长 60 秒”');
       assert(!/killActiveSync\s*\(/.test(serveSrc), 'serve shutdown 不得对 mutating 调用 killActiveSync（必须继续等待）');
       assert(/continuing to wait \(will not kill mid-write\)/.test(serveSrc), 'serve shutdown 超过 60 秒应告警并继续等待');
+      // R6（v0.28.0）：把等待决策抽成纯函数 mutatingWaitStep 并做行为断言（不再只靠源码正则）
+      const serveMod = require('../lib/serve.js');
+      assert(typeof serveMod.mutatingWaitStep === 'function', 'serve 应导出 mutatingWaitStep 供行为测试');
+      assert(serveMod.mutatingWaitStep(0, 0, false, 60000).done === true, 'D-b 行为：count=0 才结束等待');
+      assert(serveMod.mutatingWaitStep(-1, 1000, false, 60000).done === false, 'D-b 行为：查询失败(-1=未知)不得当作已归零');
+      assert(serveMod.mutatingWaitStep(2, 59999, false, 60000).warn === false && serveMod.mutatingWaitStep(2, 60000, false, 60000).warn === true,
+        'D-b 行为：超 60 秒首次告警');
+      assert(serveMod.mutatingWaitStep(2, 120000, true, 60000).warn === false && serveMod.mutatingWaitStep(2, 999999, true, 60000).done === false,
+        'D-b 行为：告警只发一次且永不 done（超时也不杀 mutating）');
+      assert(/mutatingWaitStep\(left, Date\.now\(\) - waitStarted, waitWarned, 60000\)/.test(serveSrc), 'serve shutdown 必须使用 mutatingWaitStep 做等待决策');
     }
 
     // ============ D-c：恢复索引（审计轮转后仍可匹配；CLI/MCP/GUI 统一来源）============

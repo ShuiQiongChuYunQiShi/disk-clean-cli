@@ -157,7 +157,7 @@ function runCliFake(args, scenario, logFile, preload) {
       assert(!fs.existsSync(f), '夹具文件应已被模拟移走');
     }
 
-    // ============ F1 消费者：MCP / HTTP 透出 recoveryUnverified ============
+    // ============ F1 消费者：MCP / HTTP 透出 recoveryUnverified（R6：真实 worker + 系统动作替身，不再 mock runTask）============
     {
       const d = path.join(base, 'mcp-f');
       fs.mkdirSync(d, { recursive: true });
@@ -165,22 +165,27 @@ function runCliFake(args, scenario, logFile, preload) {
       fs.writeFileSync(f, Buffer.alloc(4, 1));
       const rep = mkReport([base], [{ type: 'stale-large', estBytes: 4, items: [{ path: f, bytes: 4 }] }]);
       const saved = audit.readJson(audit.reportFile());
-      const origRun = taskRunner.runTask;
+      const savedEnv = { NODE_OPTIONS: process.env.NODE_OPTIONS, DSK_FAKE_SCENARIO: process.env.DSK_FAKE_SCENARIO, DSK_FAKE_LOG: process.env.DSK_FAKE_LOG };
+      const scenFile = path.join(d, 'scenario.json');
+      const logFile = path.join(d, 'fake.log');
+      fs.writeFileSync(scenFile, JSON.stringify({ removePaths: true, recycleLists: [[]], statfsSeq: [1000, 1000] }));
       try {
         audit.writeJson(audit.reportFile(), rep);
+        const pl = preload.replace(/\\/g, '/');
+        process.env.NODE_OPTIONS = (process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + ' ' : '') + '--require "' + pl + '"';
+        process.env.DSK_FAKE_SCENARIO = scenFile;
+        process.env.DSK_FAKE_LOG = logFile;
         const tool = toolsMod.tools().find(function (t) { return t.name === 'disk_clean'; });
         const session = { id: 'f-mcp', tokens: new Map() };
         ledger.add(session, [f]);
-        taskRunner.runTask = async function (name, args) {
-          if (args.dryRun) return { ok: true, dryRun: true, paths: args.paths, estBytes: 4 };
-          return { ok: true, partial: false, executed: 1, total: 1, recoveryUnverified: true, note: '已执行 1/1 项，但无法确认已移入回收站（可能已永久删除）', items: [{ path: f, status: 'moved', recoveryKey: null }], failedPaths: [], retryPaths: [], logicalRemovedBytes: 4, recycledConfirmedBytes: 4, space: { status: 'unknown' } };
-        };
         const pv = await tool.handler({ type: 'stale-large' }, { session: session });
         assert(pv.ok && pv.dryRun, 'MCP F 预览');
         const cf = await tool.handler({ type: 'stale-large', confirm: true, confirmToken: pv.confirmToken }, { session: session });
         assert(cf.ok === false && cf.recoveryUnverified === true && /无法确认已移入回收站/.test(cf.error || ''), 'MCP 未验证移入回收站应 ok:false+recoveryUnverified：' + JSON.stringify(cf).slice(0, 260));
+        assert(!fs.existsSync(f), 'R6 真实 worker 执行后夹具文件应已被模拟移走');
+        assert(fs.existsSync(logFile) && /cleanPaths/.test(fs.readFileSync(logFile, 'utf8')), 'R6 真实 worker 应经 fake preload 记录 cleanPaths');
       } finally {
-        taskRunner.runTask = origRun;
+        for (const k of Object.keys(savedEnv)) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; }
         audit.writeJson(audit.reportFile(), saved);
       }
     }
@@ -191,15 +196,18 @@ function runCliFake(args, scenario, logFile, preload) {
       fs.writeFileSync(f, Buffer.alloc(4, 1));
       const rep = mkReport([base], [{ type: 'stale-large', estBytes: 4, items: [{ path: f, bytes: 4 }] }]);
       const saved = audit.readJson(audit.reportFile());
-      const origRun = taskRunner.runTask;
+      const savedEnv = { NODE_OPTIONS: process.env.NODE_OPTIONS, DSK_FAKE_SCENARIO: process.env.DSK_FAKE_SCENARIO, DSK_FAKE_LOG: process.env.DSK_FAKE_LOG };
+      const scenFile = path.join(d, 'scenario.json');
+      const logFile = path.join(d, 'fake.log');
+      fs.writeFileSync(scenFile, JSON.stringify({ removePaths: true, recycleLists: [[]], statfsSeq: [1000, 1000] }));
       let server = null;
       try {
         audit.writeJson(audit.reportFile(), rep);
         const token = 'f-http-token';
-        taskRunner.runTask = async function (name, args) {
-          if (args.dryRun) return { ok: true, dryRun: true, paths: args.paths, estBytes: 4 };
-          return { ok: true, partial: false, executed: 1, total: 1, recoveryUnverified: true, note: '已执行 1/1 项，但无法确认已移入回收站（可能已永久删除）', items: [], failedPaths: [], retryPaths: [], logicalRemovedBytes: 4, recycledConfirmedBytes: 4, space: { status: 'unknown' } };
-        };
+        const pl = preload.replace(/\\/g, '/');
+        process.env.NODE_OPTIONS = (process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + ' ' : '') + '--require "' + pl + '"';
+        process.env.DSK_FAKE_SCENARIO = scenFile;
+        process.env.DSK_FAKE_LOG = logFile;
         server = serve.start({ port: 0, token: token, handleSignals: false });
         await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
         const baseUrl = 'http://127.0.0.1:' + server.address().port;
@@ -207,8 +215,9 @@ function runCliFake(args, scenario, logFile, preload) {
         assert(pv.status === 200 && pv.body.ok && pv.body.planId, 'HTTP F 预览应签发 planId');
         const ex = await jsonFetch(baseUrl + '/api/clean', token, 'POST', { type: 'stale-large', paths: pv.body.paths, dryRun: false, planId: pv.body.planId });
         assert(ex.status === 409 && ex.body.ok === false && ex.body.recoveryUnverified === true, 'HTTP 未验证移入回收站应 409+recoveryUnverified：' + JSON.stringify(ex).slice(0, 260));
+        assert(!fs.existsSync(f), 'R6 HTTP 真实 worker 执行后夹具文件应已被模拟移走');
       } finally {
-        taskRunner.runTask = origRun;
+        for (const k of Object.keys(savedEnv)) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; }
         audit.writeJson(audit.reportFile(), saved);
         if (server) await new Promise(function (r) { server.close(function () { r(); }); });
       }

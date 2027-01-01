@@ -13,6 +13,8 @@ async function main() {
     const docs = path.join(root, 'Users', 'Test', 'Documents');
     fs.mkdirSync(docs, { recursive: true });
     const buf = Buffer.alloc(1024 * 1024, 'y');
+    // R6（v0.28.0）：能力跳过必须显式记录（旧实现只 console.log，汇总里看不到任何跳过）。
+    const skips = [];
 
     // 1. Normal file (baseline)
     fs.writeFileSync(path.join(docs, 'base.bin'), buf);
@@ -22,8 +24,9 @@ async function main() {
     try {
       fs.symlinkSync(target, path.join(docs, 'link.bin'), 'file');
     } catch (e) {
-      // Windows symlink requires admin/dev mode; skip if unavailable
-      console.log('symlink skipped: ' + e.code);
+      // Windows symlink requires admin/dev mode; record the skip explicitly (never silent)
+      skips.push('symlink:' + (e.code || 'ERR'));
+      console.log('SKIP symlink: ' + (e.code || e.message));
     }
 
     // 3. Junction (directory link) - should not cause cycle
@@ -32,14 +35,21 @@ async function main() {
     fs.writeFileSync(path.join(subDir, 'inner.txt'), 'x');
     try {
       fs.symlinkSync(subDir, path.join(docs, 'junction'), 'junction');
-    } catch (e) { console.log('junction skipped: ' + e.code); }
+    } catch (e) {
+      skips.push('junction:' + (e.code || 'ERR'));
+      console.log('SKIP junction: ' + (e.code || e.message));
+    }
 
     // 4. Long path (>260 chars) - should not crash
     const longName = ('long'.repeat(20)).slice(0, 240); // 240 chars filename
     try {
       fs.writeFileSync(path.join(docs, longName + '.txt'), 'long-path-test');
       var hasLong = true;
-    } catch (e) { console.log('long path skipped: ' + e.code); hasLong = false; }
+    } catch (e) {
+      skips.push('longpath:' + (e.code || 'ERR'));
+      console.log('SKIP longpath: ' + (e.code || e.message));
+      hasLong = false;
+    }
 
     // 5. Zero-byte and hidden files
     fs.writeFileSync(path.join(docs, '.hidden'), '');
@@ -216,6 +226,16 @@ async function main() {
       } finally {
         try { fs.rmSync(topRoot, { recursive: true, force: true }); } catch (e) { /* ignore */ }
       }
+    }
+
+    // R6（v0.28.0）：能力跳过不得静默 —— 显式汇总；symlink 与 junction 都不可用则判失败
+    // （受控环境可设 DSK_ALLOW_SKIP_LINKS=1 显式降级，但必须在输出里看到 SKIP-RECORD）。
+    console.log('SKIP-RECORD: ' + (skips.length ? skips.join(', ') : 'none'));
+    const noLinkCapability = skips.some(function (s) { return s.indexOf('symlink:') === 0; }) &&
+      skips.some(function (s) { return s.indexOf('junction:') === 0; });
+    if (noLinkCapability && process.env.DSK_ALLOW_SKIP_LINKS !== '1') {
+      throw new Error('FAIL: 本环境无法创建符号链接与 junction（' + skips.join(', ') +
+        '）；链接跳过不可静默（受控环境可设 DSK_ALLOW_SKIP_LINKS=1 显式降级）');
     }
   } finally {
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch (e) {}

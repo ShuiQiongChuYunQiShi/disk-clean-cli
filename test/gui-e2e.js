@@ -548,6 +548,8 @@ async function main() {
       '历史报告模式下清理按钮必须禁用');
     assert(await page.exists('#execSummaryCard') && (await page.text('#execSummaryCard')).indexOf('历史临时文件') >= 0,
       '历史报告应显示归档响应下发的可执行摘要（P1-2）');
+    // R6（v0.28.0）：无 quickScope 的报告（历史归档）不得显示 quickScopeNotice（行为替代源码字符串断言）
+    assert(!(await page.exists('#quickScopeNotice')), 'R6 无 quickScope 的历史报告不应显示 quickScopeNotice');
 
     // ---- 9. 高 DPI 视口 + 模态框适配 + AX 语义 ----
     await page.setViewport(960, 640, 2, false);

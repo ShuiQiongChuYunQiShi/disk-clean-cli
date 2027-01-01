@@ -52,9 +52,20 @@ for (const r of rows) {
 
 // ---------------------------------------------------------------- 取实现的入口
 // CLI：switch 里的 case（含 help/version 之类的入口，稍后按白名单排除）
-const cliSrc = fs.readFileSync(path.join(ROOT, 'bin', 'disk-clean.js'), 'utf8');
+// R6（v0.28.0）：提取前先剥注释——旧实现直接对源码正则，注释/块注释里写 `case 'x'`
+// 会被当成已实现的入口（绕过"实现 ⊇ 声明"的检查）。
+const stripJsComments = require('./_source.js').stripJsComments;
+const cliSrc = stripJsComments(fs.readFileSync(path.join(ROOT, 'bin', 'disk-clean.js'), 'utf8'));
 const cliCases = new Set();
 for (const m of cliSrc.matchAll(/\n\s*case '([^']+)'/g)) cliCases.add(m[1]);
+// 自检：注释里的 case 不得被计入
+{
+  const sample = "// case 'ghost-line';\n/*\n case 'ghost-block'\n*/\ncase 'real': break;";
+  const got = new Set();
+  for (const m of stripJsComments(sample).matchAll(/\n\s*case '([^']+)'/g)) got.add(m[1]);
+  assert(got.has('real') && !got.has('ghost-line') && !got.has('ghost-block'),
+    'capability-matrix 的 case 提取必须剥注释（注释里的 case 不能冒充入口）：' + JSON.stringify(Array.from(got)));
+}
 
 // MCP：注册的工具名
 const mcpTools = new Set(require('../lib/mcp/tools.js').tools().map((t) => t.name));

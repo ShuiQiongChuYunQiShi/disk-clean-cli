@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.28.0 测试加固（R6）
+
+#### Changed
+- **engine-edge 显式 SKIP**：链接/长路径创建失败不再静默 `console.log`，记录为 `SKIP-RECORD: ...`；若 symlink 与 junction 同时不可用则测试失败（受控环境可 `DSK_ALLOW_SKIP_LINKS=1` 显式降级）。
+- **D-b 等待决策行为化**：`lib/serve.js` 抽出并导出纯函数 `mutatingWaitStep(left, elapsed, warned, grace)`（shutdown 使用）；`test/remediation-d.js` 增行为断言（count=0 才 done、-1 未知不得当已归零、超 60s 首次告警且只告警一次、超时永不 done）。
+- **GUI quickScope 断言行为化**：删除 `test/remediation-e.js` 对 `home-report.js` 的源码字符串断言；`test/gui-e2e.js` 增负例（无 quickScope 的历史报告不显示 `#quickScopeNotice`），与既有正例成对。
+- **remediation-f 真实 worker**：MCP/HTTP 的 `recoveryUnverified` 用例不再 mock `taskRunner.runTask`，改为设置 `NODE_OPTIONS=--require _fake-system-preload.js` 走真实 worker 子进程 + 系统动作替身，并断言夹具文件已被模拟移走、`cleanPaths` 有记录。
+- **capability-matrix 剥注释**：CLI `case '...'` 提取前先用 `_source.js` 的 `stripJsComments` 剥注释，并加自检（注释里的 `case` 不得计入）。
+- **注入验证（v0.28.0）**：5 组旧行为/弱点注入均变红、恢复后绿——① 不剥注释 + 注释里 ghost case → “这些 CLI 命令没写进能力矩阵：ghost-cmd”（探针：修复后仅 ghost 注释仍绿）；② mutatingWaitStep 把 -1 当已归零 → D-b 行为断言红；③ 无条件渲染 quickScopeNotice → gui-e2e 负例红；④ worker 不返回 recoveryUnverified → MCP 断言红；⑤ 强制 symlink/junction 失败 → engine-edge 报“链接跳过不可静默”。
+
 ### 2026-12-31 v0.27.0 文案诚实化 + 帮助/退出码（R5 + R8，`f76c5bb`）
 
 #### Fixed
