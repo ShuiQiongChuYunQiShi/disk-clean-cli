@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2026-12-31 v0.31.0 架构收敛：统一 PowerShell 执行器 / 收据字段单源 / 路径键单源（R9）
+
+#### Changed
+- **统一 PowerShell 执行器 `lib/ps.js`**（新文件）：`-NoProfile -NonInteractive -EncodedCommand` + UTF-8 输出前缀 + 超时/maxBuffer 默认值归一；提供 `runScript`（spawnSync，`{ok,status,out,err}`）、`execScriptSync`（execFileSync，返回 stdout，失败抛错）、`runFile`（`-File`，同时返回 out/err 与 stdout/stderr 兼容字段）。
+  - 迁移：`clean.runPS`、`engine-core.runPS`、`programs.runPS`（**补上此前缺失的 UTF-8 前缀**）、`i18n.detect`、`recyclebin` Shell fallback、`dedup` 硬链接 PS 回退、`health` 默认 runner、`usn` 默认 PS runner、`restore` 默认 runner/status。`clean.js` 的 `utf16leB64` 死代码移除。
+  - 超时错误归一：spawnSync 超时（ETIMEDOUT）现在保留错误码并附 stderr。
+- **共享收据字段单源 `clean.resultReceipt(r, planIdFallback)`**：`lib/serve.js` `apiClean` 与 `lib/mcp/tools.js` `disk_clean` 的 `resultFields` 改用它（items/failedPaths/retryPaths/auditFailed/planId/logicalRemovedBytes/recycledConfirmedBytes/recycledUnverifiedBytes/freedBytesPartial/recoveryUnverified/space/volumeDeltaBytes），不再各抄一份。
+- **路径键单源 `guard.normKey(p)`**：`safety.normKey`、`clean.keyOfPath`、`engine-core.keyOf` 统一委托 `guard.normKey`（词法归一+小写+去尾斜杠）。
+- **测试**：`test/remediation-f.js` F3 改为 `lib/ps.js` 行为断言（UTF-8 前缀生效/对照 `utf8:false`/超时返回错误）+ engine-core/clean/programs 接线断言；`test/remediation-c.js` 增 R9（resultReceipt 归一与 planId 回退、guard.normKey 归一含盘根、三处委托静态断言）。
+- **注入验证（v0.31.0）**：3 组旧行为注入均变红、恢复后绿——① ps.js 去掉默认 UTF-8 前缀 → clean.runPS 输出 gb2312 红；② resultReceipt 丢 logicalRemovedBytes → HTTP 成功响应断言红；③ guard.normKey 不去尾斜杠 → 盘根断言红。
+
 ### 2026-12-31 v0.30.0 UNC 根前缀保留 + 逃生白名单审计（R7，`0456422`）
 
 #### Fixed

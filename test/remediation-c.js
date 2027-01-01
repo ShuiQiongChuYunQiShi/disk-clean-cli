@@ -342,6 +342,23 @@ async function jsonFetch(url, token, method, body) {
       assert(audits.length === 1 && Array.isArray(audits[0].escapedWhitelist) && audits[0].escapedWhitelist[0] === escDir,
         'R7 审计必须记录 escapedWhitelist：' + JSON.stringify(audits[0] && audits[0].escapedWhitelist));
     }
+    {
+      // ⑤ R9（v0.31.0）：共享收据字段单源 + 路径键单源
+      const rec = clean.resultReceipt({ items: [{ path: 'x', status: 'moved' }], failedPaths: [], planId: '', recoveryUnverified: true, volumeDeltaBytes: undefined, space: { status: 'unknown' } }, 'PV-FALLBACK');
+      assert(rec.planId === 'PV-FALLBACK' && rec.volumeDeltaBytes === null && rec.recoveryUnverified === true && Array.isArray(rec.items) && rec.space.status === 'unknown',
+        'R9 resultReceipt 应归一共享收据字段（planId 回退/volumeDeltaBytes null/recoveryUnverified）：' + JSON.stringify(rec));
+      const rec2 = clean.resultReceipt({ planId: 'P1', recycledUnverifiedBytes: 8 });
+      assert(rec2.planId === 'P1' && rec2.recycledUnverifiedBytes === 8, 'R9 resultReceipt 保留 planId 与 recycledUnverifiedBytes');
+      const guardR9 = require('../lib/guard.js');
+      const safetyR9 = require('../lib/safety.js');
+      assert(guardR9.normKey('C:/Users/X/../Y/') === 'c:\\users\\y' && guardR9.normKey('C:\\') === 'c:',
+        'R9 guard.normKey 应词法归一+小写+去尾斜杠（含盘根）：' + guardR9.normKey('C:/Users/X/../Y/') + ' / ' + guardR9.normKey('C:\\'));
+      assert(safetyR9.normKey('C:/Users/X/../Y/') === guardR9.normKey('C:/Users/X/../Y/'), 'R9 safety.normKey 应委托 guard.normKey');
+      const cleanSrcR9 = fs.readFileSync(path.join(__dirname, '..', 'lib', 'clean.js'), 'utf8');
+      const engSrcR9 = fs.readFileSync(path.join(__dirname, '..', 'lib', 'engine-core.js'), 'utf8');
+      assert(/function keyOfPath\(p\) \{ return guard\.normKey\(p\); \}/.test(cleanSrcR9) && /function keyOf\(p\) \{ return guard\.normKey\(p\); \}/.test(engSrcR9),
+        'R9 clean.keyOfPath / engine-core.keyOf 应委托 guard.normKey');
+    }
 
     // ============ CLI：清空回收站零次执行假成功修复 + 退出码 ============
     {

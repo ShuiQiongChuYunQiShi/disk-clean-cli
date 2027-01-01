@@ -114,13 +114,25 @@ function runCliFake(args, scenario, logFile, preload) {
       }
     }
 
-    // ============ F3：PowerShell 输出统一 UTF-8（异常消息不再 GBK 乱码）============
+    // ============ F3：PowerShell 输出统一 UTF-8（异常消息不再 GBK 乱码）+ R9 统一执行器 ============
     {
+      const ps = require('../lib/ps.js');
       const r = clean.runPS('Write-Output ([Console]::OutputEncoding.WebName)');
       assert(r.ok && String(r.out).trim().toLowerCase() === 'utf-8', 'clean.runPS 输出编码应为 utf-8：' + JSON.stringify(r));
+      const r2 = ps.runScript('Write-Output ([Console]::OutputEncoding.WebName)');
+      assert(r2.ok && String(r2.out).trim().toLowerCase() === 'utf-8', 'R9 ps.runScript 默认加 UTF-8 前缀：' + JSON.stringify(r2));
+      const r3 = ps.runScript('Write-Output ([Console]::OutputEncoding.WebName)', { utf8: false });
+      assert(r3.ok && String(r3.out).trim().toLowerCase() !== 'utf-8', 'R9 对照：utf8:false 时不应是 utf-8（证明前缀确实生效）：' + JSON.stringify(r3));
+      const t0 = Date.now();
+      const to = ps.runScript('Start-Sleep -Seconds 5; Write-Output x', { timeoutMs: 400 });
+      assert(to.ok === false && Date.now() - t0 < 5000 && /ETIMEDOUT|timed out|timeout/i.test(String(to.err || '')),
+        'R9 ps.runScript 超时必须失败并返回错误：' + JSON.stringify({ ok: to.ok, err: to.err, ms: Date.now() - t0 }));
       const engSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'engine-core.js'), 'utf8');
-      assert(engSrc.indexOf('[Console]::OutputEncoding = [System.Text.Encoding]::UTF8') >= 0 && engSrc.indexOf('$OutputEncoding = [System.Text.Encoding]::UTF8') >= 0,
-        'engine-core runPS 也必须统一 UTF-8 输出编码');
+      assert(/require\('\.\/ps\.js'\)\.execScriptSync\(/.test(engSrc), 'engine-core runPS 应统一走 lib/ps.js（R9）');
+      const cleanSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'clean.js'), 'utf8');
+      assert(/require\('\.\/ps\.js'\)\.runScript\(/.test(cleanSrc), 'clean runPS 应统一走 lib/ps.js（R9）');
+      const progSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'programs.js'), 'utf8');
+      assert(/require\('\.\/ps\.js'\)\.runScript\(/.test(progSrc), 'programs runPS 应统一走 lib/ps.js（R9，补 UTF-8 前缀）');
     }
 
     // ============ F4：oddities 时间预算 + worker/CLI 透出 ============
