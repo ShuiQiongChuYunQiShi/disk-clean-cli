@@ -13,6 +13,13 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.12.0 候选重建（`294e52e`，v0.32–v0.34 后）
+
+#### Changed
+- **候选制品重建**：v0.32–v0.34 续推后重新构建引擎与安装器（干净树 `dirty=false`）：引擎 SHA-256 `5b0d44ff8ab1a54f311404750612d8b711462a219001ce38d5091b7b4069177e`（fingerprint `0.12.0+294e52e`，86,894,592 字节）、安装器 SHA-256 `6cc7be24eb812688bdf725593af8fd06b0caaa6da29d8c53aa96e538a5b7f257`（26.0 MB，内嵌引擎哈希一致）。
+- **验证**：`scripts/fingerprint.js check --require-clean-worktree` PASS；`scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）。
+- **说明**：取代上一候选 `7f55e94`（其真机/Sandbox 证据仍见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`；新候选真机复验未做）；本地提交未 push，未 tag/发布。
+
 ### 2027-01-02 v0.34.0 R11 已知取舍注释与整改记录
 
 #### Changed

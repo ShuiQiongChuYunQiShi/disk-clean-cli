@@ -105,6 +105,14 @@
 - **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7 项，commit == HEAD）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
 - **未做**：新候选的主机/Sandbox 真机复验（静默安装、真实回收往返、升级/卸载等证据仍来自 `4ac2620`；产品代码差异为 v0.24–v0.31）；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。
 
+### 2027-01-02 续推后候选重建（`294e52e`，v0.32–v0.34 后）
+
+- **重建**：`scripts/build-installer.ps1`，EXIT=0，工作树 `dirty=false`（v0.32 M5 展示语义 + v0.33 statefile 瞬时 EPERM 加固 + v0.34 R11 注释）。
+- **引擎**：`dist/disk-clean-win-x64.exe`（86,894,592 字节）SHA-256 `5b0d44ff8ab1a54f311404750612d8b711462a219001ce38d5091b7b4069177e`；`build-info` `0.12.0+294e52e`（dirty=false，builtAt `2027-01-02T03:28:01Z`）；`--version` = `disk-clean v0.12.0 (build 294e52e)`。
+- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6cc7be24eb812688bdf725593af8fd06b0caaa6da29d8c53aa96e538a5b7f257`；`.engine.sha256` == 引擎哈希（内嵌一致）。
+- **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
+- **未做**：新候选的主机/Sandbox 真机复验；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。
+
 ## 三、执行约定
 
 - 写操作一律先在测试目录 / 测试用户 / VM，**不要**对真实文档目录执行。
