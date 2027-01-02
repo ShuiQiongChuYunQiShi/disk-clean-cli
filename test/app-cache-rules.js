@@ -282,8 +282,15 @@ function backdate(paths, daysAgo) {
     const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
     assert(md.indexOf('手动处理清单') >= 0 && md.indexOf('Ollama 模型') >= 0 && md.indexOf('ollama rm') >= 0 && md.indexOf('虚拟磁盘') >= 0,
       'Markdown 应渲染 manual-cleanup 只读清单（类别/大小/示例路径/建议）');
+    assert(md.indexOf('估算大小（非实际可释放）') >= 0 && md.indexOf('不是实际可释放量') >= 0,
+      'Markdown 摘要表头/说明应为「估算大小（非实际可释放）」（v0.39.0）');
+    const htmlRep = require('../lib/reporthtml.js').render(rep, {});
+    assert(htmlRep.indexOf('估算大小（非实际可释放）') >= 0 && htmlRep.indexOf('不是实际可释放量') >= 0,
+      'HTML 报告摘要表头/说明应为「估算大小（非实际可释放）」（v0.39.0）');
     const es = require('../lib/report.js').executiveSummary(rep).find(function (x) { return x.type === 'manual-cleanup'; });
     assert(es && es.action === 'review', 'execSummary 中 manual-cleanup 应为 review（人工确认）');
+    assert(mc.risk === 'unknown', 'manual-cleanup 是只读提示，risk 必须为 unknown 而非 low，实际 ' + mc.risk);
+    assert(es && es.risk === 'unknown', 'execSummary 中 manual-cleanup 的 risk 应为 unknown，实际 ' + (es && es.risk));
 
     // ---------------- 5) clean --older-than：非 temp 段命名的缓存根（OptGuideOnDeviceModel） ----------------
     // 只回拨 v1 及 files/weights.bin（optRoot 保持「新」），让展开走到「直接子项」这一层，

@@ -13,6 +13,19 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.39.0 reclaim 分层回灌：reclaimBuckets 单源 / manual-cleanup risk=unknown / 摘要改「估算大小」
+
+#### Changed
+- **可释放量分层单源**（`lib/report.js`）：新增 `reclaimBuckets(rep)`（`clean` / `irreversible` / `organize` / `review` 与各桶合计 `cleanTotal`/`irreversibleTotal`/`organizeTotal`/`reviewTotal`，内部复用 `executiveSummary()`/`actionForType()`）；`lib/mcp/tools.js` 的 `disk_explain_usage` `reclaimOf` 改调它，输出字段保持兼容（分桶、`*Total`/`*TotalText`、`note`、逐项 `text`/`pct`）。
+- **`manual-cleanup` risk 改 `unknown`**（`lib/engine-core.js`）：只读手动处理清单不再标 `low`（与 `unused-programs` 一致，仅提示）；`scripts/capture-demo.js` 与 `test/gui-e2e.js` 夹具同步。
+- **摘要表头/说明统一为「估算大小（非实际可释放）」**：GUI（`gui/web/core.js` `rep.execColSize` zh「估算大小」/ en「Est. size」，新增 `rep.execSizeNote` 加注；`gui/web/home-scan.js` 摘要卡片渲染加注）；Markdown（`lib/engine-core.js` 表头 `估算大小（非实际可释放）` / `Est. size (not actual freed)` + 表下口径说明）；HTML（`lib/reporthtml.js` 表头 + 加注）；CLI（`bin/disk-clean.js` 智能建议标题下加「（括号内为估算大小，非实际可释放）」+ `lib/i18n.js` 英文条目）。
+- **文档**：`docs/CAPABILITY-MATRIX.md` M5 段 `manual-cleanup` risk=unknown；口径段补 `reclaimBuckets` 单源与摘要文案。
+
+#### Tests / Injections
+- 测试：`test/exec-summary.js` 新增 reclaimBuckets 分层断言（第 4 组）；`test/mcp-dialog-bench.js` 单源静态锁改为 `reclaimOf`→`reclaimBuckets` + `report.js` 内复用 `executiveSummary`；`test/app-cache-rules.js` 断言 `manual-cleanup` risk=unknown 与 Markdown/HTML 表头加注；`test/gui-e2e.js` 断言中英表头与加注（夹具 `junk-temp` 补 risk=low、`manual-cleanup` 改 unknown）。
+- 注入验证（4 组，均红→恢复绿）：① review 桶计入 cleanTotal；② GUI 表头改回「可释放」；③ manual-cleanup risk 改回 low；④ Markdown 表头改回「可释放」。
+- `npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.89% 行 / 88.33% 函数（1241/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+
 ### 2027-01-02 v0.38.0 门面修正：README 双 v0.12.0 段合并 / 数字对齐 / 中文命令表补 drives / 竞品表去无依据断言（`341ca59`）
 
 #### Fixed

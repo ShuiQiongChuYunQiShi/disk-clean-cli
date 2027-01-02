@@ -280,6 +280,7 @@ function printSuggestSummary(rep) {
     'review': L('人工确认'),
   };
   console.log(col(C.cyan, '\n' + L('── 智能建议 ──')));
+  console.log(col(C.gray, '  ' + L('（括号内为估算大小，非实际可释放）')));
   for (const s of sugg) {
     let n = (s.items || []).length;
     let b = 0;

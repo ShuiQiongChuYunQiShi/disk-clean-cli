@@ -60,10 +60,13 @@ try {
   assert(t.stdout.indexOf('MCP DIALOG BENCH: 2/2 passed') >= 0,
     '文本输出应包含 2/2 汇总：' + t.stdout.slice(-200));
 
-  // 3) 单源与口径说明（静态锁：避免有人绕开 executiveSummary 再手写一份 type→action 映射）
+  // 3) 单源与口径说明（静态锁：避免有人绕开 executiveSummary/reclaimBuckets 再手写一份 type→action 映射）
   const toolsSrc = fs.readFileSync(path.join(ROOT, 'lib', 'mcp', 'tools.js'), 'utf8');
-  assert(/reclaimOf\s*=\s*function\s*\(rep\)/.test(toolsSrc) && /executiveSummary\(rep\)/.test(toolsSrc),
-    'disk_explain_usage 的 reclaim 分层必须复用 lib/report.js 的 executiveSummary()（单源）');
+  const reportSrc = fs.readFileSync(path.join(ROOT, 'lib', 'report.js'), 'utf8');
+  assert(/reclaimOf\s*=\s*function\s*\(rep\)/.test(toolsSrc) && /reclaimBuckets\(rep\)/.test(toolsSrc),
+    'disk_explain_usage 的 reclaim 分层必须复用 lib/report.js 的 reclaimBuckets()（v0.39.0 单源）');
+  assert(/function reclaimBuckets\s*\(rep\)/.test(reportSrc) && /executiveSummary\(rep\)/.test(reportSrc),
+    'lib/report.js reclaimBuckets 必须复用 executiveSummary()（单源）');
   assert(/junkTotalNote/.test(toolsSrc) && /不等于安全可清理量/.test(toolsSrc),
     'disk_explain_usage 必须输出 junkTotalNote（junkTotal 不是安全可清理量）');
   assert(toolsSrc.indexOf("'游戏资产':") >= 0, "catDirHint 应包含扩展名分类标签 '游戏资产' 的代表路径提示");

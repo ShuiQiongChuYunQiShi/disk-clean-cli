@@ -55,7 +55,7 @@ async function main() {
       timeBuckets: { modified: { '2024': 123456, '2025': 234567 } },
       ageBuckets: [{ bucket: '<30d', bytes: 1000, files: 1 }, { bucket: '>730d', bytes: 5000, files: 2 }],
       suggestions: [
-        { type: 'junk-temp', estBytes: 1000, items: [{ bytes: 1000 }], paths: [junkPath] },
+        { type: 'junk-temp', risk: 'low', estBytes: 1000, items: [{ bytes: 1000 }], paths: [junkPath] },
         { type: 'stale-large', estBytes: 500, items: [{ path: stalePath, bytes: 500 }] },
         { type: 'empty-dirs', estBytes: 0 },
         { type: 'recycle-bin', estBytes: 4096 },
@@ -63,7 +63,7 @@ async function main() {
         { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'unknown', estBytes: null, items: [
           { name: 'OldApp', version: '1.0', installDate: '2020-01-01', sizeBytes: 123456, lastRun: '2020-06-01', lastRunDays: 2000, evidence: 'userassist', confidence: 'high' },
         ], note: '只读提示，不自动卸载；使用情况未知（仅提示，不代表低风险）。' },
-        { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'low', estBytes: 2900, items: [
+        { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'unknown', estBytes: 2900, items: [
           { label: 'Ollama 模型', kind: 'ai-model', hint: '模型文件：用 ollama rm <模型> 管理，不自动清理', bytes: 2000, paths: ['C:\\Users\\Demo\\.ollama\\models'], pathCount: 1 },
           { label: 'WSL/Docker 虚拟磁盘', kind: 'vhd', hint: '不要删除；压缩', bytes: 900, paths: ['C:\\Users\\Demo\\AppData\\Local\\Docker\\wsl\\data\\ext4.vhdx'], pathCount: 1 }
         ], note: '只读提示，不会自动清理。' }
@@ -214,6 +214,14 @@ async function main() {
     assert(await page.exists('#execSummaryCard'), '启动加载报告后应显示可执行摘要卡片（P1-2）');
     assert((await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()')).indexOf('风险') >= 0,
       '可执行摘要表头应含风险列');
+    {
+      // v0.39.0：表头必须是「估算大小」而不是「可释放」（organize/recycle/review 混在摘要里，不能统称可释放）
+      const execHeadZh = await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()');
+      assert(execHeadZh.indexOf('估算大小') >= 0 && execHeadZh.indexOf('可释放') < 0,
+        '可执行摘要表头应为「估算大小」而非「可释放」：' + execHeadZh);
+      assert((await page.text('#execSummaryCard')).indexOf('不是实际可释放量') >= 0,
+        '可执行摘要应加注「估算大小不是实际可释放量」');
+    }
     assert(await page.count('#execSummaryCard table tr') >= 2, '可执行摘要应渲染建议行');
     // R5（v0.27.0）：风险列走 i18n（zh 显示中文标签；切英文后显示英文）
     {
@@ -269,6 +277,11 @@ async function main() {
       assert(riskEn.every(function (x) { return ['low', 'medium', 'high (irreversible)', 'unknown', '—'].indexOf(x) >= 0; }) && riskEn.indexOf('low') >= 0,
         'R5 英文风险列应为英文标签：' + JSON.stringify(riskEn));
       assert(riskEn.indexOf('unknown') >= 0, 'M5 英文风险列应包含 unknown：' + JSON.stringify(riskEn));
+      const execHeadEn = await page.evaluate('(function(){var t=document.querySelector("#execSummaryCard table tr");return t?t.textContent:"";})()');
+      assert(execHeadEn.indexOf('Est. size') >= 0 && execHeadEn.indexOf('Reclaimable') < 0,
+        '英文可执行摘要表头应为 Est. size 而非 Reclaimable：' + execHeadEn);
+      assert((await page.text('#execSummaryCard')).indexOf('not actual freed space') >= 0,
+        '英文可执行摘要应加注估算大小不是实际可释放量');
     }
     assert(await page.text('#rtabBtn-clean') === 'Clean Center', '语言切换后报告 Tab 应为英文');
     assert(await page.attr('#langBtn', 'aria-label') === 'Switch language', '语言按钮 aria-label 应切换');

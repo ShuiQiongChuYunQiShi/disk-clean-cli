@@ -48,4 +48,29 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
   assert(sum.map((x) => x.title).join(',') === 'A,B', '摘要顺序必须与 suggestions 一致');
 }
 
-console.log('PASS exec-summary.js（3 组断言：逐条派生/动作映射/null 兜底/空输入/顺序一致）');
+// 4. 可释放量分层（reclaimBuckets 单源，v0.39.0）
+{
+  const rep = {
+    suggestions: [
+      { type: 'junk-temp', title: '清理临时', risk: 'low', estBytes: 1000 },
+      { type: 'recycle-bin', title: '清空回收站', risk: 'high-irreversible', estBytes: 500 },
+      { type: 'organize-folders', title: '整理目录', risk: 'low', estBytes: 300 },
+      { type: 'manual-cleanup', title: '手动处理', risk: 'unknown', estBytes: 2000 },
+      { type: 'unused-programs', title: '久未使用', risk: 'unknown', estBytes: null },
+    ],
+  };
+  const rb = reportLib.reclaimBuckets(rep);
+  assert(rb.clean.length === 1 && rb.clean[0].type === 'junk-temp', 'clean 桶只收 action=clean 的建议');
+  assert(rb.irreversible.length === 1 && rb.irreversible[0].type === 'recycle-bin', 'recycle-bin 进 irreversible 桶');
+  assert(rb.organize.length === 1 && rb.organize[0].type === 'organize-folders', 'organize-folders 进 organize 桶');
+  assert(rb.review.length === 2, 'manual-cleanup 与 unused-programs 进 review 桶');
+  assert(rb.cleanTotal === 1000, 'cleanTotal 只算 clean 桶（1000），实际 ' + rb.cleanTotal);
+  assert(rb.irreversibleTotal === 500 && rb.organizeTotal === 300 && rb.reviewTotal === 2000,
+    '各桶合计应分别统计：' + JSON.stringify({ i: rb.irreversibleTotal, o: rb.organizeTotal, r: rb.reviewTotal }));
+  assert(rb.clean.every((x) => x.action === 'clean'), '桶内项应保留 action 字段（单源派生）');
+  const empty = reportLib.reclaimBuckets(null);
+  assert(empty.cleanTotal === 0 && empty.review.length === 0 && empty.irreversible.length === 0,
+    'null 报告应返回空桶而不是崩溃');
+}
+
+console.log('PASS exec-summary.js（4 组断言：逐条派生/动作映射/null 兜底/空输入/顺序一致/reclaimBuckets 分层）');

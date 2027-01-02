@@ -350,6 +350,7 @@
         tbl.appendChild(tr);
       });
       card.appendChild(tbl);
+      card.appendChild(el('div', 'muted', esc(t('rep.execSizeNote'))));
       $('rtab-overview').appendChild(card);
     })();
 

@@ -55,10 +55,10 @@ function demoReport() {
       { type: 'junk-temp', title: '清理临时/缓存文件', risk: 'low', estBytes: 3.2e9, paths: ['C:\\Users\\demo\\AppData\\Local\\Temp'] },
       { type: 'duplicates', title: '删除重复文件', risk: 'medium', estBytes: 5.1e9, groups: [{ size: 512e6, keep: 'C:\\Users\\demo\\Videos\\a.mp4', removable: ['C:\\Users\\demo\\Downloads\\a.mp4'], scope: 'user' }] },
       { type: 'stale-large', title: '清理长期未使用的大文件', risk: 'medium', estBytes: 12.4e9, items: [{ path: 'C:\\Users\\demo\\Downloads\\old.iso', bytes: 12.4e9 }] },
-      { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null, items: [
+      { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'unknown', estBytes: null, items: [
         { name: 'Old Tool', version: '1.0', installDate: '2023-05-10', sizeBytes: 420e6, lastRun: '2024-11-02', lastRunDays: 421, evidence: 'prefetch', confidence: 'high' },
       ], note: '只读提示，不自动卸载。' },
-      { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'low', estBytes: 18.6e9, items: [
+      { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'unknown', estBytes: 18.6e9, items: [
         { label: 'Ollama 模型', kind: 'ai-model', hint: '模型文件：用 ollama rm <模型> 管理，不自动清理', bytes: 14.2e9, paths: ['C:\\Users\\demo\\.ollama\\models'], pathCount: 1 },
         { label: 'WSL/Docker 虚拟磁盘', kind: 'vhd', hint: '不要删除；关闭后压缩', bytes: 4.4e9, paths: ['C:\\Users\\demo\\AppData\\Local\\Docker\\wsl\\data\\ext4.vhdx'], pathCount: 1 },
       ], note: '只读提示，不会自动清理。' },
