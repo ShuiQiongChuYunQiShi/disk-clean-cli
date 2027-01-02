@@ -17,10 +17,13 @@ async function main() {
     const tmp = path.join(root, 'Users', 'Test', 'AppData', 'Local', 'Temp');
     fs.mkdirSync(tmp, { recursive: true });
     fs.writeFileSync(path.join(tmp, 'junk.tmp'), 'junk');
-    // 未知扩展名：位于 %TEMP%（AppData 语境）时会被目录语境归为「应用数据」而不是「其他」。
+    // 未知扩展名：位于 AppData 语境（Users/Test/AppData/Local）时会被目录语境归为「应用数据」
+    // 而不是「其他」。显式放在树内 AppData 目录下，不依赖 os.tmpdir() 的路径形状：
+    // wharf test 会把 TMP/TEMP 重定向到 ~/.wharf/projects/<id>/tmp（不含 AppData），
+    // 只有本地 Windows 的 TEMP 才恰好是 AppData\Local\Temp（旧写法靠这个巧合通过）。
     // 这正说明两级分类按设计工作；「未分类 Top」的 其他 路径与 count/share 由
     // test/category-coverage.js 在仓库路径下端到端断言。
-    fs.writeFileSync(path.join(root, 'mystery.zzzq'), Buffer.alloc(2048, 'y'));
+    fs.writeFileSync(path.join(root, 'Users', 'Test', 'AppData', 'Local', 'mystery.zzzq'), Buffer.alloc(2048, 'y'));
 
     const engine = require(path.join(__dirname, '..', 'lib', 'engine.js'));
     const res = await engine.run(['--roots', root, '--suggest', '--report', path.join(root, 'r.json')]);

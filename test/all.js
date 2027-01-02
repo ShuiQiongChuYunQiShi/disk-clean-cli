@@ -84,9 +84,18 @@ for (const s of suites) {
     console.log('FAIL ' + s + '\n' + msg);
   }
   const recs = probeRecords(s);
+  const stateDirNorm = normPath(homeGuard.stateDir());
   const isolatedOk = recs.some(function (r) {
     const h = normPath(r.home);
-    return h && h !== realHomeNorm && h.indexOf(realHomeNorm + path.sep) !== 0;
+    if (!h || h === realHomeNorm) return false;
+    // 隔离 HOME 不能就是真实状态目录、也不能包含真实状态目录（祖先）或在其中。
+    if (h === stateDirNorm) return false;
+    if (stateDirNorm.indexOf(h + path.sep) === 0) return false;
+    if (h.indexOf(stateDirNorm + path.sep) === 0) return false;
+    // 允许位于真实 HOME 下的独立临时目录：wharf test 把 TMP/TEMP 重定向到
+    // ~/.wharf/projects/<id>/tmp（在真实 HOME 下），本地 Windows 的 os.tmpdir() 同样在
+    // 真实 HOME 下（旧判据只在 8.3 短名 ADMINI~1 与长名 Administrator 不等时碰巧通过）。
+    return true;
   });
   if (!isolatedOk) probeBad.push(s);
 }
