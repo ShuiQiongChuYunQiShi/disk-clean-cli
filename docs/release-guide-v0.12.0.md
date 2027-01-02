@@ -1,29 +1,85 @@
 # 发版指南 v0.12.0
 
-> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-28
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2027-01-02
 
-> 发布状态：**待发布**（2026-12-28 本地定版准备完成；尚未打 tag、尚未创建 GitHub Release；push / tag / 发布 / 审批 / 分发均未执行，须由维护者人工批准后按本文执行）
->
+> 发布状态：**待发布**（2027-01-02 发布准备；仅 GitHub Release，npm/WinGet 暂停；尚未打 tag、尚未创建 GitHub Release，须经维护者人工批准）
+> 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后，本次不发）；WinGet：0.9.0（pending-pr，分发暂停）
+
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2026-12-28T07:49:09.823Z
+> 生成时间：2027-01-02T05:26:12.787Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.11.0..HEAD`（previous tag），共 64 个提交
-- 生成基线：`6a5f04e`
-- 净变更：10562 行（+11421 / -859），变更级别 **L**
-- 产品代码（bin/lib/gui）净变更：3202 行
+- 区间：`v0.11.0..HEAD`（previous tag），共 119 个提交
+- 生成基线：`bc30bd3`
+- 净变更：17654 行（+18941 / -1287），变更级别 **L**
+- 产品代码（bin/lib/gui）净变更：5120 行
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
-| feat | 12 | 新能力 |
-| fix | 10 | 缺陷修复 |
-| 其他 | 42 | 文档/测试/构建等 |
+| feat | 14 | 新能力 |
+| fix | 22 | 缺陷修复 |
+| 其他 | 83 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `bc30bd3` docs(release): prepare v0.12.0 notes and changelog merge
+- `5f7db84` docs(review): add 2027-01-02 self-review snapshot (release readiness and process retro)
+- `2277322` docs(remediation): record final rebuilt candidate (454008b) hashes and verification
+- `454008b` docs(remediation): record final coverage numbers at HEAD
+- `93b87a6` docs(remediation): record rebuilt candidate (294e52e) after v0.32-v0.34
+- `294e52e` docs(rules,remediation): document R11 known trade-offs and v0.32-v0.34 record (v0.34.0)
+- `6c3a829` docs(changelog): record v0.33.0 statefile EPERM hardening (b205349)
+- `b205349` fix(statefile): retry transient Windows EPERM on lock and atomic-write paths (v0.33.0)
+- `713a406` docs(changelog): record v0.32.0 M5 (5230198)
+- `5230198` fix(programs,gui,docs): grade read-only capabilities and schedule system-change notice (M5, v0.32.0)
+- `b72b8e0` docs(remediation): record final rebuilt candidate (7f55e94) hashes and verification
+- `7f55e94` test(remediation-f): make currentUserSid retry test host-independent
+- `6f2f5be` docs(remediation): record rebuilt v0.12.0 candidate (f21d8c3) hashes and verification
+- `f21d8c3` docs(remediation): record v0.24-v0.31 (R1-R9) implementation, tests and injection evidence
+- `705b8d7` docs(changelog): record v0.31.0 R9 (f5786b4)
+- `f5786b4` refactor(ps,clean,guard): unify PowerShell runner, receipt fields and path keys (v0.31.0, R9)
+- `92f1b98` docs(changelog): record v0.30.0 R7 (0456422)
+- `0456422` fix(engine,guard,clean): keep UNC share prefix and audit escapedWhitelist (v0.30.0, R7)
+- `e6d28b5` docs(changelog): record v0.29.0 R3 (de96dfe)
+- `de96dfe` test(serve): add waitForMutatingDrain behavior test and 1M dataset benchmark (v0.29.0, R3)
+- `9bfc2d2` docs(changelog): record v0.28.0 R6 (60b2ec1)
+- `60b2ec1` test(gates): harden assertions and remove silent skips (v0.28.0, R6)
+- `ed7fed4` docs(changelog): record v0.27.0 R5+R8 (f76c5bb)
+- `f76c5bb` fix(docs,gui): honest copy, i18n risk/schedule labels and CLI help exit codes (v0.27.0, R5+R8)
+- `5175107` docs(changelog): record v0.26.0 R4 (6035aa0)
+- `6035aa0` feat(gui,serve): add quick-scan toggle and no-report clean center (v0.26.0, R4)
+- `35a5a83` docs(changelog): record v0.25.0 R2 (0ae4547)
+- `0ae4547` fix(clean,recycle): close four receipt semantics gaps (v0.25.0, R2)
+- `93db535` docs(changelog): record v0.24.0 R1 (0ab7245)
+- `0ab7245` fix(serve): bind HTTP write channels to one-time preview planId (v0.24.0, R1)
+- `2a9de38` docs(review): add 2026-12-31 comprehensive review snapshot
+- `40ec815` docs(host-verify): record 4ac2620 final candidate, host re-test and sandbox results
+- `4ac2620` docs(changelog): record four real-host finding fixes 7e9dd9f
+- `7e9dd9f` fix(clean): flag unverified recycle moves, scope recycle stats to current SID, force UTF-8 PS output, bound oddities
+- `90f9f71` docs(host-verify): record laptop real-device validation, C-drive cleanup and findings
+- `32ab696` docs(changelog): record self progress file fix 71b90bd
+- `71b90bd` fix(engine): never scan own progress temp file into junk-temp candidates
+- `b7dd816` docs(changelog): record safety performance fix 37f4a29 and host validation findings
+- `37f4a29` fix(safety): reuse scan roots and cache safety context to avoid per-file realpath amplification
+- `a7c049c` docs(remediation): final candidate hashes, run2 sandbox results and residual host inventory
+- `d3575b2` docs(changelog): record F2 18.15 matrix, CI evidence and Windows Sandbox candidate validation
+- `8131908` test(gates): follow recycle-index indirection for A7 canonical path matching
+- `2186763` test(ci): pin compat matrix to Node 18.15.0 engines lower bound
+- `18d366c` docs(changelog): record E quickScope remediation and D/E branch/capability/safety docs
+- `bcdb3f3` feat(quick-scan,report): E remediation — quickScope propagation, browser profile truncation flag, CLI/MCP/GUI/Markdown scope readback
+- `b0f7f73` docs(changelog): record D-b/D-c fixes (667caba)
+- `667caba` fix(lifecycle,recycle): D-b query-failure unknown/continue waiting and D-c persistent recycle index
+- `e3f0f42` docs(changelog): record D-a fixes (82a534f) and previous remediation commits
+- `82a534f` fix(dedup,organize,clean): D-a shortcut expected count/timeout, hardlink map warnings, rollback map write errors, PS array parsing
+- `4682e11` test(i18n): cover explicit zh/en assertions for age-clean and programs-usage
+- `86bf5e1` fix(clean): A/B/C remediation — retention boundary, object-bound plans, receipts
+- `a04d202` docs(review): add 2026-12-29 comprehensive review snapshots
+- `98832ed` chore(lease): 接入默认租约标准并调整内存预算到 3840MB
+- `deaeb0b` docs(release): record local verification evidence in the v0.12.0 guide
+- `6a8caa5` docs(release): add v0.12.0 release guide (pending, not published)
 - `6a5f04e` chore(release): prepare v0.12.0 (version bump, changelog merge, release notes, pending status)
 - `459541b` docs(changelog): record the v0.23 testing and governance hardening work
 - `6ab9bd2` test(gates): add Node 18/20/22 CI matrix, structure docs gates and migrate mutable GUI locks to e2e (v0.23)
@@ -93,10 +149,10 @@
 
 | 项 | 结果 | 证据 |
 |---|---|---|
-| `node scripts/dev.js verify` | ✅ | 2026-12-28 本机：7 步通过（语法 134 文件 / 全量 53/53 / ps1 ASCII / 版本 0.12.0 / 发布文档门禁 / 清单一致 / 源码 MCP E2E），2 步跳过（dist/ 无 exe） |
-| `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 见该文件（待发布状态） |
-| `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0] - 2026-12-28`（合并 v0.12.0–v0.23.0 内部迭代） |
-| CI 最新 run 绿 | ☐ | 尚未 push，尚无对应 CI run |
+| `node scripts/dev.js verify` | ☐ | 输出粘贴处（发布准备执行后回填） |
+| `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 2027-01-02 更新：补 v0.24–v0.34、质量数字（59/59、85.47%/87.01%）与已知限制 |
+| `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0]` 已合并 v0.12.0–v0.34.0 内部迭代与候选重建记录 |
+| CI 最新 run 绿 | ☐ | run 链接（发布准备提交推送后回填） |
 
 ## 三、上线前准备清单
 
