@@ -84,3 +84,10 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **发布结果**：GitHub Release v0.12.0（非 draft，2027-01-02T07:00:48Z），tag `v0.12.0` → `0349d54`，6 资产齐全；`RELEASE-STATUS.json` 回写 github released（engine `6dcc32b6…` / installer `2b61f8b4…`）；tag 的 CI run 全绿；未发 npm（仍 0.7.1）/WinGet（0.9.0 pending-pr）。
 - **Sandbox 复验**：最终候选 18 项 PASS（见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`）。
 - **待办**：固化「只走码头审批」（移除本地 approval 人工闸门路径）；B 阶段代码侧后续（MCP 固定对话基准、流程改进、真机只读/R12）。
+
+## 7. 发布审批只走码头审批（2027-01-02 固化）
+
+- **背景**：v0.10.0 / v0.11.0 曾漂移为本地 `approval.js confirm --session`；release-guide 模板与 PLAYBOOK 并列两种路径，导致默认落回本地人工闸门。
+- **改动**：`scripts/approval.js` 停用本地 `request/confirm/list/revoke`（输出已停用并退出 1）、`check` 只接受 `--wharf-approval`；`scripts/publish-release.ps1` 强制 `-ApprovalFile`（未带直接 Fail，提示 `wharf release`）；`wharf.project.json` 移除本地审批命令条目；`scripts/dev.js` release-guide 模板/帮助改码头；`docs/WHARF-APPROVAL.md` 重写、`docs/RELEASE-PLAYBOOK.md`/`AGENTS.md`/`skills/release-sop/SKILL.md`/`docs/README.md` 同步。
+- **测试**：`test/approval-gate.js`（15 项）+ `test/release-gate-args.js`（含无 `-ApprovalFile` 行为断言）；注入 4 组均红→恢复绿；全量 59/59、coverage 达标。
+- **记录**：提交 `refactor(release): make wharf approval the only release approval path`（见 git log）；CHANGELOG `[Unreleased]` 节。

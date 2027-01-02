@@ -13,6 +13,15 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 发布审批只走码头审批（本地人工审批停用）
+
+#### Changed
+- **本地人工审批停用**：`scripts/approval.js` 的 `request`/`confirm`（含 `--session`）/`list`/`revoke` 一律输出「本地人工审批已停用」并退出 1；`check` 只接受 `--wharf-approval <path>`（码头审批：version + commit == HEAD、confirmed、30 分钟 TTL；带 artifacts 时逐件比 sha256，否则 commit 级 + `fingerprint.js` 补字节级）。删除本地 `validateDoc`/`validate` 与本地审批文件读写路径。
+- **发布脚本强制码头审批**：`scripts/publish-release.ps1` 必须带 `-ApprovalFile`（码头审批文件）；未带直接 Fail（提示 `wharf release disk-clean --version <v>` → 看板「通过并执行」）；`$gateArgs` 固定为 `approval.js check --version <ver> --wharf-approval <file>`。
+- **清单与生成器**：`wharf.project.json` 移除 `approval.js request/list/confirm/revoke` 条目（保留 `check`）；`scripts/dev.js` 的 release-guide 模板/帮助改为码头审批步骤（不再生成 `approval.js confirm/request` 命令）；`doctor` 审批项改为「本地审批已停用；发布审批走码头」。
+- **文档**：`docs/WHARF-APPROVAL.md` 重写为「发布审批唯一路径=码头审批」（含 v0.12.0 实测证据、风险分级更新）；`docs/RELEASE-PLAYBOOK.md` 门禁一/§4.5 清单、`AGENTS.md` 硬边界、`skills/release-sop/SKILL.md`、`docs/README.md` 同步。
+- **测试与注入**：`test/approval-gate.js` 重写（码头审批校验 + 本地入口停用 + check 只认 `--wharf-approval` + 发布脚本强制 `-ApprovalFile` + 模板只写码头 + 门禁位置，共 15 项）；`test/release-gate-args.js` 新增「无 `-ApprovalFile` 必被拒」行为断言；注入验证 4 组（恢复本地入口 / 去掉强制 / check 接受无 wharf / 模板改回 confirm）均变红→恢复绿。
+
 ## [0.12.0] - 2027-01-02
 
 ### 2027-01-02 发布验证链修复（`2be87a6`）

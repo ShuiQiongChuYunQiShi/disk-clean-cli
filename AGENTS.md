@@ -34,8 +34,8 @@ node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树�
 
 ## Agent 权限边界（硬性）
 
-- **不得自行执行**：`approval.js confirm`、`publish-release.ps1`、`git push --tags`、
-  任何 GitHub Release 或 npm 发布。这些是外发或不可逆动作，必须停下交由人批准。
+- **发布审批只走码头审批（wharf）**：`wharf release disk-clean --version <v>` 生成待审批 → 码头看板「审批」→「通过并执行」（只能人点，代理不得代点/代签）→ 码头 job 带 `-ApprovalFile` 调 `publish-release.ps1`。本机 `approval.js confirm` / `--session` 已停用；`publish-release.ps1` 必须带 `-ApprovalFile`（无则拒绝）。
+- **不得自行执行**：`publish-release.ps1`、`git push --tags`、任何 GitHub Release 或 npm 发布。这些是外发或不可逆动作，必须停下交由人批准（码头审批由人在看板完成）。
 - 不得修改 `lib/guard.js` 的安全规则、`scripts/approval.js` 或发布门禁来绕过检查。
 - 本地 commit 可以（用户已授权）；push、发布、删除仍需确认。
 

@@ -51,7 +51,7 @@ node scripts/dev.js release-guide  # 生成本次发版指南（准备清单/回
 配套脚本（发布链上的三道门）：
 
 ```powershell
-node scripts/approval.js           # 发布审批门禁：无有效审批 → 退出 1；--yes/--force 被拒绝
+node scripts/approval.js check --wharf-approval <f>  # 发布审批门禁（只校验码头审批；本地 confirm 已停用）
 node scripts/fingerprint.js        # 断言制品指纹 == 当前源码（版本 + commit + 是否脏树）
 node scripts/manifest.js           # 读取 disk-clean.config.json（发布身份与产物清单，唯一事实源）
 ```
@@ -72,25 +72,29 @@ node scripts/manifest.js           # 读取 disk-clean.config.json（发布身�
 这三件事都不再是"约定"，而是**会在错误发生时退出 1 的脚本**。它们的存在理由，
 以及它们**不**能防住什么，都必须写清楚——不写清楚就会变成假安全感。
 
-### 门禁一：发布审批（`scripts/approval.js`）
+### 门禁一：发布审批（`scripts/approval.js` + 码头审批）
+
+**发布审批只走码头审批（wharf）**（2027-01-02 起；本机 `approval.js confirm` / `--session` 已停用）：
 
 ```
-人：node scripts/approval.js confirm --version 0.7.1 --by "张三"    # 需手动键入版本号
-门禁：node scripts/approval.js check --version 0.7.1               # publish-release.ps1 的第 0 步
+发起待审批：wharf version start disk-clean --version v<ver>  →  wharf test disk-clean  →  wharf release disk-clean --version v<ver>
+人签发：    码头看板「审批」→ 待审批 →「通过并执行」（渠道 ui；代理不得代点/代签）
+执行：      码头 job 调用  powershell -File scripts\publish-release.ps1 <ver> -ApprovalFile <wharf-approval.json>
+门禁：      node scripts/approval.js check --version <ver> --wharf-approval <wharf-approval.json>   # publish-release.ps1 的第 0 步
 ```
 
-- 审批文件落在 `~/.disk-clean/approvals/release-<ver>.json`。
-- **审批绑定的是字节**：文件里封存每个产物的 `sha256`。批准之后重新构建 → 哈希变 → 门禁拒绝。
-  这一条是本门禁与参考项目最实质的差别（它只绑定版本号字符串）。
-- **30 分钟时效**，过期即失效，并打印实际过了多久。
+- `publish-release.ps1` **必须**带 `-ApprovalFile`；不带直接拒绝（提示走 `wharf release`）。
+- **审批绑定**：码头审批绑定 `version + commit == 当前 HEAD`、`confirmed:true`、批准人、30 分钟 TTL；
+  若码头审批带 `artifacts` 则逐件比对 `sha256`；不带时是 commit 级，字节级由
+  `scripts/fingerprint.js`（产物 `build-info` 的 commit == HEAD）与安装器内嵌引擎哈希断言补上。
 - **没有旁路**：`--yes` / `-y` / `--force` / `--skip-approval` 会被显式拒绝并说明原因。
 - 版本必须与 `lib/version.js` 的 `VERSION` 精确相等；不接受 `all` / `manual` / 通配。
+- 本地 `approval.js request` / `confirm` / `list` / `revoke` 已停用（只输出"已停用"并退出 1）；
+  `check` 只接受 `--wharf-approval`。历史审批文件（`~/.disk-clean/approvals`）仅保留，不参与发布门禁。
 
-> ⚠️ **能力边界（不要过度声称）**：这是**本机文件门禁**。一个能在本机任意写文件的代理
-> 可以自己写这份审批文件，也可以直接改这个脚本——任何"本机文件 + 本机程序"的方案都拦不住它，
-> 这是原理性上限。要真正的边界，只能让发布凭据（`GH_TOKEN` / `NPM_TOKEN`）不出现在
-> 该代理可达的环境里。
-> 所以本门禁的定位是：**把发布从"默认动作"变成"一个刻意、留痕、与具体字节绑定的动作"**。
+> ⚠️ **能力边界（不要过度声称）**：本机门禁拦不住"能在本机任意写文件的代理"——它可以伪造审批文件或改脚本，
+> 这是原理性上限。要真正的边界，只能让发布凭据（`GH_TOKEN` / `NPM_TOKEN`）不出现在该代理可达的环境里。
+> 所以本门禁的定位是：**把发布从"默认动作"变成"一个刻意、留痕、由人在码头看板点过、与具体源码绑定的动作"**。
 
 ### 门禁二：制品指纹（`scripts/build-bundle.js` + `scripts/fingerprint.js`）
 
@@ -548,9 +552,9 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - [ ] `node scripts/fingerprint.js check --require-clean-worktree` 通过
 - [ ] `docs/RELEASE-STATUS.json` 是发布状态的**单一机读源**（`currentVersion`、各渠道版本/状态、已发布资产 sha256；doctor/release-docs/winget-manifest/docs-consistency 都读它）；`publish-release.ps1` 成功后自动回写 GitHub 渠道并打印要求提交的提示，发布后必须把该回写与指南回填一起提交
 - [ ] 安装器绑定检查不得跳过：`build-installer.ps1` 在安装器旁写出 `.engine.sha256`，`publish-release.ps1` 在缺失该文件或哈希不一致时**直接拒绝发布**（fail-closed，P1-7）
-- [ ] **人已批准**（命令行 `approval.js confirm` 或码头看板审批；看板 provider 只执行
-      `publish-release.ps1 <ver> -ApprovalFile ...`，当前不带 `-PublishNpm`）
-- [ ] `publish-release.ps1 <ver>` 跑完且末尾打印 `Publish verified`；npm 渠道是否发布是独立决策
+- [ ] **码头审批通过**：`wharf release disk-clean --version <ver>` 生成待审批 → 看板「审批」→「通过并执行」
+      （job 带 `-ApprovalFile` 调 `publish-release.ps1 <ver>`，当前不带 `-PublishNpm`；本机 `approval.js confirm` 已停用）
+- [ ] `publish-release.ps1 <ver> -ApprovalFile <wharf-approval.json>` 跑完且末尾打印 `Publish verified`；npm 渠道是否发布是独立决策
       （要发则显式加 `-PublishNpm` 并确认 `npm view disk-clean version`）
 - [ ] Release 非 draft、6 个资产齐全、哈希与本地一致（脚本内部已回下载校验）
 - [ ] 下载 exe 后 `build-info` 的 commit == 本次 tag 指向的 commit

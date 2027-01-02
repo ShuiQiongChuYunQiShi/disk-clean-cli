@@ -1,15 +1,18 @@
 # publish-release.ps1 - One-command GitHub Release publish
-# Usage: powershell -File scripts\publish-release.ps1 <ver> [-PublishNpm]
-#   e.g. powershell -File scripts\publish-release.ps1 0.5.0 -PublishNpm
+# Usage: powershell -File scripts\publish-release.ps1 <ver> -ApprovalFile <wharf-approval.json> [-PublishNpm]
+#   e.g. powershell -File scripts\publish-release.ps1 0.12.0 -ApprovalFile <wharf-approval.json>
 # Requires: $env:GH_TOKEN (fine-grained PAT with **Contents: Read and write**),
 #           gh at C:\Program Files\GitHub CLI\gh.exe or in PATH
 #
-# HUMAN APPROVAL IS REQUIRED (S4). This script exits 1 unless a human first ran
-#   node scripts\approval.js confirm --version <ver> --by "<name>"
-# The approval seals the sha256 of every artifact, so rebuilding after approval
-# invalidates it. There is deliberately no --yes / --force / --skip-approval:
-# an approval gate with a bypass is not a gate. See scripts\approval.js for what
-# this can and cannot defend against (it is a procedural gate, not a sandbox).
+# HUMAN APPROVAL IS REQUIRED (S4): WHARF-ONLY. This script exits 1 unless it is
+# given -ApprovalFile <wharf-approval.json>, created by the wharf approval flow:
+#   wharf release disk-clean --version <ver>  -> board -> pending -> "approve and run"
+# The wharf job then invokes this script with -ApprovalFile. Local `approval.js confirm`
+# / `--session` is retired; approval.js check only validates wharf approval documents
+# (version + commit + confirmed + TTL; artifacts hashed when present). There is
+# deliberately no --yes / --force / --skip-approval: an approval gate with a bypass is
+# not a gate. See scripts\approval.js and docs\WHARF-APPROVAL.md for what this can and
+# cannot defend against (it is a procedural gate, not a sandbox).
 #
 # METHOD: validate every step explicitly and exit 1 on the first failure.
 # The previous version created nothing (release create returned 403, asset upload
@@ -167,18 +170,21 @@ if ($EnvCheck) {
   exit 0
 }
 Write-Output "==> 0/7 release approval gate..."
-$gateArgs = @('scripts\approval.js', 'check', '--version', $ver)
-# Two signing sources, both validated by approval.js:
-#   - local CLI approval (byte-level: sha256 of every artifact)
-#   - wharf board approval (commit-level: version + commit + confirmed)
-# The gate is the same either way; this only selects which approval document is read.
-if ($ApprovalFile) { $gateArgs += @('--wharf-approval', $ApprovalFile) }
+# Release approval is WHARF-ONLY (2027-01-02): this script requires -ApprovalFile (the
+# wharf approval document). Local approval.js confirm / --session is retired; approval.js
+# check only validates a wharf approval file (--wharf-approval).
+if (-not $ApprovalFile) {
+  Fail ("Release blocked: release approval is wharf-only; local approval.js confirm is retired.`n" +
+        "  1) wharf release disk-clean --version v$ver   (creates a pending approval AR-...)`n" +
+        "  2) wharf board -> Approvals -> pending -> 'approve and run' (the wharf job invokes this script with -ApprovalFile)`n" +
+        "  Or manually: wharf release disk-clean --version v$ver --approval-file <wharf-approval.json>")
+}
+$gateArgs = @('scripts\approval.js', 'check', '--version', $ver, '--wharf-approval', $ApprovalFile)
 $gate = RunNative $nodeExe $gateArgs
 if ($gate.out) { Write-Output $gate.out.Trim() }
 if ($gate.code -ne 0) {
-  Fail ("Release blocked: no valid human approval for v$ver.`n" +
-        "  A human runs: node scripts\approval.js confirm --version $ver --by `"<name>`"`n" +
-        "  Or approves on the wharf board and passes -ApprovalFile <path>." + "`n" +
+  Fail ("Release blocked: invalid wharf approval (-ApprovalFile $ApprovalFile).`n" +
+        "  Approve on the wharf board so the job passes the approval file; local approval.js confirm is retired.`n" +
         "  There is no --yes / --force for this gate, by design.")
 }
 

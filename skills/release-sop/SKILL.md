@@ -14,7 +14,7 @@ description: disk-clean 的制作与发布速查。加载时机：做/改 CLI、
 ```powershell
 node scripts/dev.js doctor      # 环境、凭据、版本发布状态（Release 与 npm 分渠道）
 node scripts/dev.js verify      # 一键验证链（退出码即门禁）
-node scripts/approval.js check  # 发布审批是否有效（发布脚本内部已调用）
+node scripts/approval.js check --wharf-approval <f>  # 发布审批门禁（只校验码头审批；发布脚本内部已调用）
 ```
 
 仓库：`ShuiQiongChuYunQiShi/disk-clean-cli`（master）。npm 包：`disk-clean`（两个 bin：`disk-clean`、`disk-clean-mcp`）。
@@ -47,9 +47,9 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
 - 凭据走 `scripts/credentials.js`：环境变量优先，回退 `~/.disk-clean/credentials.json`
   （Windows 用户级环境变量只在进程启动时快照，已在运行的会话读不到）。
   fine-grained PAT 需 **Contents: Read and write**；npm 需 **Read and write** 包权限。
-- **审批门禁不可绕过**：`publish-release.ps1` 第 0 步执行 `approval.js check`。
-  人工批准：`node scripts/approval.js confirm --version <v> --by "<名字>"`。
-  审批绑定每个产物的 sha256，批准后重新构建即失效；30 分钟有效。
+- **发布审批只走码头审批（wharf）**：`publish-release.ps1` 第 0 步执行 `approval.js check --wharf-approval <f>`；必须带 `-ApprovalFile`（无则拒绝）。
+  流程：`wharf release disk-clean --version v<v>` 生成待审批 → 码头看板「审批」→「通过并执行」→ job 调 `publish-release.ps1 <v> -ApprovalFile <wharf-approval.json>`。
+  审批绑定 version + commit == HEAD、confirmed、30 分钟 TTL；带 artifacts 时逐件比 sha256，否则 commit 级 + fingerprint 补字节级。本机 `approval.js confirm` 已停用。
 - **CI 不创建 Release**：tag 推送只构建、断言指纹、上传 workflow artifact。
   有 tag 没 Release = 忘了跑发布脚本。
 - 发布前置文档：`docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 缺一即拒。
@@ -95,7 +95,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
 - [ ] `docs/RELEASE_NOTES-v<ver>.md` + `docs/release-guide-v<ver>.md` 已写并回填状态
 - [ ] 两侧产物已构建：`build-sea.ps1` → `build-installer.ps1`
 - [ ] `node scripts/fingerprint.js check --require-clean-worktree` 通过
-- [ ] **人已批准**：`node scripts/approval.js confirm --version <ver> --by "<名字>"`
+- [ ] **码头审批通过**：`wharf release disk-clean --version v<ver>` 生成待审批 → 看板「审批」→「通过并执行」（job 带 `-ApprovalFile` 调 `publish-release.ps1`）
 - [ ] Release 非 draft、6 个资产齐全、哈希一致、CI 绿
 - [ ] MCP：`node bin/disk-clean-mcp.js` 起一次，`tools/list` 与能力矩阵 §1 的工具入口一致
 - [ ] GUI：serve API 冒烟、headless 零 JS 错误、静默安装 + 下载校验通过

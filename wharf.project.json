@@ -143,8 +143,6 @@
     { "argv": ["bin/disk-clean.js", "config", "show"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "recycle", "list"], "risk": "read" },
     { "argv": ["scripts/approval.js", "check"], "risk": "read" },
-    { "argv": ["scripts/approval.js", "request"], "risk": "read" },
-    { "argv": ["scripts/approval.js", "list"], "risk": "read" },
     { "argv": ["bin/disk-clean.js", "dedup"], "risk": "destructive", "summary": "查重；--hardlink 会合并文件，故按破坏性处理（参数顺序不同不能降级）" },
     { "argv": ["bin/disk-clean.js", "dedup", "--hardlink"], "risk": "destructive" },
     { "argv": ["bin/disk-clean.js", "dedup", "rollback"], "risk": "destructive" },
@@ -157,8 +155,6 @@
     { "argv": ["bin/disk-clean.js", "recycle"], "risk": "write" },
     { "argv": ["bin/disk-clean.js", "recycle", "restore"], "risk": "write" },
     { "argv": ["bin/disk-clean.js", "serve"], "risk": "write" },
-    { "argv": ["bin/disk-clean.js", "mcp"], "risk": "write" },
-    { "argv": ["scripts/approval.js", "confirm"], "risk": "destructive" },
-    { "argv": ["scripts/approval.js", "revoke"], "risk": "destructive" }
+    { "argv": ["bin/disk-clean.js", "mcp"], "risk": "write" }
   ]
 }

@@ -97,4 +97,20 @@ assert(out.indexOf('not-a-real-approval') >= 0 || out.indexOf('kind') >= 0,
   '门禁应给出 approval.js 的具体拒绝理由，而不是笼统的“没有审批”：\n' + out);
 assert(out.indexOf('==> 1/7') < 0, '门禁失败后不得进入 preflight：\n' + out);
 
+// ---- 3. behaviour: no -ApprovalFile => rejected at the gate (wharf-only) ----
+// 2027-01-02: release approval is wharf-only. Local approval.js confirm is retired; a
+// bare `publish-release.ps1 <ver>` must stop at step 0 and point at `wharf release`.
+{
+  const r2 = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, VERSION],
+    { encoding: 'utf8', timeout: 120000, windowsHide: true, env: Object.assign({}, process.env) });
+  const out2 = (r2.stdout || '') + (r2.stderr || '');
+  assert(r2.status !== 0, '不带 -ApprovalFile 必须被拒（发布审批只走码头），exit=' + r2.status);
+  assert(out2.indexOf('wharf-only') >= 0 && out2.indexOf('wharf release') >= 0,
+    '缺 -ApprovalFile 的拒绝信息应明确 wharf-only 并提示 wharf release：\n' + out2.slice(0, 500));
+  assert(out2.indexOf('approval.js confirm is retired') >= 0,
+    '应说明本地 approval.js confirm 已停用：\n' + out2.slice(0, 500));
+  assert(out2.indexOf('==> 1/7') < 0 && out2.indexOf('==> 2/7') < 0,
+    '门禁失败后不得进入 preflight/tag：\n' + out2.slice(0, 500));
+}
+
 console.log('PASS release-gate-args.js');

@@ -240,17 +240,17 @@ function doctor() {
   rec(writable ? 'ok' : 'bad', '状态目录可写', dskDir + (writable ? '' : '（' + why + '）'),
     writable ? null : '检查目录权限；扫描/清理/审计都依赖它');
 
-  // --- 审批目录（S4）---
+  // --- 审批（S4）：本地人工审批已停用，只走码头审批 ---
   const apprDir = path.join(dskDir, 'approvals');
-  let apprInfo = '（尚无审批记录）';
+  let apprInfo = '（无历史本地审批记录）';
   try {
     if (fs.existsSync(apprDir)) {
       const n = fs.readdirSync(apprDir).filter((f) => /^release-.*\.json$/.test(f)).length;
-      apprInfo = n + ' 份审批记录';
+      apprInfo = n + ' 份历史本地审批记录（已停用，仅保留）';
     }
   } catch (e) { apprInfo = '读取失败：' + (e.code || e.message); }
-  rec('ok', '发布审批目录', apprDir + ' — ' + apprInfo,
-    '发布前由人执行：node scripts/approval.js confirm --version <v> --by "<名字>"');
+  rec('ok', '发布审批（只走码头）', '本地审批已停用；' + apprDir + ' — ' + apprInfo,
+    '发布审批走码头：wharf release disk-clean --version <v> → 看板「审批」→「通过并执行」');
 
   // --- 版本一致性 ---
   const vc = run(process.execPath, [path.join('test', 'version-consistency.js')]);
@@ -879,7 +879,7 @@ function releaseGuide(version, from, to, force) {
   L.push('- [ ] 引擎已构建：`powershell -File scripts\\build-sea.ps1`');
   L.push('- [ ] GUI 安装器已构建：`powershell -File scripts\\build-installer.ps1`');
   L.push('- [ ] 指纹断言通过：`node scripts\\fingerprint.js check`');
-  L.push('- [ ] **人已批准**：`node scripts\\approval.js confirm --version ' + ver + ' --by "<名字>"`');
+  L.push('- [ ] **码头审批通过**：`wharf release disk-clean --version v' + ver + '` 生成待审批 → 码头看板「审批」→ 待审批 →「通过并执行」（job 带 `-ApprovalFile` 调 `publish-release.ps1`；本机 `approval.js confirm` 已停用）');
   L.push('- [ ] 环境自检通过：`node scripts/dev.js doctor`（GH_TOKEN / NPM_TOKEN / 代理）');
   L.push('- [ ] 回滚预案已知悉（见第六节）');
   L.push('');
@@ -897,13 +897,16 @@ function releaseGuide(version, from, to, force) {
   L.push('# 2) 断言制品 == 源码');
   L.push('node scripts/fingerprint.js check');
   L.push('');
-  L.push('# 3) 人批准（脚本不能代劳）');
-  L.push('node scripts/approval.js request --version ' + ver);
-  L.push('node scripts/approval.js confirm --version ' + ver + ' --by "你的名字"');
+  L.push('# 3) 码头审批（唯一发布审批路径；本机 approval.js confirm 已停用）');
+  L.push('wharf version start disk-clean --version v' + ver + ' --title "..."');
+  L.push('wharf test disk-clean');
+  L.push('wharf release disk-clean --version v' + ver + '   # 无审批时生成待审批 AR-...');
+  L.push('#    码头看板「审批」→ 待审批 →「通过并执行」→ 码头 job 调用：');
+  L.push('#    powershell -ExecutionPolicy Bypass -File scripts\\publish-release.ps1 ' + ver + ' -ApprovalFile <wharf-approval.json>');
   L.push('');
-  L.push('# 4) 发布（内部再次校验审批 + 指纹 + 哈希；发布后回下载校验）');
+  L.push('# 4) 发布（内部再次校验码头审批 + 指纹 + 哈希；发布后回下载校验）');
   L.push('#    GitHub Release 为默认渠道。npm 渠道当前暂停；确实要发 npm 时再加 -PublishNpm。');
-  L.push('powershell -ExecutionPolicy Bypass -File scripts\\publish-release.ps1 ' + ver);
+  L.push('powershell -ExecutionPolicy Bypass -File scripts\\publish-release.ps1 ' + ver + ' -ApprovalFile <wharf-approval.json>');
   L.push('```');
   L.push('');
   L.push('## 五、上线后验证清单');
@@ -1017,7 +1020,7 @@ else {
     '  credentials    发布凭据：show | import | set（不回显内容）',
     '',
     '配套脚本:',
-    '  scripts/approval.js     发布审批门禁（人批准，脚本校验）',
+    '  scripts/approval.js     发布审批门禁（只校验码头审批文件；本地 confirm 已停用）',
     '  scripts/fingerprint.js  断言制品指纹 == 当前源码',
     '  scripts/manifest.js     读取 disk-clean.config.json（发布身份与产物清单）',
     '',
