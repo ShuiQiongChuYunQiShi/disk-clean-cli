@@ -549,7 +549,10 @@ function verify() {
     step('exe 形态端到端', () => ({ skip: true, ok: true, detail: '跳过：dist/ 无 exe（先跑 scripts/build-sea.ps1）' }));
   } else {
     step('exe 形态端到端', () => {
-      const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-dev-e2e-'));
+      // 测试树必须放在仓库内（.dsk-* 被 .gitignore 忽略，finally 自清理），不能放 os.tmpdir()：
+      // mcp-e2e 的“白名单外/OneDrive 不清理”等负例依赖树不在 AppData\Temp 下（否则 junk 规则
+      // 会把整棵树当临时垃圾，负例失真——2027-01-02 发布 verify 首次真正执行该步时暴露）。
+      const tree = fs.mkdtempSync(path.join(ROOT, '.dsk-dev-e2e-'));
       try {
         const tmp = path.join(tree, 'Users', 'admin', 'AppData', 'Local', 'Temp');
         const docs = path.join(tree, 'Users', 'admin', 'Documents');
