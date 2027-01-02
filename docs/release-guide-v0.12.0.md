@@ -2,18 +2,18 @@
 
 > 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2027-01-02
 
-> 发布状态：**待发布**（2027-01-02 发布准备；仅 GitHub Release，npm/WinGet 暂停；尚未打 tag、尚未创建 GitHub Release，须经维护者人工批准）
+> 发布状态：**待发布**（2027-01-02 发布准备；仅 GitHub Release，npm/WinGet 暂停；审批走码头审批，尚未打 tag、尚未创建 GitHub Release）
 > 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后，本次不发）；WinGet：0.9.0（pending-pr，分发暂停）
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2027-01-02T05:33:35.123Z
+> 生成时间：2027-01-02T06:22:16.439Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.11.0..HEAD`（previous tag），共 122 个提交
-- 生成基线：`dd6c31a`
-- 净变更：17718 行（+19006 / -1288），变更级别 **L**
+- 区间：`v0.11.0..HEAD`（previous tag），共 125 个提交
+- 生成基线：`3cd8901`
+- 净变更：17733 行（+19023 / -1290），变更级别 **L**
 - 产品代码（bin/lib/gui）净变更：5120 行
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
@@ -21,10 +21,13 @@
 |---|---|---|
 | feat | 14 | 新能力 |
 | fix | 23 | 缺陷修复 |
-| 其他 | 85 | 文档/测试/构建等 |
+| 其他 | 88 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `3cd8901` test(env): make engine-smoke and T1 probe independent of TMP location
+- `0c3b383` docs(release-guide): record dev verify 9/9 result
+- `a9b138b` docs(release-guide): add pending header and test status placeholders
 - `dd6c31a` docs(changelog): record v0.12.0 dev verify fix (2be87a6)
 - `2be87a6` fix(dev): keep exe e2e tree outside TEMP so mcp-e2e negative cases stay meaningful
 - `fc71be8` docs(release-guide): add pending status header for v0.12.0
@@ -152,7 +155,7 @@
 
 | 项 | 结果 | 证据 |
 |---|---|---|
-| `node scripts/dev.js verify` | ✅ | 2027-01-02 本机（`a9b138b`）：**9/9 步通过**（语法 144 文件 / 全量 59/59 / ps1 43 脚本 / 版本 0.12.0 / 发布文档门禁 / 清单 6 资产 / 指纹 commit=a9b138b / 源码 MCP E2E / exe 形态 MCP E2E） |
+| `node scripts/dev.js verify` | ☐ | 待重跑（测试环境修复 `3cd8901` 后回填） |
 | `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 2027-01-02 更新：补 v0.24–v0.34、质量数字（59/59、85.47%/87.01%）与已知限制 |
 | `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0]` 已合并 v0.12.0–v0.34.0 内部迭代、候选重建与发布验证链修复 |
 | CI 最新 run 绿 | ☐ | run 链接（发布准备提交推送后回填） |
