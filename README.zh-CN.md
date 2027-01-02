@@ -14,7 +14,7 @@
 
 ## v0.12.0 更新内容
 
-**2026-12-28 已完成本地定版准备，尚未发布**（未打 tag、未创建 Release；发布需人工批准——见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。本版合并 v0.12.0–v0.23.0 的内部迭代。
+**执行边界、收据语义、GUI 第一米与只读能力分级。** v0.11.0 之后的内部迭代（v0.12.0–v0.34.0）：
 
 - **按年龄清理**：`--older-than <dur>`（24h / 7d / 2w / 1y；mtime 与 birthtime 都旧才算旧、atime 不参与）覆盖 `junk-temp`（子树年龄展开）、`stale-large`、`old-files`；报告与 GUI 新增 `ageBuckets` 5 桶年龄分布。
 - **清理计划与续跑**：`buildPlan` 产出不可变计划（固定 `cutoffMs`）；候选排序、每批仍 ≤500，`nextCursor` 游标续跑；CLI `clean --continue`、MCP `disk_clean cursor`、GUI「继续清理」。MCP confirm 用 token 绑定的 `cutoffMs` 复算展开，会话账本校验先于 `consume`（账本拒绝不耗 token）。
@@ -25,22 +25,25 @@
 - **其它性能**：walk 去掉每目录 realpath；`staleFiles` 收集即按阈值过滤；程序证据 24h 落盘缓存（`--refresh` 强刷）。
 - **治理与文档**：CI 兼容矩阵 Node 18.15.0/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
 
-> 当前最新已发布版本为 **v0.12.0**（2027-01-02）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)。
-
-## v0.12.0 更新内容
-
-**执行边界、收据语义、GUI 第一米与只读能力分级。** v0.11.0 之后的内部迭代（v0.12.0–v0.34.0）：
-
 - **HTTP 写通道预览绑定**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback` 执行必须回传预览签发的一次性 `planId`（10 分钟 TTL、服务端登记计划）；单请求直发/伪造/复用/过期均 400 拒绝，GUI 改为先预览→确认→带 planId 执行。
 - **收据语义**：无逐项行不再假成功；`recycledConfirmedBytes` 只计有 `recoveryKey` 的 moved 项（未确认部分单列 `recycledUnverifiedBytes`）；`currentUserSid` 失败后重试；恢复归属只取成功项。
 - **状态文件锁加固**：`lib/statefile.js` 对 `open('wx')`/unlink/原子写临时文件的瞬时 Windows `EPERM/EACCES/EBUSY` 做有限退避重试，持续错误到 `timeoutMs` 返回 `LOCK_TIMEOUT`；原子写失败保留错误码。
 - **GUI 快扫与无报告清理中心**：首页新增快扫开关（`/api/scan` 透传 `quick:true`，仅单根）；无报告启动展示清理中心（回收站清空仍可用）。
 - **文案诚实化与只读分级**：`unused-programs` 风险改为 `unknown`（仅提示）；计划任务页明示仅扫描+报告并注册/删除 Windows 计划任务；`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」；`disk_similar_images`/`disk_oddities` 只读注解显式断言。
 - **UNC 根与架构收敛**：扫描根保留 `\\server\share` 前缀；审计写入 `escapedWhitelist`；`lib/ps.js` 统一 PowerShell 执行；`clean.resultReceipt`；`guard.normKey`。
-- **测试与证据**：58 套件 + 3 项 T1 自检（61/61），86.79% 行 / 88.23% 函数；40 组注入验证；100 万级合成基准记录（`docs/BENCHMARKS.md` §2.5）。
+- **测试与证据（v0.12.0 发布快照）**：59/59 项检查，85.47% 行 / 87.01% 函数；33 组注入验证；100 万级合成基准记录（`docs/BENCHMARKS.md` §2.5）。
 - **17 个 MCP 工具**（与 v0.11.0 相同）：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`。
 
 > 从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 **v0.12.0**（tag `v0.12.0`，2027-01-02 发布）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)。
+
+## 未发布（工作树）
+
+v0.12.0 tag 之后的内部迭代（v0.35.0–v0.37.0 及后续整改）见 [CHANGELOG.md](CHANGELOG.md) `[Unreleased]`：
+
+- **v0.35.0**：`disk_explain_usage` 可释放量分层（`clean` / `irreversible` / `organize` / `review`）与固定 MCP 对话基准（`scripts/mcp-dialog-bench.js`）。
+- **v0.36.0**：双宿主检查（`node scripts/dev.js host-check`）、已知 flaky 登记、发布指南新鲜度检查与候选重建只做一次规则。
+- **v0.37.0**：拆分回收站执行段与整理移动大函数；CHANGELOG 门禁评估（保持现状）。
+- **当前工作树**：61/61 项检查（58 个套件 + 3 项 T1），86.79% 行 / 88.23% 函数；42 组注入验证。
 
 ## v0.11.0 更新内容
 
@@ -168,8 +171,8 @@
 | 移动程序目录后**重写桌面/开始菜单快捷方式** | ✅（独有） | ❌ | ❌ | ❌ |
 | 重复文件检测（用户区，基于哈希） | ✅ | ❌ | ✅ | ✅ |
 | **全盘去重 + 硬链接合并** | ✅ | ❌ | ❌ | ❌ |
-| **按用户配额分析** | ✅ | ✅ | ❌ | ❌ |
-| **SMART / SSD 健康检查** | ✅ | ✅ | ❌ | ❌ |
+| **按用户配额分析** | ✅ | — | ❌ | ❌ |
+| **SMART / SSD 健康检查** | ✅ | — | ❌ | ❌ |
 | 每项操作的审计日志（JSONL） | ✅ | ❌ | ❌ | ❌ |
 | 可读的 **Markdown 报告**（中文模板；快扫范围段中英双语） | ✅ | ❌ | ❌ | ❌ |
 | 回收站安全（非直接永久删除） | ✅ | ❌ | ✅ | ✅ |
@@ -178,6 +181,8 @@
 | 开发/AI 缓存识别（pip / PyTorch / Playwright；Ollama / HuggingFace / LM Studio / WSL vhdx 只读清单） | ✅ | ❌ | ❌ | ❌ |
 | 开源、无遥测、无广告 | ✅ | ✅ | ❌ | ❌ |
 | **AI 集成（MCP，任意客户端通用）** | ✅ | ❌ | ❌ | ❌ |
+
+> WizTree 的按用户配额 / SMART 支持未核实（仓库内无一手依据），因此标为 `—` 而非 `✅`。
 
 ---
 
@@ -328,6 +333,7 @@ disk-clean mcp
 | `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--max-file-bytes`（默认 64MB）、`--max-pixels`（默认 40MP）、`--json`）。超大文件/像素计入 `skipped.tooLarge`/`tooManyPixels`；已知未支持格式（webp/gif/bmp/tif/heic）计入 `skipped.unsupportedFormat`。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
 | `oddities [roots...]` | 只读问题文件检测：空文件、不可读文件（带错误码）、失效符号链接/junction。`--max-items`、`--max-files`、`--min-age-days`、`--json`。跳过受保护/云同步目录，绝不删除。对应 MCP `disk_oddities` 与 GUI「问题文件」页。 |
 | `quota [drive]` | 通过 MFT 做按用户配额分析（需管理员；未指定盘符时明确提示并使用默认 `C:`）：用户排名 + 每人 Downloads/Documents/Desktop/… 明细。与 mftscan 共用增量缓存；`--refresh` 强制全量重读。 |
+| `drives` | 列出本地驱动器的真实卷容量（总容量 / 已用 / 可用 / 使用率）。与 `disk_drives` MCP 工具及 GUI 磁盘卡片同源。 |
 | `health` | SMART / SSD 健康：温度、磨损百分比、通电小时、读写错误并给出健康等级。 |
 | `mcp` | 启动 **MCP server**（stdio，17 个工具），供 DeepSeek Harness / Claude Desktop / Cursor 等 AI 客户端接入。stdout 只输出协议消息，诊断信息走 stderr。 |
 | `doctor` | 环境自检 + 首次引导：检查 Node 版本、状态目录可写、管理员权限、最近报告是否过期、回收站是否可访问，并给出**下一步该敲什么**。第一次使用先跑它。 |

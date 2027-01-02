@@ -13,6 +13,19 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.38.0 门面修正：README 双 v0.12.0 段合并 / 数字对齐 / 中文命令表补 drives / 竞品表去无依据断言
+
+#### Fixed
+- **README 双 v0.12.0 段合并**（`README.md` / `README.zh-CN.md`）：删除仍写「Prepared locally on 2026-12-28 — not released yet / 尚未发布」的旧段，合并为唯一 v0.12.0 已发布段（v0.12.0–v0.34.0 能力）；质量数字改为 v0.12.0 发布快照（59/59、85.47% 行 / 87.01% 函数、33 组注入），未发布的 v0.35.0–v0.37.0 单列「未发布（工作树）/ Unreleased (working tree)」段（当前 61/61、58 套件 + 3 T1、86.79% 行 / 88.23% 函数、42 组注入），并引用 CHANGELOG `[Unreleased]`。
+- **中文命令表补 `drives` 行**：与英文 README 对齐（`quota` 与 `health` 之间）。
+- **竞品表 WizTree 去无依据断言**：按用户配额 / SMART 两行 WizTree 列由 `✅` 改 `—`，表下加注「未核实（仓库内无一手依据）」。
+- **CHANGELOG 历史残留修正**：`[0.12.0]` 节内「定版准备（仅本地）…尚未发布、尚未打 tag」改为已发布事实（2027-01-02 码头审批发布，tag → `0349d54`）。
+- **文档门禁补断言**（`test/docs-consistency.js`）：E2 中英文命令表命令集合对齐；E3 当前已发布版本段恰好 1 个且 README 不再出现「尚未发布 / not released yet」；E4 竞品表 WizTree 的 quota/SMART 不得标 `✅`。
+
+#### Tests / Injections
+- 3 组旧行为注入均变红→恢复绿：① 恢复重复 v0.12.0 段 + not released yet；② 删中文 `drives` 行；③ WizTree quota 改回 `✅`。
+- `npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.78% 行 / 88.23% 函数（1237/1402）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+
 ### 2027-01-02 v0.37.0 R9 剩余大函数拆分与 CHANGELOG 门禁评估（`80400a8`）
 
 #### Changed
@@ -250,7 +263,7 @@
 - 新增 `test/remediation-a.js`、`test/remediation-b.js`、`test/remediation-c.js`（测试替身 `test/_fake-system-preload.js`）；套件 50→53；`test/gui-e2e.js` 新增批量预览失败不写与部分成功待核对象/空间未知提示用例；既有夹具补 `summary.excludes` 并按分页契约更新 >500 输入断言。
 - 12 组旧行为注入均使目标断言变红，恢复后三套件绿；详情与未证事项见 [docs/REMEDIATION-2026-12-29.md](docs/REMEDIATION-2026-12-29.md)。同步 `docs/SAFETY.md`、`docs/BRANCH-MATRIX.md`、`docs/CAPABILITY-MATRIX.md`、`docs/README.md`。
 
-> **定版准备（仅本地）**：合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0，2026-12-26 至 2026-12-28）。**尚未发布、尚未打 tag**；发布须经人工批准（见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。
+> **定版准备（仅本地）**：合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0，2026-12-26 至 2026-12-28）；随后并入 v0.24.0–v0.34.0，并已于 2027-01-02 经码头审批发布（GitHub Release v0.12.0，tag `v0.12.0` → `0349d54`，见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。
 >
 > 内部迭代的逐版明细保留在下方（日期与短 hash 不变），供追溯与注入验证核对。
 

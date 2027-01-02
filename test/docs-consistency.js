@@ -384,6 +384,60 @@ const unknownCmds = documentedCmds.filter((c) => cases.indexOf(c) < 0);
 assert(unknownCmds.length === 0,
   'README 命令表里这些命令在 bin/disk-clean.js 中不存在：' + unknownCmds.join(', '));
 
+// ---------------------------------------------------------------- E2. 中英文 README 命令表对齐
+// 教训（2027-01-02 综合复盘）：英文命令表有 `drives`，中文命令表漏了同一行。
+const zhCmdRows = Array.from(README_ZH.matchAll(/^\|\s*`([^`]+)`\s*\|/gm)).map((m) => m[1]);
+const zhDocumentedCmds = [];
+for (const cell of zhCmdRows) {
+  const first = cell.trim().split(/\s+/)[0];
+  if (!first || first.charAt(0) === '-') continue;   // `--restore-point` / `--lang` 是选项不是命令
+  if (zhDocumentedCmds.indexOf(first) < 0) zhDocumentedCmds.push(first);
+}
+{
+  const missingZh = documentedCmds.filter((c) => zhDocumentedCmds.indexOf(c) < 0);
+  const missingEn = zhDocumentedCmds.filter((c) => documentedCmds.indexOf(c) < 0);
+  assert(missingZh.length === 0, 'README.zh-CN.md 命令表缺少（英文 README 有）：' + missingZh.join(', '));
+  assert(missingEn.length === 0, 'README.md 命令表缺少（中文 README 有）：' + missingEn.join(', '));
+}
+
+// ---------------------------------------------------------------- E3. 版本段唯一性与已发布事实
+// 教训（2027-01-02 综合复盘）：README 曾有两个 v0.12.0 段，第一段仍写「尚未发布 / not released yet」。
+{
+  let gh = null;
+  try { gh = require('../lib/release-status.js').load().channels.github; } catch (e) { gh = null; }
+  if (gh && gh.status === 'released' && gh.version) {
+    const vEsc = String(gh.version).replace(/\./g, '\\.');
+    for (const pair of [
+      ['README.md', README, new RegExp("^## What's new in v" + vEsc + '\\s*$', 'gm')],
+      ['README.zh-CN.md', README_ZH, new RegExp('^## v' + vEsc + ' 更新内容\\s*$', 'gm')],
+    ]) {
+      const label = pair[0], text = pair[1], heading = pair[2];
+      const count = (text.match(heading) || []).length;
+      assert(count === 1, label + ' 应恰好有 1 个 v' + gh.version + ' 版本段，实际 ' + count +
+        ' 个（重复段会让读者看到互相矛盾的状态）');
+      assert(!/not released yet|尚未发布|尚未打\s*tag/i.test(text),
+        label + ' 在 v' + gh.version + ' 已发布后仍出现「尚未发布 / not released yet」');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- E4. 竞品表无一手依据的断言
+// 教训（2027-01-02 综合复盘）：README 竞品表曾把 WizTree 的 quota/SMART 标为 ✅，仓库内无一手依据。
+{
+  for (const pair of [['README.md', README], ['README.zh-CN.md', README_ZH]]) {
+    const label = pair[0], text = pair[1];
+    const lines = text.split(/\r?\n/);
+    const head = lines.findIndex((l) => /^\|\s*(?:Feature|功能)\s*\|[^\n]*WizTree/.test(l));
+    assert(head >= 0, label + ' 找不到含 WizTree 的竞品对比表');
+    for (let i = head + 2; i < lines.length && /^\|/.test(lines[i]); i++) {
+      const cells = lines[i].split('|').map((s) => s.trim());
+      if (!/quota|配额|SMART/i.test(cells[1] || '')) continue;
+      assert(cells[3] !== '✅', label + ' 竞品表把 WizTree 的「' + cells[1] +
+        '」标为 ✅，但仓库内无一手依据（改为 — 并加注）');
+    }
+  }
+}
+
 // ---------------------------------------------------------------- F. 文档引用的脚本路径
 const scriptRefs = new Set();
 for (const doc of DOC_FILES) {

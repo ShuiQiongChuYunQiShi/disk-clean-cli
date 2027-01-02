@@ -16,7 +16,7 @@
 
 ## What's new in v0.12.0
 
-**Prepared locally on 2026-12-28 — not released yet** (no tag, no GitHub Release; publishing requires human approval — see [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) and [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)). This release merges the internal iterations v0.12.0–v0.23.0.
+**Execution boundaries, receipts, GUI first-mile and read-only grading.** Internal iterations v0.12.0–v0.34.0 after v0.11.0:
 
 - **Age-aware cleaning:** `--older-than <dur>` (24h / 7d / 2w / 1y; mtime and birthtime must both be old, atime is ignored) for `junk-temp` (subtree age expansion), `stale-large` and `old-files`; `ageBuckets` 5-bucket age distribution in reports and the GUI.
 - **Cleanup plan + continuation:** `buildPlan` produces an immutable plan with a fixed `cutoffMs`; candidates are sorted and paged at 500 per batch with a path cursor (`nextCursor`); CLI `clean --continue`, MCP `disk_clean cursor`, GUI “Continue cleaning”. MCP confirm recomputes the plan with the token-bound `cutoffMs` and checks the session ledger before consuming the one-shot token.
@@ -24,13 +24,8 @@
 - **Rule pack + read-only manual list:** Playwright / pip / PyTorch cache roots (position-anchored) join the cleanable junk rules; Ollama / HuggingFace / LM Studio model caches, WSL/Docker `.vhdx` disks and ProgramData update packages are reported in a read-only `manual-cleanup` list and never enter any clean type.
 - **Quick junk scan:** `scan <root> --quick` / `disk_scan quick:true` enumerates existing junk roots by rule anchors and walks only those (`quick:true`, `quickScope`); cleanup still goes through the same whitelist/guard/token gates.
 - **MFT correctness, boundaries and speed:** USA fixup (root cause of the 351 GB vs 485 GB mismatch), ATTRIBUTE_LIST DATA extents, cache format v2, canonical `C:` drive key, `zeroReads` warnings, explicit rejection of 512-byte clusters, attribute-bound guards, cached ancestor paths + reverse directory aggregation (40k records 43.2 → 26.3 ms).
+- **Other performance:** walk no longer calls realpath per directory; `staleFiles` is filtered at collection; program evidence has a 24h on-disk cache (`--refresh` forces refresh).
 - **Governance:** CI compatibility matrix Node 18.15.0/20/22, structured docs gates, recursive test discovery, coverage thresholds for release scripts and raw coverage summary archived in `docs/`.
-
-> The latest published Release is **v0.12.0** (2027-01-02); the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md).
-
-## What's new in v0.12.0
-
-**Execution boundaries, receipts, GUI first-mile and read-only grading.** Internal iterations v0.12.0–v0.34.0 after v0.11.0:
 
 - **HTTP write-channel preview binding:** `/api/clean`, `/api/organize apply/rollback` and `/api/dedup rollback` require the one-time `planId` issued by a dry-run preview (10-minute TTL, server-side plan); direct/forged/reused/expired requests are rejected with 400, and the GUI previews before confirming.
 - **Receipt semantics:** no fake success without per-item lines; `recycledConfirmedBytes` counts only moved items with a `recoveryKey` (`recycledUnverifiedBytes` listed separately); `currentUserSid` retries after failure; restore matching only accepts successful items.
@@ -38,10 +33,19 @@
 - **GUI quick scan & no-report clean center:** home quick-scan toggle (`/api/scan` passes `quick:true`, single root only); with no report the clean center is shown (recycle-bin empty still available).
 - **Honest copy & read-only grading:** `unused-programs` risk is `unknown` (advisory only); the schedule page states it scans/reports only and registers/removes a Windows scheduled task; `disk_scan` description says it does not modify user files (writes report/cache); `disk_similar_images`/`disk_oddities` read-only hints asserted.
 - **UNC roots & architecture:** `\\server\share` prefix preserved in scan-root paths; `escapedWhitelist` recorded in audit; `lib/ps.js` unified PowerShell runner; `clean.resultReceipt`; `guard.normKey`.
-- **Tests & evidence:** 58 suites (+ 3 T1 checks, 61/61), 86.79% lines / 88.23% functions; 40 injection verifications; 1M synthetic benchmark recorded (`docs/BENCHMARKS.md` §2.5).
+- **Tests & evidence (v0.12.0 release snapshot):** 59/59 checks, 85.47% lines / 87.01% functions; 33 injection verifications; 1M synthetic benchmark recorded (`docs/BENCHMARKS.md` §2.5).
 - **17 MCP tools** (unchanged set): `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`.
 
 > Download **v0.12.0** (tag `v0.12.0`, released 2027-01-02) from the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page; the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md).
+
+## Unreleased (working tree)
+
+Internal iterations after the v0.12.0 tag (v0.35.0–v0.37.0 and ongoing remediation) are tracked in [CHANGELOG.md](CHANGELOG.md) `[Unreleased]`:
+
+- **v0.35.0:** `disk_explain_usage` reclaim buckets (`clean` / `irreversible` / `organize` / `review`) and the fixed MCP dialog benchmark (`scripts/mcp-dialog-bench.js`).
+- **v0.36.0:** dual-host check (`node scripts/dev.js host-check`), known-flaky registry, release-guide freshness check and the one-time candidate rebuild rule.
+- **v0.37.0:** split the recycle-bin execute segment and organize move out of the large functions; CHANGELOG-gate assessment (kept as-is).
+- **Current working tree:** 61/61 checks (58 suites + 3 T1), 86.79% lines / 88.23% functions; 42 injection verifications.
 
 ## What's new in v0.11.0
 
@@ -164,8 +168,8 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 | **Rewrite desktop/start-menu shortcuts** after moving program dirs | ✅ (unique) | ❌ | ❌ | ❌ |
 | Duplicate detection (user zones, hash-based) | ✅ | ❌ | ✅ | ✅ |
 | **Full-disk dedup + hardlink merge** | ✅ | ❌ | ❌ | ❌ |
-| **Per-user quota analysis** | ✅ | ✅ | ❌ | ❌ |
-| **SMART / SSD health check** | ✅ | ✅ | ❌ | ❌ |
+| **Per-user quota analysis** | ✅ | — | ❌ | ❌ |
+| **SMART / SSD health check** | ✅ | — | ❌ | ❌ |
 | Audit log (JSONL) of every action | ✅ | ❌ | ❌ | ❌ |
 | Readable **Markdown report** (Chinese template; quick-scan scope section bilingual) | ✅ | ❌ | ❌ | ❌ |
 | Recycle-bin safety (not permanent delete) | ✅ | ❌ | ✅ | ✅ |
@@ -174,6 +178,8 @@ New `test/safety-gates.js` guards every item above — including an end-to-end p
 | Developer/AI cache awareness (pip / PyTorch / Playwright; Ollama / HuggingFace / LM Studio / WSL vhdx read-only list) | ✅ | ❌ | ❌ | ❌ |
 | Open source, no telemetry, no ads | ✅ | ✅ | ❌ | ❌ |
 | **AI integration (MCP, any client)** | ✅ | ❌ | ❌ | ❌ |
+
+> WizTree's per-user quota / SMART support is unverified (no primary-source evidence in this repository), so those cells are marked `—` rather than `✅`.
 
 ---
 
