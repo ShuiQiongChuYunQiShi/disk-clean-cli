@@ -161,3 +161,13 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **注入验证（2 组，均红→恢复绿）**：① 跳过 dedup hardlink planId 绑定；② 跳过 recycle restore planId 绑定。
 - **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.96% 行 / 88.40% 函数（1242/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS；`DSH_LANG=en node test/app-cache-rules.js` PASS。
 - **提交**：`fix(serve): bind dedup hardlink and recycle restore to preview planId`（`1b0f071`）+ 本记录提交。
+
+## 15. 综合复盘整改（2027-01-02）：v0.41.0 边界 bug 修复（P1 开发维度）
+
+- **背景**：综合复盘 P1 开发维度：recyclebin `$I` 大小写不一致可把元数据当文件恢复；dedup 回滚复制失败留半成品；MCP 排队取消仍执行；organize/dedup 先 consume 后账本；`disk_clean` partial 提前返回；`disk_safety_check` 未覆盖 readonly/excludes/roots；CLI 回滚部分失败退出 0；`schedule.remove` 仅凭 `/query` 非 0 删配置；0 字节条目被误拒；锁自校验失败残留；`pathIdentity` 整文件读内存。
+- **改动**：`lib/recyclebin.js` `/^\$i/i` 统一；`lib/dedup.js` catch 先删半成品再还原；`lib/mcp/server.js` 队列轮到时跳过 cancelled；`lib/mcp/tools.js` peek→ledger→consume（organize/dedup）、partial 结构化、`disk_safety_check` 用 `safety.checkPath` + 可选 roots/excludes；`bin/disk-clean.js` 回滚部分失败退出 2；`lib/schedule.js` `looksLikeTaskMissing` 区分不存在与权限/查询失败；`lib/clean.js` hasOwnProperty；`lib/statefile.js` 自校验清理自有锁；`lib/safety.js` 流式 sha256。
+- **测试**：`recyclebin.js` 6e、`remediation-d.js`、`mcp-protocol.js` A9e/A9f/A11b/A15、`cli-and-config.js`（退出码与 schedule）、`age-clean.js`、`statefile.js` 4c、`safety-gates.js`。
+- **注入验证（13 组，均红→恢复绿）**：`$i` 大小写 / 回滚半成品 / 队列取消 / 账本顺序×2 / partial 提前返回 / safety_check 闸门 / CLI 退出码×2 / schedule 权限 / 0 字节 / 锁自校验 / pathIdentity 流式。
+- **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 87.30% 行 / 88.55% 函数（1245/1406）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。首次 coverage 运行 gui-e2e 9b 导航超时一次，重跑与全量通过（登记 `docs/MAINTENANCE.md` 观察）。
+- **未含**：`apiDedup` dryRun 主进程同步哈希按计划并入 v0.43.0。
+- **提交**：`fix(boundary): harden recycle restore, rollback, MCP cancel/ledger, gates and CLI exits`（`5a92607`）+ 本记录提交。
