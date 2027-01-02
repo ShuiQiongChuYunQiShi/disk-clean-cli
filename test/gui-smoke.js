@@ -194,8 +194,14 @@ const REQUIRED_APIS = [
     // 报告历史打开/加载/只读模式、去重内联 role=alert。）
     {
       const read = function (f) { return fs.readFileSync(path.join(webDir, f), 'utf8'); };
-      assert(/groups: \[g\], dryRun: false/.test(read('home-report.js')),
-        '主页逐组硬链接必须真实执行且只合并该组（groups:[g], dryRun:false）');
+      const homeRepSrc = read('home-report.js');
+      assert(/hardlink: true, groups: \[g\], dryRun: true/.test(homeRepSrc) && /hardlink: true, groups: \[g\], dryRun: false, planId: pv\.planId/.test(homeRepSrc),
+        '主页逐组硬链接必须两段式：先预览（dryRun:true）拿 planId，再带 planId 执行且只合并该组（groups:[g]）');
+      assert(/recycle\/restore', \{ keys: keys, dryRun: true \}/.test(homeRepSrc) && /recycle\/restore', \{ keys: keys, dryRun: false, planId: pv\.planId \}/.test(homeRepSrc),
+        '回收站恢复必须两段式：先预览拿 planId，再带 planId 执行');
+      const dedupViewSrc = read('view-dedup.js');
+      assert(/hardlink: true, dryRun: true/.test(dedupViewSrc) && /hardlink: true, dryRun: false, planId: pv\.planId/.test(dedupViewSrc),
+        '去重页硬链接必须两段式：先预览拿 planId，再带 planId 执行');
       assert(/aria-modal="true"/.test(index.body) && /role="dialog"/.test(index.body),
         '模态框容器必须有 dialog 语义（role=dialog + aria-modal=true）');
       assert(/driveSel/.test(read('view-quota.js')), '配额页应提供盘符选择并显示当前卷');

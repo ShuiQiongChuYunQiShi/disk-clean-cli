@@ -282,8 +282,9 @@ function backdate(paths, daysAgo) {
     const md = fs.readFileSync(repFile.replace(/\.json$/i, '.md'), 'utf8');
     assert(md.indexOf('手动处理清单') >= 0 && md.indexOf('Ollama 模型') >= 0 && md.indexOf('ollama rm') >= 0 && md.indexOf('虚拟磁盘') >= 0,
       'Markdown 应渲染 manual-cleanup 只读清单（类别/大小/示例路径/建议）');
-    assert(md.indexOf('估算大小（非实际可释放）') >= 0 && md.indexOf('不是实际可释放量') >= 0,
-      'Markdown 摘要表头/说明应为「估算大小（非实际可释放）」（v0.39.0）');
+    assert((md.indexOf('估算大小（非实际可释放）') >= 0 && md.indexOf('不是实际可释放量') >= 0) ||
+      (md.indexOf('Est. size (not actual freed)') >= 0 && md.indexOf('not actual freed space') >= 0),
+      'Markdown 摘要表头/说明应为「估算大小（非实际可释放）」（或英文对应，随宿主语言，v0.39.0）');
     const htmlRep = require('../lib/reporthtml.js').render(rep, {});
     assert(htmlRep.indexOf('估算大小（非实际可释放）') >= 0 && htmlRep.indexOf('不是实际可释放量') >= 0,
       'HTML 报告摘要表头/说明应为「估算大小（非实际可释放）」（v0.39.0）');

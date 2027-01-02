@@ -175,13 +175,18 @@
         doBtn.onclick = function(){
           var keys = checks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
           if (!keys.length) { toast(t('rep.restorePick'), 'err'); return; }
-          confirmModal(t('rep.restoreConfirmTitle'), '<p>' + esc(t('rep.restoreConfirmBody', { n: keys.length })) + '</p>', t('common.confirm'), function(){
-            doBtn.disabled = true;
-            api('/api/recycle/restore', {keys: keys, dryRun: false}).then(function(r){
-              toast('✔ ' + t('rep.restored', { n: r.restored || 0 }),'ok');
-              rbRestoreBox.innerHTML='';
-            }).catch(function(e){ doBtn.disabled = false; toast(e.message,'err'); });
-          });
+          // R1（v0.40.0）：恢复先 dry-run 预览拿一次性 planId，确认后带 planId 执行。
+          doBtn.disabled = true;
+          api('/api/recycle/restore', { keys: keys, dryRun: true }).then(function(pv){
+            doBtn.disabled = false;
+            confirmModal(t('rep.restoreConfirmTitle'), '<p>' + esc(t('rep.restoreConfirmBody', { n: keys.length })) + '</p>', t('common.confirm'), function(){
+              doBtn.disabled = true;
+              api('/api/recycle/restore', { keys: keys, dryRun: false, planId: pv.planId }).then(function(r){
+                toast('✔ ' + t('rep.restored', { n: r.restored || 0 }),'ok');
+                rbRestoreBox.innerHTML='';
+              }).catch(function(e){ doBtn.disabled = false; toast(e.message,'err'); });
+            });
+          }).catch(function(e){ doBtn.disabled = false; toast(e.message,'err'); });
         };
         rbRestoreBox.appendChild(doBtn);
       }).catch(function(e){
@@ -323,15 +328,20 @@
           hardBtn2.disabled = isHistorical();
           hardBtn2.onclick = function(){
             var gPaths = (g.files || []).map(function (f) { return (f && typeof f === 'object') ? f.path : f; }).filter(Boolean);
-            confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>' + pathListHtml(gPaths, 10), t('common.run'), function(){
-              hardBtn2.disabled = true;
-              api('/api/dedup', { roots: roots, hardlink: true, groups: [g], dryRun: false }).then(function(r){
-                hardBtn2.disabled = false;
-                if (r.dryRun) { toast(t('rep.previewOnly', { n: r.hardlinked }), ''); return; }
-                var msg = '✔ ' + t('rep.merged', { n: r.hardlinked || 0 }) + (r.failed ? t('rep.failedN', { n: r.failed }) : '') + (r.refused ? t('rep.refusedN', { n: r.refused }) : '');
-                toast(msg, (r.failed || r.refused) ? 'err' : 'ok');
-              }).catch(function(e){ hardBtn2.disabled = false; toast('✗ ' + e.message,'err'); });
-            });
+            // R1（v0.40.0）：逐组硬链接先 dry-run 预览拿一次性 planId，确认后带 planId 执行。
+            hardBtn2.disabled = true;
+            api('/api/dedup', { roots: roots, hardlink: true, groups: [g], dryRun: true }).then(function(pv){
+              hardBtn2.disabled = false;
+              confirmModal(t('rep.hardlinkModalTitle'), '<p>' + esc(t('rep.hardlinkModalBody', { roots: (roots||[]).join('、') })) + '</p>' + pathListHtml(gPaths, 10), t('common.run'), function(){
+                hardBtn2.disabled = true;
+                api('/api/dedup', { roots: roots, hardlink: true, groups: [g], dryRun: false, planId: pv.planId }).then(function(r){
+                  hardBtn2.disabled = false;
+                  if (r.dryRun) { toast(t('rep.previewOnly', { n: r.hardlinked }), ''); return; }
+                  var msg = '✔ ' + t('rep.merged', { n: r.hardlinked || 0 }) + (r.failed ? t('rep.failedN', { n: r.failed }) : '') + (r.refused ? t('rep.refusedN', { n: r.refused }) : '');
+                  toast(msg, (r.failed || r.refused) ? 'err' : 'ok');
+                }).catch(function(e){ hardBtn2.disabled = false; toast('✗ ' + e.message,'err'); });
+              });
+            }).catch(function(e){ hardBtn2.disabled = false; toast('✗ ' + e.message,'err'); });
           };
           tr.innerHTML = '<td>' + fmtBytes(g.size) + (g.crossVolume ? ' <span class="muted">' + esc(t('dedup.crossVolume')) + '</span>' : '') + '</td><td>' + (g.files||[]).length + '</td><td>' + (g.files||[]).slice(0,3).map(function (f) { return esc(f && f.path != null ? f.path : f); }).join('<br>') + '</td>';
           var td = el('td', ''); td.appendChild(hardBtn2); tr.appendChild(td);

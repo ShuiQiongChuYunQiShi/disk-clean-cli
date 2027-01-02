@@ -87,12 +87,13 @@
     （无 sid 条目兼容 Shell fallback/测试替身），与 `Clear-RecycleBin` 只清当前用户的范围一致；
     PowerShell 脚本统一 `[Console]::OutputEncoding=UTF8`，避免本地化异常消息在审计里乱码；
     `oddities` 默认 30s 时间预算，超时置 `timedOut/truncated` 并明确结果不完整。`test/remediation-f.js` 守门。
-16. **HTTP 写通道预览绑定（R1，v0.24.0）**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback`
-    的执行请求必须回传 dry-run 预览签发的一次性 `planId`（TTL 10 分钟、上限 200、`DSK_PREVIEW_TTL_MS` 可注入）；
-    服务端按预览登记的参数/内容重算并核对计划指纹（文件、报告或回收站自预览后变化即 400 拒绝），
-    单请求直发、伪造、复用、过期均 400；`/api/clean` 执行仍须原样回传预览候选 `paths`。
-    GUI 的清理/整理/去重回滚流程均为“先预览 → 确认 → 带 `planId` 执行”。`test/serve-integration.js`（7p）、
-    `test/remediation-a/c/f.js`、`test/gui-e2e.js` 守门。
+16. **HTTP 写通道预览绑定（R1，v0.24.0；v0.40.0 补齐）**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback`、
+    `/api/dedup` 硬链接合并、`/api/recycle/restore` 的执行请求必须回传 dry-run 预览签发的一次性 `planId`
+    （TTL 10 分钟、上限 200、`DSK_PREVIEW_TTL_MS` 可注入）；服务端按预览登记的参数/内容重算并核对计划指纹
+    （文件、报告、回收站或重复组自预览后变化即 400 拒绝），单请求直发、伪造、复用、过期均 400；
+    `/api/clean` 执行仍须原样回传预览候选 `paths`。GUI 的清理/整理/去重回滚/硬链接合并/回收站恢复流程均为
+    “先预览 → 确认 → 带 `planId` 执行”。`test/serve-integration.js`（7g/7m/7p）、`test/remediation-a/c/d/f.js`、
+    `test/gui-e2e.js`、`test/gui-smoke.js` 守门。
 17. **收据语义收口（R2，v0.25.0）**：无逐项行时不得凭执行器总数 `OK N` 把前 N 项标为已移走（不能证明即
     `failed`）；`recoveryUnverified` 时 `recycledConfirmedBytes` 只计拿到 `recoveryKey` 的 moved 项，
     未确认部分单列 `recycledUnverifiedBytes`；`currentUserSid` 失败不缓存（下次重试，whoami 用 System32

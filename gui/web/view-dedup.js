@@ -112,19 +112,24 @@
           (hPaths.length > 10 ? '<li class="muted">' + esc(t('rep.moreItems', { n: hPaths.length - 10 })) + '</li>' : '') +
           '</ul>'
         : '';
-      confirmModal(t('dedup.hardConfirmTitle'),
-        '<p>' + esc(t('dedup.hardConfirmBody', { range: rangeTxt })) + '</p>' +
-        '<p>' + esc(t('dedup.hardConfirmBody2', { bytes: fmtBytes(saveBytes) })) + '</p>' + hList +
-        '<p class="muted">' + esc(t('dedup.hardConfirmHint')) + '</p>', t('common.run'), function () {
-        hardBtn.disabled = true;
-        actionBox.innerHTML = '';
-        api('/api/dedup', { roots: S.lastScanRoots.slice(), hardlink: true, dryRun: false }).then(function (j) {
-          hardBtn.disabled = false;
-          if (j.dryRun) { toast(t('rep.previewOnly', { n: j.hardlinked }), ''); return; }
-          var msg = '✔ ' + t('dedup.hardDone', { n: j.hardlinked || 0 }) + (j.failed ? t('rep.failedN', { n: j.failed }) : '') + (j.refused ? t('rep.refusedN', { n: j.refused }) : '');
-          toast(msg, (j.failed || j.refused) ? 'err' : 'ok');
-        }).catch(function (e) { hardBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
-      });
+      // R1（v0.40.0）：硬链接先 dry-run 预览拿一次性 planId，确认后带 planId 执行。
+      hardBtn.disabled = true;
+      api('/api/dedup', { roots: S.lastScanRoots.slice(), hardlink: true, dryRun: true }).then(function (pv) {
+        hardBtn.disabled = false;
+        confirmModal(t('dedup.hardConfirmTitle'),
+          '<p>' + esc(t('dedup.hardConfirmBody', { range: rangeTxt })) + '</p>' +
+          '<p>' + esc(t('dedup.hardConfirmBody2', { bytes: fmtBytes(saveBytes) })) + '</p>' + hList +
+          '<p class="muted">' + esc(t('dedup.hardConfirmHint')) + '</p>', t('common.run'), function () {
+          hardBtn.disabled = true;
+          actionBox.innerHTML = '';
+          api('/api/dedup', { roots: S.lastScanRoots.slice(), hardlink: true, dryRun: false, planId: pv.planId }).then(function (j) {
+            hardBtn.disabled = false;
+            if (j.dryRun) { toast(t('rep.previewOnly', { n: j.hardlinked }), ''); return; }
+            var msg = '✔ ' + t('dedup.hardDone', { n: j.hardlinked || 0 }) + (j.failed ? t('rep.failedN', { n: j.failed }) : '') + (j.refused ? t('rep.refusedN', { n: j.refused }) : '');
+            toast(msg, (j.failed || j.refused) ? 'err' : 'ok');
+          }).catch(function (e) { hardBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
+        });
+      }).catch(function (e) { hardBtn.disabled = false; showActionError(e.message); toast('✗ ' + e.message, 'err'); });
     };
 
     rbBtn.onclick = function () {

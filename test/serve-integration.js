@@ -239,17 +239,32 @@ function rawHttp(port, requestText) {
         assert(r.status === 200 && sj.ok && sj.groups.length === 2, 'dedup scan 应发现 2 组，实际 ' + r.status + ' ' + r.body.slice(0, 160));
         const groupA = sj.groups.find(function (g) { return g.files.some(function (f) { return /a1\.bin$/.test(f.path); }); });
         assert(groupA && groupA.files.length === 2, 'dedup scan 应包含 a 组');
-        // 指定组合并：只合并 a 组，b 组保持独立文件
+        // R1（v0.40.0）：硬链接合并必须先预览拿一次性 planId，执行必须带 planId
         r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, groups: [groupA] });
+        assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 hardlink（无 planId）必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, planId: 'pv-forged' });
+        assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 伪造 planId 的 hardlink 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // 伪造 groups 不在 scan 结果中 → 预览也 400
+        const fakeGroup = { files: [{ path: path.join(dd, 'nope1.bin') }, { path: path.join(dd, 'nope2.bin') }] };
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, groups: [fakeGroup] });
+        assert(r.status === 400 && /不在本次扫描结果/.test(r.body), '伪造 groups 应被 400 拒绝，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        // 预览：只统计并签发 planId，不改动文件
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, groups: [groupA] });
+        sj = JSON.parse(r.body || '{}');
+        const hardPlanId = sj.planId;
+        assert(r.status === 200 && sj.ok && sj.dryRun === true && sj.hardlinked === 1 && /^pv-/.test(hardPlanId || ''),
+          'R1 hardlink 预览应签发 planId 且不改动文件：' + r.status + ' ' + r.body.slice(0, 200));
+        assert(fs.statSync(a1).nlink === 1 && fs.statSync(a2).nlink === 1, '硬链接预览不得改动文件');
+        // 执行：按登记 groups 执行（即使 body 夹带别的 groups 也以登记为准）
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, planId: hardPlanId, groups: [fakeGroup] });
         sj = JSON.parse(r.body || '{}');
         assert(r.status === 200 && sj.ok && sj.dryRun === false && sj.hardlinked === 1 && sj.failed === 0,
           '按组 hardlink 应只合并 1 个，实际 ' + r.status + ' ' + r.body.slice(0, 200));
         assert(fs.statSync(a1).nlink === 2 || fs.statSync(a2).nlink === 2, 'a 组应已变为硬链接（nlink=2）');
         assert(fs.statSync(b1).nlink === 1 && fs.statSync(b2).nlink === 1, '未选中的 b 组不应被合并');
-        // 伪造 groups 不在 scan 结果中 → 400
-        const fakeGroup = { files: [{ path: path.join(dd, 'nope1.bin') }, { path: path.join(dd, 'nope2.bin') }] };
-        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, groups: [fakeGroup] });
-        assert(r.status === 400 && /不在本次扫描结果/.test(r.body), '伪造 groups 应被 400 拒绝，实际 ' + r.status + ' ' + r.body.slice(0, 120));
+        // planId 一次性：复用必须 400
+        r = await post('/api/dedup', { roots: [dd], minBytes: 1, hardlink: true, dryRun: false, planId: hardPlanId });
+        assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 hardlink planId 一次性：复用必须 400：' + r.status + ' ' + r.body.slice(0, 140));
         // 回滚（R1：先预览拿一次性 planId，再执行）
         r = await post('/api/dedup', { rollback: true });
         sj = JSON.parse(r.body || '{}');
@@ -511,10 +526,13 @@ function rawHttp(port, requestText) {
         const sj = JSON.parse(scanRes.body || '{}');
         assert(scanRes.status === 200 && sj.ok && sj.groups && sj.groups.length === 1,
           'R3 预备扫描应发现 1 组：' + scanRes.body.slice(0, 160));
+        const hpv = JSON.parse((await postJson('/api/dedup', { roots: [mdir], minBytes: 1, hardlink: true, groups: [sj.groups[0]] })).body || '{}');
+        assert(hpv.ok && hpv.dryRun === true && hpv.hardlinked === 9 && /^pv-/.test(hpv.planId || ''),
+          'R1 硬链接预览应列出 9 项并签发 planId：' + JSON.stringify(hpv).slice(0, 160));
         let hlDone = false;
         let hlMs = 0;
         const t0 = Date.now();
-        const hlP = postJson('/api/dedup', { roots: [mdir], minBytes: 1, hardlink: true, dryRun: false, groups: [sj.groups[0]] })
+        const hlP = postJson('/api/dedup', { hardlink: true, dryRun: false, planId: hpv.planId })
           .then(function (res) { hlDone = true; hlMs = Date.now() - t0; return res; });
         await new Promise(function (r) { setTimeout(r, 30); });
         const h0 = Date.now();
@@ -677,6 +695,7 @@ function rawHttp(port, requestText) {
         const calls = [];
         taskRunner.runTask = async function (name, args) {
           calls.push({ name: name, args: args });
+          if (name === 'dedupScan') return { ok: true, groups: [], scannedFiles: 0, totalDupBytes: 0, totalSaveBytes: 0, elapsedMs: 0 };
           if (args && args.dryRun) return { ok: true, dryRun: true, paths: args.paths, estBytes: 0 };
           return { ok: true, dryRun: false, executed: 1, total: 1, items: [], failedPaths: [], note: 'fake ok' };
         };
@@ -731,6 +750,56 @@ function rawHttp(port, requestText) {
         const rpv = JSON.parse((await postJson('/api/dedup', { rollback: true })).body || '{}');
         assert(rpv.ok && rpv.dryRun === true && rpv.wouldRestore === 1 && /^pv-/.test(rpv.planId || ''),
           'R1 dedup rollback 默认应只预览：' + JSON.stringify(rpv).slice(0, 160));
+        // R1（v0.40.0）：dedup hardlink 与 recycle restore 同样绑定一次性 planId
+        // （taskRunner 已被上面的替身接管：dedupScan 返回空组，预览/过期路径不碰真实文件）
+        const dedupHard = await postJson('/api/dedup', { roots: [root], minBytes: 1, hardlink: true, dryRun: false });
+        assert(dedupHard.status === 400 && /planId/.test(dedupHard.body), 'R1 直发 dedup hardlink 必须 400：' + dedupHard.status + ' ' + dedupHard.body.slice(0, 140));
+        const dedupHardForged = await postJson('/api/dedup', { roots: [root], minBytes: 1, hardlink: true, dryRun: false, planId: 'pv-forged' });
+        assert(dedupHardForged.status === 400 && /无效的 planId/.test(dedupHardForged.body), 'R1 伪造 planId 的 dedup hardlink 必须 400：' + dedupHardForged.status + ' ' + dedupHardForged.body.slice(0, 140));
+        process.env.DSK_PREVIEW_TTL_MS = '1';
+        let hpvExp = {};
+        try {
+          hpvExp = JSON.parse((await postJson('/api/dedup', { roots: [root], minBytes: 1, hardlink: true })).body || '{}');
+        } finally { delete process.env.DSK_PREVIEW_TTL_MS; }
+        assert(hpvExp.ok && /^pv-/.test(hpvExp.planId || ''), 'R1 dedup hardlink 预览应签发 planId：' + JSON.stringify(hpvExp).slice(0, 160));
+        await new Promise(function (res3) { setTimeout(res3, 40); });
+        r = await postJson('/api/dedup', { roots: [root], minBytes: 1, hardlink: true, dryRun: false, planId: hpvExp.planId });
+        assert(r.status === 400 && /已过期/.test(r.body), 'R1 dedup hardlink 过期 planId 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        // recycle restore：直发/伪造/复用/过期
+        const recyclebin = require('../lib/recyclebin.js');
+        const recycleIndex = require('../lib/recycle-index.js');
+        const origRbList = recyclebin.list, origRbRestore = recyclebin.restore;
+        const rbKey = 'k:r1-recycle-' + Date.now();
+        recyclebin.list = function () { return [{ key: rbKey, originalPath: path.join(root, 'orig.txt'), size: 1 }]; };
+        recycleIndex.recordMoved([{ key: rbKey, originalPath: path.join(root, 'orig.txt'), size: 1 }]);
+        let restoredWith = null;
+        recyclebin.restore = function (keys) { restoredWith = keys.slice(); return keys.map(function (k) { return { key: k, ok: true }; }); };
+        try {
+          r = await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: false });
+          assert(r.status === 400 && /planId/.test(r.body), 'R1 直发 recycle restore 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+          r = await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: false, planId: 'pv-forged' });
+          assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 伪造 planId 的 recycle restore 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+          const rpv2 = JSON.parse((await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: true })).body || '{}');
+          assert(rpv2.ok && rpv2.dryRun === true && rpv2.wouldRestore === 1 && /^pv-/.test(rpv2.planId || ''),
+            'R1 recycle restore 预览应签发 planId：' + JSON.stringify(rpv2).slice(0, 160));
+          r = await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: false, planId: rpv2.planId });
+          assert(r.status === 200 && JSON.parse(r.body).restored === 1 && JSON.stringify(restoredWith) === JSON.stringify([rbKey]),
+            'R1 recycle restore 预览→执行应成功：' + r.status + ' ' + r.body.slice(0, 160));
+          r = await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: false, planId: rpv2.planId });
+          assert(r.status === 400 && /无效的 planId/.test(r.body), 'R1 recycle planId 一次性：复用必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+          recycleIndex.recordMoved([{ key: rbKey, originalPath: path.join(root, 'orig.txt'), size: 1 }]);
+          process.env.DSK_PREVIEW_TTL_MS = '1';
+          let rpvExp = {};
+          try {
+            rpvExp = JSON.parse((await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: true })).body || '{}');
+          } finally { delete process.env.DSK_PREVIEW_TTL_MS; }
+          await new Promise(function (res4) { setTimeout(res4, 40); });
+          r = await postJson('/api/recycle/restore', { keys: [rbKey], dryRun: false, planId: rpvExp.planId });
+          assert(r.status === 400 && /已过期/.test(r.body), 'R1 recycle 过期 planId 必须 400：' + r.status + ' ' + r.body.slice(0, 140));
+        } finally {
+          recyclebin.list = origRbList;
+          recyclebin.restore = origRbRestore;
+        }
       } finally {
         taskRunner.runTask = origRun;
         try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) { /* ignore */ }

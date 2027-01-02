@@ -13,6 +13,20 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.40.0 HTTP 写通道预览绑定补齐：dedup 硬链接与回收站恢复接 planId
+
+#### Changed
+- **`/api/dedup` 硬链接合并两段式**（`lib/serve.js`）：dry-run 预览签发一次性 `planId`（kind `dedup-hardlink`，登记 roots、minBytes 与选中重复组的路径签名 `groupSigs`）；`dryRun:false` 必须带 `planId`，按登记签名匹配当前扫描组执行（忽略 body.groups，组变化即 400）；直发/伪造/复用/过期均 400。
+- **`/api/recycle/restore` 两段式**（`lib/serve.js`）：dry-run 预览校验 key 属于本工具清理集合后签发 `planId`（kind `recycle-restore`，登记 keys）；`dryRun:false` 必须带 `planId` 并按登记 keys 执行；直发/伪造/复用/过期均 400。
+- **GUI 两段式**：`gui/web/view-dedup.js`（批量硬链接）、`gui/web/home-report.js`（逐组硬链接、回收站恢复）改为先 dry-run 预览拿 `planId` → 确认弹窗 → 带 `planId` 执行。
+- **文档**：`docs/CAPABILITY-MATRIX.md` 新增 v0.40.0 R1 补齐口径；`docs/SAFETY.md` 不变量 16 与 `docs/BRANCH-MATRIX.md` 行更新（列出 5 个写通道与守门测试）。
+- **测试修正（CI 宿主语言）**：`test/app-cache-rules.js` 的 Markdown 摘要表头断言改为同时接受中/英文（v0.39.0 新增断言在英文宿主 CI 上因 `i18n.detect()` 返回 `en` 失败；本机中文宿主未暴露）。
+
+#### Tests / Injections
+- 测试：`test/serve-integration.js` 7g（hardlink 直发/伪造/预览/按登记执行/复用）、7m（预览→执行 + 子进程任务）、7p（dedup hardlink 直发/伪造/过期 + recycle restore 直发/伪造/预览→执行/复用/过期）；`test/remediation-d.js`（HTTP hardlink 两段式、restore 两段式 + 直发/伪造/复用）；`test/gui-smoke.js` 静态锁改两段式（view-dedup / home-report 逐组 / restore）；`test/gui-e2e.js`（dedup 硬链接预览→确认→带 planId 执行；回收站恢复预览→确认→带 planId 执行）。
+- 注入验证（2 组，均红→恢复绿）：① 跳过 dedup hardlink planId 绑定；② 跳过 recycle restore planId 绑定。
+- `npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.96% 行 / 88.40% 函数（1242/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS；`DSH_LANG=en node test/app-cache-rules.js` PASS。
+
 ### 2027-01-02 v0.39.0 reclaim 分层回灌：reclaimBuckets 单源 / manual-cleanup risk=unknown / 摘要改「估算大小」（`177c955`）
 
 #### Changed

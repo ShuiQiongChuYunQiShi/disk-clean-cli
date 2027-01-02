@@ -148,7 +148,10 @@ async function jsonFetch(url, token, method, body) {
         server = serve.start({ port: 0, token: token, handleSignals: false });
         await new Promise(function (resolve, reject) { if (server.listening) return resolve(); server.once('listening', resolve); server.once('error', reject); });
         const baseUrl = 'http://127.0.0.1:' + server.address().port;
-        const r = await jsonFetch(baseUrl + '/api/dedup', token, 'POST', { roots: [base], hardlink: true, dryRun: false });
+        const hpv = await jsonFetch(baseUrl + '/api/dedup', token, 'POST', { roots: [base], hardlink: true, dryRun: true });
+        assert(hpv.status === 200 && hpv.body.ok && hpv.body.dryRun === true && /^pv-/.test(hpv.body.planId || ''),
+          'HTTP 硬链接预览应签发 planId：' + JSON.stringify(hpv).slice(0, 240));
+        const r = await jsonFetch(baseUrl + '/api/dedup', token, 'POST', { roots: [base], hardlink: true, dryRun: false, planId: hpv.body.planId });
         assert(r.status === 200 && r.body.ok && r.body.dryRun === false, 'HTTP 硬链接请求应成功：' + JSON.stringify(r).slice(0, 240));
         assert(r.body.partial === true && r.body.mapWriteFailed === 1 && Array.isArray(r.body.warnings) && r.body.warnings.length === 1 && /无法通过 rollback 还原/.test(r.body.warning || ''),
           'HTTP 必须透出映射写入失败告警：' + JSON.stringify(r.body).slice(0, 300));
@@ -305,9 +308,16 @@ async function jsonFetch(url, token, method, body) {
         const lr = await jsonFetch(baseUrl + '/api/recycle/list', token, 'GET');
         assert(lr.status === 200 && lr.body.matched === 2, 'HTTP /api/recycle/list 审计清空后应匹配索引 2 项：' + JSON.stringify(lr.body).slice(0, 240));
         const dr = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: true });
-        assert(dr.status === 200 && dr.body.wouldRestore === 1, 'HTTP restore dry-run 应允许索引 key：' + JSON.stringify(dr.body));
-        const rr = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false });
+        assert(dr.status === 200 && dr.body.wouldRestore === 1 && /^pv-/.test(dr.body.planId || ''), 'HTTP restore dry-run 应允许索引 key 并签发 planId：' + JSON.stringify(dr.body));
+        // R1（v0.40.0）：恢复执行必须带预览签发的 planId
+        const direct = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false });
+        assert(direct.status === 400 && /planId/.test(direct.body.error || ''), 'HTTP restore 直发（无 planId）必须 400：' + JSON.stringify(direct.body));
+        const forged = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false, planId: 'pv-forged' });
+        assert(forged.status === 400 && /无效的 planId/.test(forged.body.error || ''), 'HTTP restore 伪造 planId 必须 400：' + JSON.stringify(forged.body));
+        const rr = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false, planId: dr.body.planId });
         assert(rr.status === 200 && rr.body.restored === 1 && JSON.stringify(restoredKeys) === JSON.stringify([key1]), 'HTTP restore 应成功：' + JSON.stringify(rr.body));
+        const reuse = await jsonFetch(baseUrl + '/api/recycle/restore', token, 'POST', { keys: [key1], dryRun: false, planId: dr.body.planId });
+        assert(reuse.status === 400 && /无效的 planId/.test(reuse.body.error || ''), 'HTTP restore planId 一次性：复用必须 400：' + JSON.stringify(reuse.body));
         const idxMid = recycleIndex.readIndex();
         assert(idxMid.entries.length === 1 && idxMid.entries[0].key === key2, 'HTTP 恢复后只应移除已恢复项，保留 key2：' + JSON.stringify(idxMid));
         // MCP

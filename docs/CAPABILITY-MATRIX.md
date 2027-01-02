@@ -96,6 +96,11 @@ HTTP `/api/report` 与 GUI 清理中心 `#quickScopeNotice` 均可回读。
 必须回传预览签发的一次性 `planId`（10 分钟 TTL，服务端登记计划），单请求直发/伪造/复用/过期均 400 拒绝；
 GUI 对应流程改为先 dry-run 预览再带 `planId` 执行。能力集合未变。
 
+**2027-01-02 R1 补齐（v0.40.0）**：`/api/dedup` 硬链接合并与 `/api/recycle/restore` 也接入两段式预览绑定：
+dry-run 预览签发一次性 `planId`（`dedup-hardlink` 登记 roots + 组签名，`recycle-restore` 登记 keys），
+`dryRun:false` 必须带 `planId` 并只按登记内容执行（拒绝直发/伪造/复用/过期）；GUI 去重页/主页逐组硬链接与
+回收站恢复改为先预览 → 确认 → 带 `planId` 执行。能力集合未变。
+
 **2026-12-31 R4（v0.26.0）**：GUI 首页扫描区新增快扫开关（`/api/scan` 透传 `quick:true` → `--quick`，仅单根，
 多根 400）；无报告启动时 GUI 展示清理中心（回收站清空不需要报告，其余清理类型禁用并提示先扫描）。
 能力集合未变（入口补齐）。

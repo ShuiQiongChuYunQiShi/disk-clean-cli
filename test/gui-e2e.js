@@ -80,6 +80,7 @@ async function main() {
       cleanBodies: [],
       organizeBodies: [],
       dedupBodies: [],
+      recycleRestoreBodies: [],
       similarBodies: [],
       scanStatusCalls: 0,
       dedupError: false,
@@ -180,7 +181,11 @@ async function main() {
           }
           return { status: 200, body: { ok: true, restored: 1, failed: 0, failedList: [], planId: b.planId } };
         }
-        if (b.hardlink) return { status: 200, body: { ok: true, dryRun: b.dryRun !== false, hardlinked: 1, failed: 0, refused: 0, totalSaveBytes: 1024 } };
+        if (b.hardlink) {
+          if (b.dryRun !== false) return { status: 200, body: { ok: true, dryRun: true, hardlinked: 1, failed: 0, refused: 0, totalSaveBytes: 1024, planId: 'pv-dhl-1' } };
+          if (b.planId !== 'pv-dhl-1') return { status: 400, body: { ok: false, error: '无效的 planId：请重新预览' } };
+          return { status: 200, body: { ok: true, dryRun: false, hardlinked: 1, failed: 0, refused: 0, totalSaveBytes: 1024 } };
+        }
         if (state.dedupError) return { status: 400, body: { ok: false, error: '去重扫描模拟失败' } };
         return { status: 200, body: { ok: true, groups: [{ size: 1024, files: [{ path: dupKeep, size: 1024 }, { path: dupDel, size: 1024 }] }], scannedFiles: 2, totalDupBytes: 1024, totalSaveBytes: 1024, elapsedMs: 5 } };
       }
@@ -189,6 +194,16 @@ async function main() {
         state.similarBodies.push(b);
         if (state.similarError) return { status: 400, body: { ok: false, error: '相似图片模拟失败' } };
         return { status: 200, body: { ok: true, roots: [fixtureRoot], scanned: 0, groupCount: 0, redundantFiles: 0, groups: [], groupsTruncated: false, skipped: { notImage: 1 }, truncated: false, threshold: 5, elapsedMs: 3, note: '只读检查，不删除任何文件。' } };
+      }
+      if (p === '/api/recycle/list' && m === 'GET') {
+        return { status: 200, body: { ok: true, items: [{ key: 'k-e2e-1', originalPath: 'D:\\restore-me.txt', size: 123, deletedAt: '2027-01-02T00:00:00Z' }], total: 1, matched: 1 } };
+      }
+      if (p === '/api/recycle/restore' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        state.recycleRestoreBodies.push(b);
+        if (b.dryRun !== false) return { status: 200, body: { ok: true, dryRun: true, wouldRestore: (b.keys || []).length, note: 'dry-run preview', planId: 'pv-rr-1' } };
+        if (b.planId !== 'pv-rr-1') return { status: 400, body: { ok: false, error: '无效的 planId：请重新预览' } };
+        return { status: 200, body: { ok: true, restored: 1, results: [{ key: 'k-e2e-1', ok: true }] } };
       }
       if (p === '/api/schedule' && m === 'POST') {
         const b = JSON.parse(req.postData || '{}');
@@ -382,6 +397,24 @@ async function main() {
     assert(execRecycle[0].paths.length === 0 && !Object.prototype.hasOwnProperty.call(execRecycle[0], 'restorePoint'), '回收站执行 payload 不应含 restorePoint：' + JSON.stringify(execRecycle[0]));
     assert(execRecycle[0].planId === 'pv-rb-1', 'R1 回收站执行必须回传预览签发的 planId：' + JSON.stringify(execRecycle[0]));
 
+    // R1（v0.40.0）：回收站恢复（仅本工具清理项）也必须先预览拿 planId，再带 planId 执行
+    {
+      await page.click('[data-action="recycle-list"]');
+      await page.waitFor('!!document.querySelector("[data-action=\\"recycle-restore\\"]")', 5000, 'restore list rendered');
+      const checked = await page.evaluate('(function(){var cb=document.querySelector(".recycle-restore-box input[type=checkbox]"); if(!cb) return false; cb.click(); return cb.checked;})()');
+      assert(checked === true, '回收站恢复列表应可勾选条目');
+      await page.click('[data-action="recycle-restore"]');
+      await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'restore confirm modal');
+      await page.click('#modalOk');
+      await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'restore modal closed');
+      await sleep(150);
+      const rbBodies = state.recycleRestoreBodies || [];
+      assert(rbBodies.length === 2 && rbBodies[0].dryRun === true && Array.isArray(rbBodies[0].keys) && rbBodies[0].keys.length === 1 && !rbBodies[0].planId,
+        'R1 回收站恢复必须先 dry-run 预览（拿 planId）：' + JSON.stringify(rbBodies));
+      assert(rbBodies[1].dryRun === false && rbBodies[1].planId === 'pv-rr-1',
+        'R1 回收站恢复执行必须带预览 planId：' + JSON.stringify(rbBodies));
+    }
+
     // 普通 junk-temp：确认弹窗应携带 restorePoint（默认勾选）
     await page.click('[data-action="clean"][data-clean-type="junk-temp"]');
     await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'junk preview modal');
@@ -508,12 +541,30 @@ async function main() {
     await page.click('[data-action="dedup-scan"]');
     await page.waitFor('document.querySelectorAll("#tab-dedup table tr").length >= 2', 5000, 'dedup result rows');
     assert((await page.text('#tab-dedup')).indexOf('keep.txt') >= 0, '去重结果应显示重复组');
+    const beforeHl = state.dedupBodies.length;
     await page.click('[data-action="dedup-hardlink"]');
     await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink confirm modal');
     assert((await page.text('#modalTitle')).indexOf('硬链接合并') >= 0, '硬链接确认弹窗标题');
     assert((await page.text('#modalBody')).indexOf(dupDel) >= 0, '硬链接确认弹窗应列出待合并的文件路径（v0.18）：' + (await page.text('#modalBody')).slice(0, 200));
+    {
+      const pvBody = state.dedupBodies.slice(beforeHl)[0];
+      assert(pvBody && pvBody.hardlink === true && pvBody.dryRun === true && !pvBody.planId,
+        'R1 硬链接必须先 dry-run 预览（拿 planId）：' + JSON.stringify(pvBody));
+    }
     await page.click('#modalCancel');
     await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink modal closed');
+    // R1（v0.40.0）：确认后带预览签发的 planId 执行
+    const beforeHl2 = state.dedupBodies.length;
+    await page.click('[data-action="dedup-hardlink"]');
+    await page.waitFor('!document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink confirm modal 2');
+    await page.click('#modalOk');
+    await page.waitFor('document.getElementById("modalWrap").classList.contains("hidden")', 5000, 'hardlink modal closed 2');
+    await sleep(150);
+    {
+      const hlBodies = state.dedupBodies.slice(beforeHl2);
+      assert(hlBodies.length === 2 && hlBodies[0].dryRun === true && hlBodies[1].dryRun === false && hlBodies[1].planId === 'pv-dhl-1',
+        'R1 硬链接执行必须带预览 planId：' + JSON.stringify(hlBodies));
+    }
 
     // ---- 6b. R1：硬链接回滚先预览（planId）再确认执行 ----
     {
