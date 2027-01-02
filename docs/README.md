@@ -23,6 +23,7 @@
 | [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md) | 真实 Windows 环境验证清单（本机已实测项 + 待管理员/VM 项） | 每次发布前执行并保留证据 |
 | [REMEDIATION-2026-12-29.md](REMEDIATION-2026-12-29.md) | 2026-12-29 复盘整改实施记录（A/B/C/F1 修复、行为测试、注入验证与未证事项） | 整改实施完成后更新；对应复盘 §5–8 |
 | [REMEDIATION-2026-12-31.md](REMEDIATION-2026-12-31.md) | 2026-12-31 复盘整改实施记录（v0.24–v0.31 / R1–R9：预览绑定、收据语义、GUI 快扫、文案、测试加固、1M 基准、UNC、架构收敛） | 整改实施完成后更新；对应 2026-12-31 复盘 R1–R12 |
+| [REMEDIATION-2027-01-02.md](REMEDIATION-2027-01-02.md) | 2027-01-02 续推实施记录（v0.32–v0.34：M5 只读能力分级、statefile 瞬时 EPERM 加固、R11 规则注释） | 整改实施完成后更新；对应 2026-12-31 复盘 M5/R11 与 CI 偶发 |
 | [../SECURITY.md](../SECURITY.md) | 安全漏洞的私下报告渠道与披露政策 | 渠道变化时更新 |
 
 ## 快照（当时事实，不代表现状）

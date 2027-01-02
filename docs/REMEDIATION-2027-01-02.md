@@ -1,0 +1,64 @@
+# 2027-01-02 续推整改实施记录（v0.32–v0.34 / M5、statefile EPERM、R11）
+
+> 文档状态：现行 ｜ 最后校验 2027-01-02
+>
+> 依据：[COMPREHENSIVE-REVIEW-2026-12-31.md](COMPREHENSIVE-REVIEW-2026-12-31.md) 的 M5（名义与只读能力分级）、R11（已知取舍注释），
+> 以及推送后 CI 暴露的 `test/statefile.js` 并发子进程瞬时 `EPERM`；基线 `b72b8e0`。
+> 本记录只登记本轮实际实施的代码/测试/文档与注入证据；不 push、不 tag、不发布、不审批；不操作真实用户数据。
+> 版本号沿用内部迭代先例（v0.32.0–v0.34.0，合并入 v0.12.0 pending 候选，不改 `lib/version.js`/package 版本）。
+
+## 1. 结论（先行）
+
+| 编号 | 主题 | 状态 | 内部迭代 | 提交（fix + 记录） |
+|---|---|---|---|---|
+| M5 | 名义与只读能力分级（`unused-programs` risk=unknown、`schedule` 系统变更提示、MCP 描述/注解、矩阵/README） | 已实现 + 4 组注入 | v0.32.0 | `5230198` + `713a406` |
+| — | statefile 锁/原子写瞬时 EPERM 加固 + 测试可诊断性 | 已实现 + 3 组注入 | v0.33.0 | `b205349` + `6c3a829` |
+| R11 | 备份树保守否决 / 只读目录空目录窄缝注释 | 已注释（不改行为） | v0.34.0 | 见 §2 v0.34.0 |
+| R12 | 沙箱后 C 盘可用 15.86→14.32 GB 未解释 | 未做（需真机） | — | — |
+
+**未验证（需真人/外部）**：R12 真机 `drives`/`dir` 对照；真机只读 `duplicates`/`stale-large`/`old-files` 建议与 `oddities` 性能；
+GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；新候选的主机/Sandbox 真机复验；发布审批/tag/Release/npm/WinGet（均待人工）。
+
+## 2. 逐版变更摘要
+
+### v0.32.0 · M5 名义与只读能力分级（`5230198`）
+- `lib/programs.js`：`unused-programs` 只读建议 `risk: 'low'` → `'unknown'`，note 写明「使用情况未知（仅提示，不代表低风险）」；`action:'review'` 不变。
+- GUI：`gui/web/view-schedule.js` 新增常驻提示 `#schedNotice`（`sched.notice`：仅扫描+报告、不清理；新增/删除会注册/删除 Windows 计划任务）；`gui/web/core.js` 增 zh/en 键。
+- CLI：`bin/disk-clean.js` 的 `schedule` 帮助补「add/remove 会注册/删除 Windows 计划任务」；`lib/i18n.js` 同步英文。
+- MCP：`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」并列出只读建议（久未使用的程序、手动处理清单）；`test/mcp-protocol.js` 显式断言 `disk_similar_images`/`disk_oddities` 的 `readOnlyHint:true && destructiveHint:false`。
+- 文档：`docs/CAPABILITY-MATRIX.md` 新增 `unused-programs` 只读建议行、schedule 行补「仅扫描+报告，不清理；注册/删除 Windows 计划任务」、新增 M5 只读/建议/系统变更口径段；`README.md`/`README.zh-CN.md` 同步。
+- 测试：`test/programs-usage.js`（risk=unknown + execSummary）、`test/gui-e2e.js`（摘要风险列含「未知/unknown」、计划任务页提示可见）、`test/cli-i18n.js`（中英 schedule 帮助）、`test/docs-consistency.js`（矩阵 M5 口径）、`test/mcp-protocol.js`。
+- 注入验证（4 组，均红→恢复绿）：① risk 改回 `low` → programs-usage；② 去掉 GUI 计划任务提示 → gui-e2e；③ 帮助去掉计划任务说明 → cli-i18n；④ `disk_scan` 描述改回「不修改任何文件」→ mcp-protocol。
+
+### v0.33.0 · statefile 锁瞬时 EPERM 加固（`b205349`）
+- 根因：`tryAcquire` 只把 `EEXIST` 当锁竞争；Windows delete-pending / 共享冲突 / 扫描占用下 `openSync(lockFile,'wx')` 返回的瞬时 `EPERM/EACCES/EBUSY` 直接抛出 → `mutateJsonSync` 返回 `code:'EPERM'`（CI `compat (20)` 并发自增子进程偶发失败）。
+- `lib/statefile.js`：
+  - `tryAcquire`：瞬时 `EPERM/EACCES/EBUSY` 视为锁竞争返回 `null`，由 `acquireSync` 按 `retryMs` 重试到 `timeoutMs`（持续错误最终 `LOCK_TIMEOUT`）；open 成功但写入阶段瞬时失败时清理自造锁文件。
+  - 新增 `isTransientFsError` / `retryTransientSync`：`releaseLock` 的 `unlink`、`atomicWriteFileSync` 临时文件 `open/write/close` 与失败清理 `unlink`、`runMutation` DELETE `unlink`、`appendLineLocked` `appendFileSync` 做有限次短退避重试（`ENOENT` 幂等保持）。
+  - `atomicWriteFileSync` 失败返回保留 `code`。
+- 测试：`test/statefile.js` 新增 4b 确定性注入（`open(.lock,'wx')`/`unlink(.lock)`/`rename` 第一次 EPERM → 成功；持续 EPERM → `LOCK_TIMEOUT`；原子写失败保留 `EACCES`）；`runWorker` 真正使用 `opts.timeoutMs` 并监听 `error`；`test/_statefile-worker.js` 失败输出 `{code,error}`；`rmQuiet` 带 `maxRetries/retryDelay`。
+- 注入验证（3 组，均红→恢复绿）：① 瞬时 EPERM 改回 `throw`；② `releaseLock` 去重试；③ 原子写失败丢 `code`。
+
+### v0.34.0 · R11 已知取舍注释
+- `lib/rules.js`：`isBackupTreePath` 注释写明备份树保守否决的取舍（整段目录名匹配、宁漏不误伤）；`readonlyInfoForPath` 注释写明只读清单根目录本身若为空会进入 `empty-dirs` 样本的窄缝（`isFile === false` 只查祖先、不查目录自身；空目录无数据，属不扩大只读否决的保守取舍）。**不改任何行为**。
+- 文档：本文件 + `docs/README.md` 现行表登记 + `CHANGELOG.md` v0.34.0 节。
+
+## 3. 最终验证（本机）
+
+| 命令 | 结果 |
+|---|---|
+| `npm run check` | PASS（144 文件） |
+| `node test/all.js` | **59/59 passed**（56 套件 + 3 T1 自检） |
+| `npm run coverage:check` | PASS：**85.52% 行 / 87.09% 函数**（1133/1301）；每文件 ≥25%；关键模块达标 |
+| `node test/docs-consistency.js` | PASS（56 套件 / 17 MCP 工具 / 16 受保护段 / 18 命令 / 11 配置项 0 死配置） |
+| `node test/repo-refs.js` | PASS |
+| `node test/capability-matrix.js` | PASS（32 条能力双向核对；0 处已知不一致） |
+
+注入验证合计：**7 组旧行为注入均变红、恢复后绿**（v0.32.0 4 组 + v0.33.0 3 组）。
+
+## 4. 未证事项与剩余风险
+
+- **需真人/外部**：R12 真机 `drives`/`dir` 对照；真机只读 `duplicates`/`stale-large`/`old-files` 与 `oddities` 性能；GUI 高 DPI/200%/读屏；长写关窗 >60s；新候选的 Sandbox/主机复验。
+- **未做**：R10 分发/签名/采用数据（外部约束）；发布审批/tag/Release/npm/WinGet（人工）。
+- **推送状态**：本轮全部为本地提交（`b72b8e0..HEAD`）；未 push（AGENTS.md：push 需确认）。
+- **候选制品**：见 §5（收尾重建记录）。
