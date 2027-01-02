@@ -37,7 +37,7 @@
 - **GUI 快扫与无报告清理中心**：首页新增快扫开关（`/api/scan` 透传 `quick:true`，仅单根）；无报告启动展示清理中心（回收站清空仍可用）。
 - **文案诚实化与只读分级**：`unused-programs` 风险改为 `unknown`（仅提示）；计划任务页明示仅扫描+报告并注册/删除 Windows 计划任务；`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」；`disk_similar_images`/`disk_oddities` 只读注解显式断言。
 - **UNC 根与架构收敛**：扫描根保留 `\\server\share` 前缀；审计写入 `escapedWhitelist`；`lib/ps.js` 统一 PowerShell 执行；`clean.resultReceipt`；`guard.normKey`。
-- **测试与证据**：56 套件 + 3 项 T1 自检（59/59），85.47% 行 / 87.01% 函数；33 组注入验证；100 万级合成基准记录（`docs/BENCHMARKS.md` §2.5）。
+- **测试与证据**：57 套件 + 3 项 T1 自检（60/60），86.76% 行 / 88.12% 函数；38 组注入验证；100 万级合成基准记录（`docs/BENCHMARKS.md` §2.5）。
 - **17 个 MCP 工具**（与 v0.11.0 相同）：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`。
 
 > 从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 **v0.12.0**（tag `v0.12.0`，2027-01-02 发布）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)。
@@ -405,7 +405,7 @@ organize-plan.json     # 最近一次计划
 
 ```powershell
 npm run check     # 所有模块语法检查
-npm test          # 全量测试（56 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
+npm test          # 全量测试（57 个套件，含 MCP 协议 / 规则完整性 / 安全闸门 / 文档一致性 / 真实浏览器 E2E）
 npm run mcp       # 本地起一个 MCP server
 node scripts/analyze-report.js report.json   # 只读分析报告：「其他」占比、未分类 Top、建议规则
 powershell -File scripts\build-sea.ps1   # 构建 exe + sha256（含构建指纹）

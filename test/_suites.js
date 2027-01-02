@@ -63,4 +63,5 @@ module.exports = [
   'remediation-d.js',
   'remediation-e.js',
   'remediation-f.js',
+  'mcp-dialog-bench.js',
 ];

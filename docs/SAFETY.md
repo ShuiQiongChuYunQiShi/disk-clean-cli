@@ -142,7 +142,7 @@
 
 ## 如何验证
 
-- 全量：`npm run check`、`node test/all.js`（59/59 = 56 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
+- 全量：`npm run check`、`node test/all.js`（60/60 = 57 套件 + 3 项 T1/状态目录自检）、`npm run coverage:check`
   （阈值与关键模块见 [COVERAGE-BASELINE.md](COVERAGE-BASELINE.md)）。
 - 分支级：见 [BRANCH-MATRIX.md](BRANCH-MATRIX.md)（关键模块的决策分支 → 触发测试 → 注入验证记录）。
 - 真实环境：`docs/REAL-ENVIRONMENT-CHECKLIST.md`（Windows Sandbox 实测记录；高 DPI/读屏仍需真人）。

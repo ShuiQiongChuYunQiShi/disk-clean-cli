@@ -65,6 +65,8 @@
 > MFT 派生扫描（mftscan / quota / scan 的概览）默认使用 USN 日志驱动的增量缓存，`--refresh`（MCP `refresh:true`、GUI「忽略缓存」勾选）强制全量重读；缓存不参与 walk 与任何清理决策。
 >
 > **只读/建议/系统变更口径（M5，v0.32.0）**：`similar`、`oddities` 是只读检测（不删除、不移动任何文件）；`unused-programs` 与 `manual-cleanup` 是 `scan` 报告里的只读建议（仅提示、不自动执行，`unused-programs` 的 `risk` 为 `unknown` 而非 `low`）；`schedule` **不是**只读能力——`add` 直接注册 Windows 计划任务、`remove` 默认预览（`--yes` 才删除），任务本身只做扫描+报告、不做清理。
+>
+> **占用解释 vs 可释放量口径（v0.35.0）**：`disk_explain_usage` 的占用解释字段（`totalBytes` / `categories` / `junk` / `uncategorizedTop`）与可释放量分层 `reclaim` 分开：`clean`（junk-temp/empty-dirs/duplicates/stale-large/old-files，计入 `cleanTotal`）、`irreversible`（清空回收站，单列不计入）、`organize`（整理移动，不删除）、`review`（unused-programs/manual-cleanup/created-old 等只读提示，不计入可清理量）。`junkTotal` 是报告 junk 段（垃圾匹配）的字节和（含回收站/Windows.old/扩展名垃圾等），**不等于安全可清理量**（`junkTotalNote` 明示）。`estBytes` 是建议级估算（未按本批过滤），执行前用 `disk_clean` dry-run 看过滤后逻辑量；真正释放看执行后 `space.deltaBytes`（移入回收站不立即释放）。固定对话基准见 `docs/BENCHMARKS.md` §1.4（`scripts/mcp-dialog-bench.js`，18 组，只读）。
 
 ## 2. 为什么有些格子是空的（有理由的差异，不是欠债）
 

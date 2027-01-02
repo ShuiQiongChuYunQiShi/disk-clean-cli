@@ -41,6 +41,30 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 3. 记录工具名+版本、命令行、耗时、峰值内存（若有）、文件/字节计数口径；
 4. 在下方表格追加一行，并注明“不可直接横比”的差异（MFT 覆盖、跳过系统目录、是否统计硬链接等）。
 
+### 1.4 MCP 固定对话基准（v0.35.0，只读口径基准）
+
+```powershell
+node scripts/mcp-dialog-bench.js --json --out logs/mcp-dialog-bench.json
+node scripts/mcp-dialog-bench.js --only g11,g18   # 只跑指定组（夹具报告组，快速）
+```
+
+- **18 组固定对话「占用解释 → 可释放量」**：合成树 + 隔离 HOME + 调低 thresholds；只调只读/预览工具
+  （`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_clean` dry-run），**不执行 confirm**、
+  不删除/移动任何文件；合成树建在仓库内 `.dsk-dialog-*`（避免落在 `...\Temp\` 被 junk 规则吞掉）并自清理。
+- **口径（基准逐组锁定）**：
+  - 占用解释（`totalBytes` / `categories` / `junk` / `uncategorizedTop`）与可释放量（`reclaim` 分层）分开：
+    `clean`（可走 `disk_clean` 的建议：junk-temp/empty-dirs/duplicates/stale-large/old-files）计入 `cleanTotal`；
+    `irreversible`（清空回收站）单列且不计入；`organize` 是移动不删除；`review`
+    （unused-programs/manual-cleanup/created-old 等只读提示）不计入可清理量。
+  - `junkTotal` 是报告 junk 段（垃圾匹配）的字节和，含回收站/Windows.old/扩展名垃圾等，
+    **不等于安全可清理量**（`junkTotalNote` 明示）。
+  - 三层数字不等价：建议级 `estBytes`（未经本批过滤）→ `disk_clean` dry-run `estBytes`
+    （白名单/安全过滤后的本批逻辑量）→ 执行后 `space.deltaBytes`（卷可用空间前后差；移入回收站不立即释放）。
+    基准逐组对照前两层；不执行 confirm。
+  - `stale-large` >50 项时：建议 `estBytes` 是全量、`items` 只列前 50；dry-run 默认只取前 50 项（基准记录该差异）。
+  - 拒绝/未知：无报告、总大小为 0、非法 section、无 token 执行、篡改 paths 均被拒并给出下一步；拒绝后可重新 dry-run。
+- **不是计时门禁**：只看口径与计数（耗时仅记录）；跨机/跨数据集不可直接比较耗时。
+
 ## 2. 参考数据（仅留档，不是门槛）
 
 ### 2.1 合成数据集快照（2026-12-26，R5 基线）
@@ -111,8 +135,18 @@ node scripts/bench-scan.js D:\ --json --out logs/bench-d.json
 - 说明：`oddities` 自 v0.12.0 起有默认 `maxMs=30000` 时间预算，100 万文件时 30s 内只检查约 15% 文件并明确标 `truncated`（有界抽样而非全量）；`walk` 峰值 RSS ~170 MB 表明引擎在 100 万文件下内存有界。数据来自合成树（每目录 100 文件），不代表真实卷或目录深度分布；跨机/跨数据集不可直接比较。
 - 对照（同日 50k 试跑，仅用于估算）：`--files 50000 --dirs 500`：生成 15,519 ms / walk 12,657 ms / dedup 1,839 ms / oddities 4,749 ms（truncated）/ walk 峰值 RSS 173.8 MB。
 
+### 2.6 MCP 固定对话基准快照（2027-01-02，v0.35.0）
+
+- 环境：同 §2.1（13th Gen Intel Core i7-13700K；Windows x64；Node v22.21.1；disk-clean 0.12.0 源码形态）。
+- 命令：`node scripts/mcp-dialog-bench.js --json --out <temp>`（18 组，约 20 秒）。
+- 结果：**18/18 passed**；覆盖口径见 §1.4（junkTotal ≠ 可清理量、reclaim 分层、建议级 estBytes vs dry-run、
+  review 不计入 cleanTotal、OneDrive/只读保留排除、quick 范围、无报告/零字节/无 token/篡改被拒且可重试）。
+- 说明：合成树（每文件 10 B–8 KB；thresholds 调低：stale 30 天/100 B、old 10 天/50 B、dup 1 B），
+  不代表真实盘；耗时受机器影响，不是门禁。
+
 ## 3. 与安全/发布的关系
 
 - 基准脚本不参与清理/整理决策，只读；输出文件写 `logs/`（git 忽略）或用户指定 `--out`。
 - 自动化测试 `test/bench-scan.js` 只断言合成数据集下 walk/dedup/oddities 的**计数一致**与 `--json/--out` 可用，不设耗时阈值。
+- 自动化测试 `test/mcp-dialog-bench.js` 断言 18 组固定对话的**口径与计数一致**（只读、不执行 confirm），不设耗时阈值。
 - 真实 MFT/回收站/安装器等结果另见 `docs/REAL-ENVIRONMENT-CHECKLIST.md` 与 CHANGELOG 中对应版本的实测记录。

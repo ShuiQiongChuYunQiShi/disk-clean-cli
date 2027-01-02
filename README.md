@@ -38,7 +38,7 @@
 - **GUI quick scan & no-report clean center:** home quick-scan toggle (`/api/scan` passes `quick:true`, single root only); with no report the clean center is shown (recycle-bin empty still available).
 - **Honest copy & read-only grading:** `unused-programs` risk is `unknown` (advisory only); the schedule page states it scans/reports only and registers/removes a Windows scheduled task; `disk_scan` description says it does not modify user files (writes report/cache); `disk_similar_images`/`disk_oddities` read-only hints asserted.
 - **UNC roots & architecture:** `\\server\share` prefix preserved in scan-root paths; `escapedWhitelist` recorded in audit; `lib/ps.js` unified PowerShell runner; `clean.resultReceipt`; `guard.normKey`.
-- **Tests & evidence:** 56 suites (+ 3 T1 checks, 59/59), 85.47% lines / 87.01% functions; 33 injection verifications; 1M synthetic benchmark recorded (`docs/BENCHMARKS.md` §2.5).
+- **Tests & evidence:** 57 suites (+ 3 T1 checks, 60/60), 86.76% lines / 88.12% functions; 38 injection verifications; 1M synthetic benchmark recorded (`docs/BENCHMARKS.md` §2.5).
 - **17 MCP tools** (unchanged set): `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`.
 
 > Download **v0.12.0** (tag `v0.12.0`, released 2027-01-02) from the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page; the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md).
@@ -404,7 +404,7 @@ See [docs/demo-report.md](docs/demo-report.md) for a full Markdown report sample
 
 ```powershell
 npm run check     # syntax check all modules
-npm test          # full suite (56 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
+npm test          # full suite (57 suites, incl. MCP protocol + rules integrity + safety gates + docs consistency + browser E2E)
 npm run mcp       # start an MCP server locally
 node scripts/analyze-report.js report.json   # read-only: "Other" share, uncategorized top, rule suggestions
 powershell -File scripts\build-sea.ps1   # build exe + sha256 (adds the build fingerprint)
