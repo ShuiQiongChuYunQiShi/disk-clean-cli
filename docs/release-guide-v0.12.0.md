@@ -7,24 +7,27 @@
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
-> 生成时间：2027-01-02T05:26:12.787Z
+> 生成时间：2027-01-02T05:33:35.123Z
 
 ## 一、本次上线内容
 
-- 区间：`v0.11.0..HEAD`（previous tag），共 119 个提交
-- 生成基线：`bc30bd3`
-- 净变更：17654 行（+18941 / -1287），变更级别 **L**
+- 区间：`v0.11.0..HEAD`（previous tag），共 122 个提交
+- 生成基线：`dd6c31a`
+- 净变更：17718 行（+19006 / -1288），变更级别 **L**
 - 产品代码（bin/lib/gui）净变更：5120 行
 - 变更级别要求的验证深度：dev verify + GUI 重建 + 安装器静默安装 + 人工界面验收 + 审批
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | feat | 14 | 新能力 |
-| fix | 22 | 缺陷修复 |
-| 其他 | 83 | 文档/测试/构建等 |
+| fix | 23 | 缺陷修复 |
+| 其他 | 85 | 文档/测试/构建等 |
 
 ### 提交明细
 
+- `dd6c31a` docs(changelog): record v0.12.0 dev verify fix (2be87a6)
+- `2be87a6` fix(dev): keep exe e2e tree outside TEMP so mcp-e2e negative cases stay meaningful
+- `fc71be8` docs(release-guide): add pending status header for v0.12.0
 - `bc30bd3` docs(release): prepare v0.12.0 notes and changelog merge
 - `5f7db84` docs(review): add 2027-01-02 self-review snapshot (release readiness and process retro)
 - `2277322` docs(remediation): record final rebuilt candidate (454008b) hashes and verification
@@ -151,7 +154,7 @@
 |---|---|---|
 | `node scripts/dev.js verify` | ☐ | 输出粘贴处（发布准备执行后回填） |
 | `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 2027-01-02 更新：补 v0.24–v0.34、质量数字（59/59、85.47%/87.01%）与已知限制 |
-| `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0]` 已合并 v0.12.0–v0.34.0 内部迭代与候选重建记录 |
+| `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0]` 已合并 v0.12.0–v0.34.0 内部迭代、候选重建与发布验证链修复 |
 | CI 最新 run 绿 | ☐ | run 链接（发布准备提交推送后回填） |
 
 ## 三、上线前准备清单
