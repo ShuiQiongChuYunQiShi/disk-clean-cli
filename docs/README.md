@@ -41,7 +41,8 @@
 | [COMPREHENSIVE-REVIEW-2026-12-27.md](COMPREHENSIVE-REVIEW-2026-12-27.md) | 2026-12-27 综合复盘、健康度审计与未来战略规划（30 提交、六维审计、历史闭环验收、P1 缺陷与路线图） | 快照；基线 `337bfc2`（v0.12–v0.15 未发布） |
 | [COMPREHENSIVE-REVIEW-2026-12-29.md](COMPREHENSIVE-REVIEW-2026-12-29.md) | 2026-12-29 综合复盘、候选版验证与四周计划（只读保护、预览授权、清理收据） | 快照；基线 `98832ed`（v0.12.0 本地候选） |
 | [COMPREHENSIVE-REVIEW-2026-12-29-2.md](COMPREHENSIVE-REVIEW-2026-12-29-2.md) | 2026-12-29 第二次综合复盘（保留子树、确认后变化、计量反例与同提交 CI 复核） | 快照；基线 `98832ed`，含四周取舍与交付判断 |
-| [COMPREHENSIVE-REVIEW-2026-12-31.md](COMPREHENSIVE-REVIEW-2026-12-31.md) | 2026-12-31 综合复盘：A–G 承诺验收（A/B/C/D/E/F 落地、G 未做）、30 提交复盘、残留 R1–R12、路线与验证证据 | 最新快照；基线 `40ec815`（v0.12.0 本地候选，pending） |
+| [COMPREHENSIVE-REVIEW-2026-12-31.md](COMPREHENSIVE-REVIEW-2026-12-31.md) | 2026-12-31 综合复盘：A–G 承诺验收（A/B/C/D/E/F 落地、G 未做）、30 提交复盘、残留 R1–R12、路线与验证证据 | 快照；基线 `40ec815`（v0.12.0 本地候选，pending） |
+| [SELF-REVIEW-2027-01-02.md](SELF-REVIEW-2027-01-02.md) | 2027-01-02 自我复盘：v0.24–v0.34 闭环验收、33 组注入、发布准备度（guide 过期 / notes 缺口 / NPM_TOKEN）与流程自评 | 最新快照；基线 `40ec815`→`2277322`（候选 `454008b`，待发布） |
 
 ## 历史 / 归档（记录当时，不代表现状）
 
