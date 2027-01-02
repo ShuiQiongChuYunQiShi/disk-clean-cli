@@ -13,6 +13,14 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.33.0 状态文件锁瞬时 EPERM 加固（`b205349`）
+
+#### Fixed
+- **锁获取瞬时占用**：`lib/statefile.js` `tryAcquire` 对 `openSync(lockFile,'wx')` 的 `EPERM/EACCES/EBUSY`（Windows delete-pending / 共享冲突 / 杀毒扫描占用）不再直接抛出，而是视为瞬时锁竞争，由 `acquireSync` 按 `retryMs` 重试到 `timeoutMs`（持续错误最终 `LOCK_TIMEOUT`）；open 成功但写入阶段瞬时失败时清理自造锁文件。修复 CI `compat (20)` 出现的 `statefile.js` 并发自增子进程 `EPERM`。
+- **释放/原子写/删除/追加重试**：`releaseLock` 的 `unlink`、`atomicWriteFileSync` 的临时文件 `open/write/close` 与失败清理 `unlink`、`runMutation` 的 DELETE `unlink`、`appendLineLocked` 的 `appendFileSync` 对 `EPERM/EACCES/EBUSY` 做有限次短退避重试（`ENOENT` 幂等保持）；`atomicWriteFileSync` 失败返回保留 `code`。
+- **测试可诊断性**：`test/statefile.js` 新增 4b 确定性注入（`open(.lock,'wx')`/`unlink(.lock)`/`rename` 第一次 EPERM → 成功；持续 EPERM → `LOCK_TIMEOUT`；原子写失败保留 `EACCES`）；`runWorker` 真正使用 `opts.timeoutMs`（超时 kill）并监听 `error`；`test/_statefile-worker.js` 失败输出 `{code,error}`；`rmQuiet` 带 `maxRetries/retryDelay`。
+- **注入验证（v0.33.0）**：3 组旧行为注入均变红、恢复后绿——① 瞬时 EPERM 改回 throw；② releaseLock 去重试；③ 原子写失败丢 `code`。
+
 ### 2027-01-02 v0.32.0 名义与只读能力分级（M5，`5230198`）
 
 #### Changed / Fixed
