@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.36.0 流程改进：双宿主检查 / flaky 登记 / 发布指南同步 / 候选重建规则（`c3b3166`）
+
+#### Added
+- **双宿主检查**：`scripts/host-check.js`（宿主敏感套件 `remediation-f`/`engine-smoke`/`statefile`/`cli-and-config`/`release-env`/`quick-scan`/`mcp-protocol` 在「直接宿主（Git Bash）」与「PowerShell 宿主（绝对路径 powershell.exe）」各跑一次；`--json/--suites/--timeout`；找不到 powershell.exe 或套件失败/不存在必须非 0，不静默跳过）。`scripts/dev.js` 新增 `host-check` 子命令 + `verify` 新步骤「双宿主检查（宿主敏感套件 · PowerShell 宿主）」；`test/host-check.js` 套件注册（57→58 套件，60/60→61/61）。
+- **flaky 登记**：`docs/MAINTENANCE.md` 新增「## 已知 flaky 登记」（规则：出现即登记、不靠重跑掩盖、修复配确定性注入、已修复保留记录；初始三条：statefile 并发 EPERM v0.33.0、remediation-f SID 宿主依赖 `7f55e94`、task-runner TTL 偶发一次待观察）。
+- **发布文档随整改同步**：`docs/MAINTENANCE.md` 周期表新增「每个内部迭代（fix/feat）后跑 `node scripts/dev.js doctor` 看「发布指南新鲜度」」；`AGENTS.md` 工作规则同步。
+- **候选重建规则**：`docs/RELEASE-PLAYBOOK.md` §4.6（所有准备/整改提交完成后在最终 HEAD 只重建一次；候选哈希不写进发布前提交——`RELEASE-STATUS.json` 由 `publish-release.ps1` 回写、CHECKLIST 放发布后回填；重建后 HEAD 再前进必须重建；记录 v0.12.0 前 4 次重建教训）；§4.5 清单 + §4.4 CI 铁律（本地双宿主检查）+ `docs/MAINTENANCE.md` + `AGENTS.md` 同步。
+- **文档**：`docs/COVERAGE-BASELINE.md` v0.36.0 校准行；README 质量数字（58 套件 + 3 T1 = 61/61，86.78% 行 / 88.21% 函数，40 组注入）。
+
+#### Tests / Injections
+- **注入验证（2 组，均红→恢复绿）**：① host-check 跳过 PowerShell 宿主（假绿）；② flaky 登记节缺失（`## 已知 flaky 登记` 被改）→ `test/host-check.js` 红。
+
 ### 2027-01-02 v0.35.0 MCP 固定对话基准与 disk_explain_usage 口径收口（`bf44f67`）
 
 #### Added

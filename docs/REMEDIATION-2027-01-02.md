@@ -101,3 +101,13 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **注入验证（5 组，均红→恢复绿）**：review 计入 cleanTotal / junkTotal 当 cleanTotal（g02）/ dry-run estBytes 口径改错 / reclaim.note 口径缺失 / catDirHint 去掉 `'游戏资产'` 键（静态锁）。
 - **备注**：全量首跑 `task-runner.js`「TTL 持久化任务应完成」偶发失败一次（单独重跑与全量重跑通过）——按 v0.36.0 flaky 登记规则记录（见 `docs/MAINTENANCE.md` 已知 flaky 登记）。
 - **提交**：`feat(mcp): add fixed dialog benchmark and reclaim buckets to disk_explain_usage`（`bf44f67`）+ 本记录提交。
+
+## 9. B 阶段代码侧（2027-01-02）：v0.36.0 流程改进
+
+- **双宿主检查**：`scripts/host-check.js`（7 个宿主敏感套件 × direct + PowerShell 两宿主；约 60s；`--json/--suites/--timeout`；找不到 powershell.exe 显式失败）；`scripts/dev.js` 新增 `host-check` 子命令 + `verify` 第 2b 步；`test/host-check.js` 套件（58 套件）。实测 7/7 套件双宿主通过。
+- **flaky 登记**：`docs/MAINTENANCE.md`「## 已知 flaky 登记」+ 规则（3 条初始记录：statefile EPERM v0.33.0、remediation-f SID `7f55e94`、task-runner TTL 偶发观察）。
+- **发布指南同步**：`docs/MAINTENANCE.md` 周期表「每个内部迭代后 doctor 看发布指南新鲜度」+ `AGENTS.md`。
+- **候选重建规则**：`docs/RELEASE-PLAYBOOK.md` §4.6（只重建一次；哈希放发布后回填；HEAD 前进必须重建；v0.12.0 前 4 次循环教训）+ §4.5/§4.4 + `MAINTENANCE`/`AGENTS` 同步。
+- **验证**：`npm run check` PASS；`node test/all.js` **61/61**（58 套件 + 3 T1）；`npm run coverage:check` PASS **86.78% 行 / 88.21% 函数**（1234/1399）；`node scripts/dev.js host-check` 7/7 双宿主通过；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+- **注入验证（2 组，均红→恢复绿）**：host-check 跳过 PowerShell 宿主（假绿）/ flaky 登记节缺失。
+- **提交**：`feat(process): add dual-host check, flaky registry and release process rules`（`c3b3166`）+ 本记录提交。
