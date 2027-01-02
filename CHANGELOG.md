@@ -13,6 +13,16 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.32.0 名义与只读能力分级（M5，`5230198`）
+
+#### Changed / Fixed
+- **`unused-programs` 风险口径**：`lib/programs.js` 只读建议 `risk: 'low'` → `'unknown'`（note 写明「使用情况未知（仅提示，不代表低风险）」）；GUI 可执行摘要显示「未知 / Unknown」而非「低」；`action:'review'` 不变。
+- **`schedule` 非只读明示**：GUI 计划任务页新增常驻提示 `sched.notice`（仅扫描+报告、不清理；新增/删除会注册/删除 Windows 计划任务）；CLI `--help` 中英补「add/remove 会注册/删除 Windows 计划任务」。
+- **MCP 描述与注解**：`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」并列出只读建议（久未使用的程序、手动处理清单）；`test/mcp-protocol.js` 显式断言 `disk_similar_images`/`disk_oddities` 的 `readOnlyHint:true && destructiveHint:false`。
+- **文档**：`docs/CAPABILITY-MATRIX.md` 新增 `unused-programs` 只读建议行、schedule 行补「仅扫描+报告，不清理；注册/删除 Windows 计划任务」、新增 M5 只读/建议/系统变更口径段；README 中英同步。
+- **测试**：`test/programs-usage.js`（risk=unknown + execSummary）、`test/gui-e2e.js`（摘要风险列含「未知/unknown」、计划任务页提示可见）、`test/cli-i18n.js`（中英 schedule 帮助）、`test/docs-consistency.js`（矩阵 M5 口径）、`test/mcp-protocol.js`。
+- **注入验证（v0.32.0）**：4 组旧行为注入均变红、恢复后绿——① risk 改回 `low` → programs-usage 红；② 去掉 GUI 计划任务提示 → gui-e2e 红；③ 帮助去掉计划任务说明 → cli-i18n 红；④ `disk_scan` 描述改回「不修改任何文件」→ mcp-protocol 红。
+
 ### 2027-01-02 v0.12.0 候选重建（`7f55e94`）
 
 #### Changed
