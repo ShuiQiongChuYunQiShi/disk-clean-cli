@@ -13,6 +13,18 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.35.0 MCP 固定对话基准与 disk_explain_usage 口径收口（`bf44f67`）
+
+#### Added
+- **固定对话基准**：`scripts/mcp-dialog-bench.js`（18 组「占用解释 → 可释放量」：合成树 + 隔离 HOME + 调低 thresholds；只调只读/预览工具 `disk_scan`/`disk_report`/`disk_explain_usage`/`disk_clean` dry-run，不执行 confirm、不删/不移文件；`--json/--out/--only`；合成树建在仓库内 `.dsk-dialog-*` 并自清理）。`test/mcp-dialog-bench.js` 套件注册进 `test/_suites.js`（56→57 套件，59/59→60/60）并锁定单源与文档登记。
+- **`disk_explain_usage` 可释放量分层 `reclaim`**：`clean`（junk-temp/empty-dirs/duplicates/stale-large/old-files，计入 `cleanTotal`）/ `irreversible`（清空回收站，单列不计入）/ `organize`（整理移动，不删除）/ `review`（unused-programs/manual-cleanup/created-old 等只读提示，不计入可清理量），单源复用 `lib/report.js` `executiveSummary()`/`actionForType()`；新增 `reclaim.note` 说明建议级 `estBytes`、dry-run 过滤后逻辑量与执行后 `space.deltaBytes` 的区别。
+- **`junkTotal` 口径明示**：`junkTotalNote` 写明 `junkTotal` 是报告 junk 段（垃圾匹配）字节和（含回收站/Windows.old/扩展名垃圾等），不等于安全可清理量；`catDirHint` 补 `'游戏资产'`（扩展名分类）代表路径提示。
+- **文档**：`docs/BENCHMARKS.md` §1.4/§2.6（MCP 固定对话基准）；`docs/CAPABILITY-MATRIX.md` 占用解释 vs 可释放量口径；`docs/COVERAGE-BASELINE.md` 校准行；`README` 质量数字（57 套件 + 3 T1 = 60/60，86.76% 行 / 88.12% 函数，38 组注入）。
+
+#### Tests / Injections
+- 18 组固定对话覆盖：纯 junk-temp；扩展名垃圾（junkTotal ≠ 可清理量）；回收站 irreversible；重复文件；stale-large（estBytes 全量 vs dry-run 前 50 截断）；old-files；空目录；混合树；OneDrive 排除；只读清单（review）；无报告/零字节/非法 section/无 token/篡改被拒且可重试；报告过期 provenance；section 过滤；limit 边界；未分类不计可释放；quick 范围。
+- **注入验证（5 组，均红→恢复绿）**：① review 计入 cleanTotal；② junkTotal 当 cleanTotal（g02）；③ dry-run estBytes 口径改错；④ reclaim.note 口径缺失；⑤ catDirHint 去掉 `'游戏资产'` 键（静态锁）。
+
 ### 2027-01-02 发布审批只走码头审批（本地人工审批停用）
 
 #### Changed

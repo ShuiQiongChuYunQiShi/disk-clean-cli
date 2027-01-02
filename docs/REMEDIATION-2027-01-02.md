@@ -91,3 +91,13 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **改动**：`scripts/approval.js` 停用本地 `request/confirm/list/revoke`（输出已停用并退出 1）、`check` 只接受 `--wharf-approval`；`scripts/publish-release.ps1` 强制 `-ApprovalFile`（未带直接 Fail，提示 `wharf release`）；`wharf.project.json` 移除本地审批命令条目；`scripts/dev.js` release-guide 模板/帮助改码头；`docs/WHARF-APPROVAL.md` 重写、`docs/RELEASE-PLAYBOOK.md`/`AGENTS.md`/`skills/release-sop/SKILL.md`/`docs/README.md` 同步。
 - **测试**：`test/approval-gate.js`（15 项）+ `test/release-gate-args.js`（含无 `-ApprovalFile` 行为断言）；注入 4 组均红→恢复绿；全量 59/59、coverage 达标。
 - **记录**：提交 `refactor(release): make wharf approval the only release approval path`（见 git log）；CHANGELOG `[Unreleased]` 节。
+
+## 8. B 阶段代码侧（2027-01-02）：v0.35.0 MCP 固定对话基准 + disk_explain_usage 口径收口
+
+- **背景**：`docs/SELF-REVIEW-2027-01-02.md` §6 P1「MCP 固定对话基准（10–20 组占用解释 → 可释放量）」；探索发现 `disk_explain_usage` 描述承诺「每类可释放量/风险/动作」但实现 `categories` 只有占用字段，`junkTotal` 是垃圾匹配总量而非安全可清理量，且「可释放量」有 4–5 个不同口径。
+- **产品**：`lib/mcp/tools.js` `disk_explain_usage` 新增 `reclaim` 分层（`clean`/`irreversible`/`organize`/`review`；单源 `lib/report.js` `executiveSummary()`/`actionForType()`）、`reclaim.note`、`junkTotalNote`；`catDirHint` 补 `'游戏资产'`；工具描述与实现对齐；原有字段保留。
+- **基准**：`scripts/mcp-dialog-bench.js`（18 组固定对话，合成树 + 隔离 HOME + 只读，不执行 confirm）+ `test/mcp-dialog-bench.js` 套件（注册 57 套件）。`docs/BENCHMARKS.md` §1.4/§2.6、`docs/CAPABILITY-MATRIX.md` 口径段、`docs/COVERAGE-BASELINE.md` 校准行、README 质量数字同步。
+- **验证**：`npm run check` PASS（146 文件）；`node test/all.js` **60/60**（57 套件 + 3 T1）；`npm run coverage:check` PASS **86.76% 行 / 88.12% 函数**（1224/1389）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+- **注入验证（5 组，均红→恢复绿）**：review 计入 cleanTotal / junkTotal 当 cleanTotal（g02）/ dry-run estBytes 口径改错 / reclaim.note 口径缺失 / catDirHint 去掉 `'游戏资产'` 键（静态锁）。
+- **备注**：全量首跑 `task-runner.js`「TTL 持久化任务应完成」偶发失败一次（单独重跑与全量重跑通过）——按 v0.36.0 flaky 登记规则记录（见 `docs/MAINTENANCE.md` 已知 flaky 登记）。
+- **提交**：`feat(mcp): add fixed dialog benchmark and reclaim buckets to disk_explain_usage`（`bf44f67`）+ 本记录提交。
