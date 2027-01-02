@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2027-01-02 v0.40.0 HTTP 写通道预览绑定补齐：dedup 硬链接与回收站恢复接 planId
+### 2027-01-02 v0.40.0 HTTP 写通道预览绑定补齐：dedup 硬链接与回收站恢复接 planId（`1b0f071`）
 
 #### Changed
 - **`/api/dedup` 硬链接合并两段式**（`lib/serve.js`）：dry-run 预览签发一次性 `planId`（kind `dedup-hardlink`，登记 roots、minBytes 与选中重复组的路径签名 `groupSigs`）；`dryRun:false` 必须带 `planId`，按登记签名匹配当前扫描组执行（忽略 body.groups，组变化即 400）；直发/伪造/复用/过期均 400。

@@ -151,3 +151,13 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **注入验证（4 组，均红→恢复绿）**：① review 计入 cleanTotal；② GUI 表头改回「可释放」；③ manual-cleanup risk 回 low；④ Markdown 表头改回「可释放」。
 - **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.89% 行 / 88.33% 函数（1241/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
 - **提交**：`fix(report): single-source reclaim buckets and label estimates honestly`（`177c955`）+ 本记录提交。
+
+## 14. 综合复盘整改（2027-01-02）：v0.40.0 HTTP 写通道预览绑定补齐（P1，R1 补齐）
+
+- **背景**：综合复盘 P1：`/api/dedup` 硬链接执行与 `/api/recycle/restore` 在 `dryRun:false` 时不要求 `planId`（clean/organize/dedup rollback 已有），与 R1 不变量不一致；GUI 直接发 `dryRun:false`；旧测试把该行为锁成契约。
+- **改动**：`lib/serve.js` `/api/dedup` hardlink dry-run 签发 `planId`（kind `dedup-hardlink`，登记 roots/minBytes/组路径签名 `groupSigs`），执行必须带 `planId` 并按登记签名匹配当前扫描组（忽略 body.groups）；`/api/recycle/restore` dry-run 校验 key 后签发 `planId`（kind `recycle-restore`，登记 keys），执行必须带 `planId` 并按登记 keys 执行。GUI `view-dedup.js`（批量硬链接）与 `home-report.js`（逐组硬链接、回收站恢复）改为预览 → 确认 → 带 `planId` 执行。
+- **测试**：`test/serve-integration.js` 7g/7m/7p（直发/伪造/复用/过期/按登记执行）；`test/remediation-d.js`（HTTP hardlink 与 restore 两段式）；`test/gui-smoke.js` 静态锁；`test/gui-e2e.js`（dedup 硬链接与回收站恢复两段式断言）。
+- **CI 修正**：v0.39.0 的 `test/app-cache-rules.js` Markdown 表头断言假设中文宿主，在 CI 英文宿主（`i18n.detect()→en`）变红；改为接受中/英文并本地以 `DSH_LANG=en` 验证通过。
+- **注入验证（2 组，均红→恢复绿）**：① 跳过 dedup hardlink planId 绑定；② 跳过 recycle restore planId 绑定。
+- **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.96% 行 / 88.40% 函数（1242/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS；`DSH_LANG=en node test/app-cache-rules.js` PASS。
+- **提交**：`fix(serve): bind dedup hardlink and recycle restore to preview planId`（`1b0f071`）+ 本记录提交。
