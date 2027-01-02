@@ -64,4 +64,5 @@ module.exports = [
   'remediation-e.js',
   'remediation-f.js',
   'mcp-dialog-bench.js',
+  'host-check.js',
 ];

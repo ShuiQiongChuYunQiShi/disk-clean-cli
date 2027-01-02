@@ -477,6 +477,18 @@ function verify() {
     return { ok: r.code === 0, detail: m ? m[1] + '/' + m[2] + ' passed' : '见输出' };
   });
 
+  // 2b) 双宿主检查（v0.36.0）：宿主敏感套件在「直接宿主（Git Bash）」与「PowerShell 宿主」各跑一次。
+  //     CI 只在 PowerShell 宿主跑全量；本地 Git Bash 改动 whoami/PATH/TMP 形状的测试时，这一步提前暴露差异。
+  step('双宿主检查（宿主敏感套件 · PowerShell 宿主）', () => {
+    const r = run(process.execPath, [path.join('scripts', 'host-check.js'), '--json'], { timeout: 900000 });
+    let j = null;
+    try { j = JSON.parse(r.out); } catch (e) { j = null; }
+    if (!j) return { ok: false, detail: '输出不可解析：' + String(r.out || '').slice(0, 120) };
+    const bad = (j.results || []).filter(function (x) { return !x.ok; }).map(function (x) { return x.suite; });
+    return { ok: r.code === 0 && !!(j.summary && j.summary.failed === 0),
+      detail: (j.summary ? j.summary.passed + '/' + j.summary.total : '?') + ' 套件 × 2 宿主' + (bad.length ? '；失败：' + bad.join(', ') : '') };
+  });
+
   // 3) .ps1 铁律：全 ASCII + 可解析（铁律 28）
   step('.ps1 全 ASCII + 可解析（铁律 28）', () => {
     const files = [];
@@ -997,10 +1009,19 @@ function credentialsCmd(sub) {
   return 1;
 }
 
+// ---------------------------------------------------------------- host-check（v0.36.0）
+// 宿主敏感套件在「直接宿主（Git Bash）」与「PowerShell 宿主」各跑一次（见 scripts/host-check.js）。
+function hostCheck() {
+  const r = run(process.execPath, [path.join('scripts', 'host-check.js')].concat(process.argv.slice(3)), { timeout: 900000 });
+  process.stdout.write(r.out || '');
+  return r.code;
+}
+
 // ---------------------------------------------------------------- main
 const cmd = process.argv[2];
 if (cmd === 'doctor') process.exit(doctor());
 else if (cmd === 'verify') process.exit(verify());
+else if (cmd === 'host-check') process.exit(hostCheck());
 else if (cmd === 'analyze') process.exit(analyze(argOf('from', null), argOf('to', null), hasFlag('json')));
 else if (cmd === 'changelog') process.exit(changelog(argOf('from', null), argOf('to', null)));
 else if (cmd === 'release-guide') process.exit(releaseGuide(argOf('version', null), argOf('from', null), argOf('to', null), hasFlag('force')));
@@ -1013,7 +1034,8 @@ else {
     '',
     '命令:',
     '  doctor         环境与凭据自检（依赖/工具链/token/代理/状态目录/审批目录/版本一致性）',
-    '  verify         一键验证链（语法 → 测试 → .ps1 ASCII → 版本 → 清单 → 指纹 → exe 端到端）',
+    '  verify         一键验证链（语法 → 测试 → 双宿主 → .ps1 ASCII → 版本 → 清单 → 指纹 → exe 端到端）',
+    '  host-check     宿主敏感套件在 Git Bash + PowerShell 两个宿主各跑一次（--json / --suites a.js,b.js）',
     '  analyze        净变更行数与 S/M/L 分级（--from <ref> --to <ref> --json）',
     '  changelog      从 git log 生成 CHANGELOG 分类骨架（--from <ref> --to <ref>）',
     '  release-guide  生成本次发版指南（--version <v> --from <ref> --force）',

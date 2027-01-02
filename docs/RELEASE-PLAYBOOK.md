@@ -525,6 +525,10 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - **测试清单与隔离（P1-14）**：套件清单来自 `test/_suites.js` 的求值数组（all.js 与 docs-consistency
   共用），不再正则解析源码；每个套件子进程必须写入运行期隔离探针（`test/_probe.js`），all.js 核对
   其 HOME 是临时目录而非真实 HOME。
+- **本地双宿主检查（2027-01-02）**：CI 只在 PowerShell 宿主跑全量；本地（Git Bash）改动涉及 `whoami`/PATH/
+  子进程解析/临时目录形状的测试或代码时，跑 `node scripts/dev.js host-check`（`dev.js verify` 已含该步）——
+  宿主敏感套件在 Git Bash 与 PowerShell 两个宿主各跑一次，套件不存在/失败必须非 0（不静默跳过）。
+  宿主敏感清单见 `scripts/host-check.js`；出现偶发/环境相关失败按 `docs/MAINTENANCE.md`「已知 flaky 登记」处理。
 
 ### 4.5 发布检查清单
 
@@ -542,6 +546,7 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
       wharf 的 `run` 不允许直接调 powershell，所以经 `wharf test --chain release-env`
       （`wharf.project.json` 中的声明）执行。
 - [ ] `node scripts/dev.js verify` 全绿（**跳过项要数清楚，跳过的步骤不算证据**）
+- [ ] 候选重建规则已遵守：所有发布准备/整改提交完成后在最终 HEAD 只重建一次（见 §4.6）
 - [ ] `npm run coverage:check` 通过（阈值与关键模块以 `scripts/coverage.js` 为准：全局阈值、
       每文件底线与 `KEY_FILES` 都在那里，本文件不重复数字；低于阈值先解释再提交）
 - [ ] `git status` 干净、`git log` 与 `ls-remote origin master` 一致
@@ -566,6 +571,19 @@ checksums.txt           （含两项 sha256/size/version/**commit** 行，发布
 - [ ] npm 渠道：发布或明确跳过，并同步 README / RELEASE_NOTES / release-sop（不得两处矛盾）
 - [ ] README（Option A/B/C/D 链接）+ CHANGELOG + ROADMAP 无坏链接（`test/docs-consistency.js`
       守文档计数/索引/发布状态；快照类历史文档只作背景）
+
+### 4.6 候选重建规则（2027-01-02 固化）
+
+v0.12.0 发布前曾出现 4 次候选重建循环（`f21d8c3`→`7f55e94`→`294e52e`→`454008b`）：每次把候选哈希
+记录进 docs 的提交都会让 HEAD 前进一格，而 `fingerprint.js check` 要求 `build-info.commit == HEAD`、
+`publish-release.ps1` 要求 tag commit == HEAD → 又得重建。固化规则：
+
+1. **所有发布准备/整改提交完成之后再重建**（CHANGELOG、RELEASE_NOTES、release-guide 重生成与状态占位、
+   测试/文档全绿；参见 `docs/MAINTENANCE.md` 的「发布指南新鲜度」检查）。
+2. **候选哈希不写进发布前的仓库提交**——`RELEASE-STATUS.json` 由 `publish-release.ps1` 发布成功后回写；
+   `docs/REAL-ENVIRONMENT-CHECKLIST.md` 等的候选记录放到 tag/发布之后回填（或只记在 gitignored 的 `logs/`）。
+3. **重建后 HEAD 再前进就必须重建**（`fingerprint commit == HEAD` 是硬门禁）；发布前冻结提交。
+4. 若确需在发布前记录候选哈希：记录提交后必须重新重建，不要把旧候选当最终候选。
 
 ---
 

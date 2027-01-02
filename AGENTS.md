@@ -23,6 +23,7 @@ npm ci
 npm run check            # 语法门禁（scripts/check-syntax.js）
 node test/all.js         # 全量套件（权威清单）
 npm run coverage:check   # 覆盖率门禁
+node scripts/dev.js host-check  # 宿主敏感套件双宿主检查（Git Bash + PowerShell）
 node scripts/dev.js verify
 node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树）
 ```
@@ -59,6 +60,10 @@ node scripts/mcp-e2e.js  # MCP 端到端（无参数时自动建隔离测试树�
 - **回归测试必须做注入验证**：把 bug 放回去，测试必须变红；只证明"这次绿了"不算数。
 - **发布类改动先在受限环境预演**：至少干净 checkout 下跑测试，并在实际执行环境跑 `publish-release.ps1 <ver> -EnvCheck`。
 - **删除/改名文件后做全仓引用检查**：配置类由 `test/repo-refs.js` 覆盖，文档类由 `test/docs-consistency.js` 覆盖。
+- **宿主敏感测试本地双宿主验证**：改动涉及 whoami/PATH/子进程解析/临时目录形状的测试或代码时，本地跑 `node scripts/dev.js host-check`（Git Bash + PowerShell 两个宿主；`dev.js verify` 已含）。
+- **候选重建只做一次**：发布准备/整改提交全部完成后在最终 HEAD 重建一次；候选哈希放发布后回填（`RELEASE-STATUS.json` 由发布脚本回写），不在发布前反复「重建→记录」。
+- **flaky 出现即登记**：偶发/环境相关失败当轮登记到 `docs/MAINTENANCE.md`「已知 flaky 登记」并配确定性注入，不等再复现、不靠重跑掩盖。
+- **每个内部迭代后查发布指南新鲜度**：`node scripts/dev.js doctor` 的「发布指南新鲜度」若 warn，在整改记录/计划登记，发布准备阶段重生成 release-guide。
 - **提交前**：`npm run check` + `node test/all.js` 全绿。
 
 <!-- WHARF:MEMORY:BEGIN -->
