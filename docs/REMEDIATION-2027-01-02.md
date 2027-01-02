@@ -133,3 +133,12 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **残留（未删除，待用户决定）**：笔记本 `C:\Users\SQCYQS\.disk-clean\readonly-20270102.json`、`readonly-20270102.md`（及 `reports/` 新增归档、`cache/` 可能新增）；既有 `C:\dsk-sbx-20270102` 与任务 `dsk-sbx-20270102`。本机 `logs/laptop-20270102/`（gitignored）。
 - **文档**：`docs/REAL-ENVIRONMENT-CHECKLIST.md` 新增节（完整数字与结论）。
 - **CI 观察**：v0.36 记录提交 `74a2b65` 的 `compat (18.15.0)` 出现 `remediation-d.js` 超时一次（all.js 300s 上限 `spawnSync ETIMEDOUT`；套件已打印 PASS 但子进程未退出；同提交重跑与下一提交 `689a12c` 通过，compat 18.15 耗时约 9.7s）——已登记到 `docs/MAINTENANCE.md`「已知 flaky 登记」（观察，未复现）。
+
+## 12. 综合复盘整改（2027-01-02）：v0.38.0 门面修正（P0 文档一致性）
+
+- **背景**：综合复盘（`docs/COMPREHENSIVE-REVIEW-2027-01-02.md`）P0：README 中英各有两个 v0.12.0 段（旧段仍写「尚未发布 / not released yet」）、质量数字把未发布 v0.35–v0.37 写进已发布段、中文命令表缺 `drives`、竞品表 WizTree quota/SMART 标 ✅ 无仓库内依据。
+- **改动**：`README.md`/`README.zh-CN.md` 合并为唯一 v0.12.0 段（已发布快照 59/59、85.47%/87.01%、33 组注入），新增「未发布（工作树）/ Unreleased (working tree)」段列 v0.35.0–v0.37.0（当前 61/61、58 套件 + 3 T1、86.79%/88.23%、42 组注入）；中文命令表补 `drives`；竞品表 WizTree 两行改 `—` 并加注；`CHANGELOG.md` `[0.12.0]` 节「尚未发布、尚未打 tag」改为已发布事实。
+- **门禁**：`test/docs-consistency.js` 新增 E2（中英命令表命令集合对齐）、E3（已发布版本段唯一 + README 不再出现尚未发布措辞）、E4（WizTree quota/SMART 不得标 ✅）。
+- **注入验证（3 组，均红→恢复绿）**：① 恢复重复 v0.12.0 段 + not released yet；② 删中文 `drives` 行；③ WizTree quota 改回 `✅`。
+- **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.78% 行 / 88.23% 函数（1237/1402）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+- **提交**：`docs(readme): merge duplicate v0.12.0 sections and align release facts`（`341ca59`）+ 本记录提交。
