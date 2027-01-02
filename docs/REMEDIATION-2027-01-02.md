@@ -49,7 +49,7 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 |---|---|
 | `npm run check` | PASS（144 文件） |
 | `node test/all.js` | **59/59 passed**（56 套件 + 3 T1 自检） |
-| `npm run coverage:check` | PASS：**85.52% 行 / 87.09% 函数**（1133/1301）；每文件 ≥25%；关键模块达标 |
+| `npm run coverage:check` | PASS：**85.47% 行 / 87.01% 函数**（1132/1301）；每文件 ≥25%；关键模块达标 |
 | `node test/docs-consistency.js` | PASS（56 套件 / 17 MCP 工具 / 16 受保护段 / 18 命令 / 11 配置项 0 死配置） |
 | `node test/repo-refs.js` | PASS |
 | `node test/capability-matrix.js` | PASS（32 条能力双向核对；0 处已知不一致） |
