@@ -348,9 +348,12 @@ function runCli(args, home) {
     n++;
 
     // ============ v7-7：双份副本必须被识别并上报 ============
+    // v0.37.0（R9）：整理移动执行从 engine-core 拆到 lib/move.js——断言跟随实现位置，
+    // 并确认 engine-core 仍经 runOrganizeMove 调用它（不能两处都删掉）。
     const engSrc = fs.readFileSync(path.join(repo, 'lib', 'engine-core.js'), 'utf8');
-    assert(/duplicated/.test(engSrc) && /已复制但源未删除/.test(engSrc),
-      'v7-7 engine-core 应识别并描述"已复制但源未删除"状态');
+    const moveSrc = fs.readFileSync(path.join(repo, 'lib', 'move.js'), 'utf8');
+    assert(/duplicated/.test(moveSrc) && /已复制但源未删除/.test(moveSrc) && /runOrganizeMove/.test(engSrc),
+      'v7-7 engine-core（经 lib/move.js）应识别并描述"已复制但源未删除"状态');
     const orgSrc = fs.readFileSync(path.join(repo, 'lib', 'organize.js'), 'utf8');
     assert(/duplicatedCount/.test(orgSrc), 'v7-7 organize 应把 duplicated 透传给上层');
     const binSrc = fs.readFileSync(cli, 'utf8');
