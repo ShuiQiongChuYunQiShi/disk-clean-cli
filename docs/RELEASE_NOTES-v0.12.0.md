@@ -1,15 +1,16 @@
 # disk-clean v0.12.0 发布说明
 
-> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2026-12-28
+> 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2027-01-02
 
-> 发布状态：**待发布**（2026-12-28 本地定版准备完成；尚未打 tag、尚未创建 GitHub Release，发布须经人工批准）
-> 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后）；WinGet：0.9.0（pending-pr，分发暂停）
+> 发布状态：**待发布**（2027-01-02 发布准备完成；尚未打 tag、尚未创建 GitHub Release，发布须经人工批准）
+> 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后，本次不发）；WinGet：0.9.0（pending-pr，分发暂停）
 
 ## 一句话
 
-v0.12.0 合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0）：按年龄清理、清理计划与 500 项续跑、
+v0.12.0 合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.34.0）：按年龄清理、清理计划与 500 项续跑、
 程序使用证据（只读）、开发/AI 缓存规则与只读手动处理清单、定向快速垃圾扫描 `--quick`、
-MFT 正确性（USA fixup / ATTRIBUTE_LIST / 边界）与性能优化，以及安全/门禁/文档的系统性收口。
+MFT 正确性（USA fixup / ATTRIBUTE_LIST / 边界）与性能优化、执行边界与收据语义收口（预览绑定/收据/状态锁）、
+GUI 快扫与无报告清理中心、文案诚实化与只读能力分级，以及安全/门禁/测试/文档的系统性收口。
 
 ## 安全与正确性
 
@@ -68,6 +69,25 @@ MFT 正确性（USA fixup / ATTRIBUTE_LIST / 边界）与性能优化，以及�
 - CLI：`clean --continue`、`scan --quick`、`--refresh` 同时刷新程序证据缓存；`duplicates` 建议
   摘要计数/大小修正；英文文案补齐。
 
+## 执行边界、收据与稳定性（v0.24–v0.31 / v0.33）
+
+- **HTTP 写通道预览绑定（v0.24）**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback` 的执行必须回传预览签发的一次性 `planId`（10 分钟 TTL、服务端登记计划）；单请求直发/伪造/复用/过期/预览后候选变化均 400 拒绝；GUI 对应流程改为先预览→确认→带 planId 执行。
+- **收据语义 4 点（v0.25）**：无逐项行不再强标前 N 项成功；`recycledConfirmedBytes` 只计有 `recoveryKey` 的 moved 项，未确认部分单列 `recycledUnverifiedBytes`；`currentUserSid` 失败不缓存（下次重试，whoami 走 `%SystemRoot%\System32\whoami.exe` 绝对路径）；恢复归属只取成功项并排除 `*:\$RECYCLE.BIN` 通配符。
+- **UNC 根与逃生白名单审计（v0.30）**：`splitSegs`/`rootPathOf` 保留 `\\server\share` 前缀；`guard.canonKey` 对 UNC 走词法归一；普通清理审计写入 `escapedWhitelist`。
+- **架构收敛（v0.31）**：新增 `lib/ps.js` 统一 PowerShell 执行（UTF-8 前缀/超时/maxBuffer 归一）；`clean.resultReceipt` 统一三端收据字段；`guard.normKey` 统一路径键。
+- **状态文件锁瞬时 EPERM 加固（v0.33）**：`lib/statefile.js` 对 `open('wx')`/`unlink`/原子写临时文件的瞬时 `EPERM/EACCES/EBUSY`（Windows delete-pending/扫描占用）做有限重试，持续错误到 `timeoutMs` 返回 `LOCK_TIMEOUT`；原子写失败保留错误码。
+
+## GUI 与只读能力分级（v0.26–v0.27 / v0.32）
+
+- **GUI 快扫与无报告清理中心（v0.26）**：首页新增快扫开关（`/api/scan` 透传 `quick:true`，仅单根）；无报告启动时展示清理中心（回收站清空不需要报告，其余清理类型禁用并提示先扫描）。
+- **文案诚实化（v0.27）**：删除首页「微信/QQ 缓存」夸大；`~8x` 改为单机实测口径；风险列与日程视图本地化；`--help` 补退出码语义/`--quick` 单根限制/无报告清空回收站说明。
+- **只读能力分级（v0.32）**：`unused-programs` 只读建议 `risk` 由 `low` 改为 `unknown`（「使用情况未知，仅提示，不代表低风险」）；GUI 计划任务页新增常驻提示（仅扫描+报告、不清理；新增/删除会注册/删除 Windows 计划任务）；`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」并列出只读建议；`disk_similar_images`/`disk_oddities` 只读注解显式断言；能力矩阵补 `unused-programs` 行与 M5 口径。
+
+## 测试与验证补证（v0.28–v0.29）
+
+- **测试加固（v0.28）**：`engine-edge` 链接/长路径失败改显式 SKIP 记录；`mutateWaitStep`/`waitForMutatingDrain` 行为化；GUI `quickScope` 正负例；`remediation-f` MCP/HTTP `recoveryUnverified` 改真实 worker 子进程；`capability-matrix` 提取前剥注释 + 自检。
+- **验证补证（v0.29）**：`waitForMutatingDrain` 行为断言（`-1` 未知不当作归零、超 60s 只告警一次、超时永不 done）；100 万级合成基准（隔离临时 HOME 自清理）：walk 311,239 ms / 1,000,000 文件 / 峰值 RSS 169.9 MB，dedup 123,979 ms，oddities 30s 预算截断（详见 `docs/BENCHMARKS.md` §2.5）。
+
 ## 升级与兼容
 
 - 数据目录 `~/.disk-clean/` 向后兼容。行为变化：垃圾规则更窄（非标准位置的同名目录不再命中）；
@@ -75,17 +95,19 @@ MFT 正确性（USA fixup / ATTRIBUTE_LIST / 边界）与性能优化，以及�
   `uninstall-orphans` 空占位移除；旧 MFT 快照首次回退全量并重建；旧报告无 `pathItems` 时回退旧估算。
 - MCP 工具集不变（17）；破坏性工具仍需 `confirm:true` + dry-run 签发的 `confirmToken`。
 - 无新增运行期依赖（仍只有 `jpeg-js`、`pngjs`）；`engines.node >= 18.15`，CI 兼容矩阵
-  Node 18/20/22（本地实测 18.16.0 / 20.18.0 / 22.21.1 全量 53/53 通过）。
+  Node 18.15 / 20 / 22（compat 矩阵通过；全量 59/59）。
 
 ## 质量
 
-- 50 个测试套件 + 3 项 T1/状态目录自检（53/53）；覆盖率 83.42%（函数 85.08%）；
-  每版注入验证记录见 CHANGELOG 内部迭代条目与 `docs/BRANCH-MATRIX.md`。
+- 56 个测试套件 + 3 项 T1/状态目录自检（59/59）；覆盖率 85.47% 行 / 87.01% 函数（1132/1301）；
+  v0.24–v0.34 共 33 组旧行为注入验证（均变红→恢复绿），记录见 CHANGELOG 内部迭代条目与 `docs/BRANCH-MATRIX.md`。
 
 ## 已知限制 / 未做
 
-- **尚未发布**：本版只完成本地定版准备；push / tag / GitHub Release / npm / WinGet 分发均未执行，
-  须由维护者人工批准并按 [release-guide-v0.12.0.md](release-guide-v0.12.0.md) 操作。
-- npm 渠道仍为 0.7.1、WinGet 清单仍为 0.9.0（分发暂停）。
-- 真实 GitHub runner 上的安装器构建/attest、真实回收站往返步骤与 GUI 高 DPI/读屏真人验收未在
-  本机重跑；`gui-e2e` 依赖本机 Edge/Chrome。
+- **发布状态**：发布准备完成（2027-01-02）；tag / GitHub Release 须由维护者人工批准并按
+  [release-guide-v0.12.0.md](release-guide-v0.12.0.md) 操作；本次仅 GitHub Release（不带 `-PublishNpm`）。
+- npm 渠道仍为 0.7.1（`NPM_TOKEN` 当前失效，本次不发）、WinGet 清单仍为 0.9.0（pending-pr，分发暂停）。
+- 新候选（最终 HEAD 构建）真机/Sandbox 复验状态见 [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md)；
+  长写关窗 >60s、GUI 高 DPI/200%/读屏仍待真人；真机全盘 `duplicates`/`stale-large`/`old-files` 建议、
+  `oddities` 性能、R12（沙箱后 C 盘 1.5GB 变化）未做。
+- 真实 GitHub runner 上的安装器构建/attest 未在本机重跑；`gui-e2e` 依赖本机 Edge/Chrome。

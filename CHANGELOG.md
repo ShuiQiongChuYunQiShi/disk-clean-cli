@@ -13,6 +13,8 @@
 
 > 下一版本的工作区（尚未发布）。
 
+## [0.12.0] - 2026-12-28
+
 ### 2027-01-02 v0.12.0 候选重建（`454008b`，v0.32–v0.34 后，最终候选）
 
 #### Changed
@@ -198,8 +200,6 @@
 #### Tests / Docs
 - 新增 `test/remediation-a.js`、`test/remediation-b.js`、`test/remediation-c.js`（测试替身 `test/_fake-system-preload.js`）；套件 50→53；`test/gui-e2e.js` 新增批量预览失败不写与部分成功待核对象/空间未知提示用例；既有夹具补 `summary.excludes` 并按分页契约更新 >500 输入断言。
 - 12 组旧行为注入均使目标断言变红，恢复后三套件绿；详情与未证事项见 [docs/REMEDIATION-2026-12-29.md](docs/REMEDIATION-2026-12-29.md)。同步 `docs/SAFETY.md`、`docs/BRANCH-MATRIX.md`、`docs/CAPABILITY-MATRIX.md`、`docs/README.md`。
-
-## [0.12.0] - 2026-12-28
 
 > **定版准备（仅本地）**：合并 v0.11.0 之后的全部内部迭代（v0.12.0–v0.23.0，2026-12-26 至 2026-12-28）。**尚未发布、尚未打 tag**；发布须经人工批准（见 [docs/release-guide-v0.12.0.md](docs/release-guide-v0.12.0.md) 与 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)）。
 >
