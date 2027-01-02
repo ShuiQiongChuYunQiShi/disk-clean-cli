@@ -63,14 +63,15 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **推送状态**：本轮全部为本地提交（`b72b8e0..HEAD`）；未 push（AGENTS.md：push 需确认）。
 - **候选制品**：见 §5（收尾重建记录）。
 
-## 5. 候选重建记录（2027-01-02，`294e52e`）
+## 5. 候选重建记录（2027-01-02，`454008b`，最终候选）
 
-- **前置**：v0.32–v0.34 提交后 HEAD `294e52e`（工作树干净；`.agents/` 经 `.git/info/exclude` 本地忽略，未改动/未删除）。
+- **前置**：v0.32–v0.34 提交并推送后（`b72b8e0..454008b`）HEAD `454008b`（工作树干净；`.agents/` 经 `.git/info/exclude` 本地忽略，未改动/未删除）。
+  `294e52e` 曾先重建一版（引擎 `5b0d44ff…`、安装器 `6cc7be24…`）；记录提交让 HEAD 前进后，在 `454008b` 重建为最终候选。
 - **构建**：`powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1`（make-icon → dotnet publish → build-sea → stage → ISCC → checksums），EXIT=0。
-- **引擎**：`dist/disk-clean-win-x64.exe`（86,894,592 字节）SHA-256 `5b0d44ff8ab1a54f311404750612d8b711462a219001ce38d5091b7b4069177e`；
-  `build-info` = `{"version":"0.12.0","commit":"294e52e","dirty":false,"builtAt":"2027-01-02T03:28:01Z","fingerprint":"0.12.0+294e52e","form":"sea"}`；
-  `--version` = `disk-clean v0.12.0 (build 294e52e)`。
-- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6cc7be24eb812688bdf725593af8fd06b0caaa6da29d8c53aa96e538a5b7f257`；
+- **引擎**：`dist/disk-clean-win-x64.exe`（86,894,592 字节）SHA-256 `bfeed64c764b93b1e4bb8fc507b5c12bc3928e2f45916ca7273d6d127cc0f38c`；
+  `build-info` = `{"version":"0.12.0","commit":"454008b","dirty":false,"builtAt":"2027-01-02T04:10:07Z","fingerprint":"0.12.0+454008b","form":"sea"}`；
+  `--version` = `disk-clean v0.12.0 (build 454008b)`。
+- **安装器**：`gui/dist/disk-clean-setup-0.12.0.exe`（26.0 MB）SHA-256 `6c1ebc65e98cc52e4f9b30b2302008a488b8b51d3a94ccbbc423cc2ecddb8502`；
   `.engine.sha256` == 引擎 SHA-256（内嵌引擎一致）。
 - **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7 项）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status --porcelain` 为空。
 - **未做**：新候选的主机/Sandbox 真机复验；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。记录本次哈希的 docs 提交会让 HEAD 前进一格，发布前按 `RELEASE-PLAYBOOK.md` 在当前 HEAD 重建即可。
