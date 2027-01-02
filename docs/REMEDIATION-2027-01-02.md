@@ -111,3 +111,24 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **验证**：`npm run check` PASS；`node test/all.js` **61/61**（58 套件 + 3 T1）；`npm run coverage:check` PASS **86.78% 行 / 88.21% 函数**（1234/1399）；`node scripts/dev.js host-check` 7/7 双宿主通过；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
 - **注入验证（2 组，均红→恢复绿）**：host-check 跳过 PowerShell 宿主（假绿）/ flaky 登记节缺失。
 - **提交**：`feat(process): add dual-host check, flaky registry and release process rules`（`c3b3166`）+ 本记录提交。
+
+## 10. B 阶段代码侧（2027-01-02）：v0.37.0 R9 剩余大函数拆分 + CHANGELOG 门禁评估
+
+- **拆分**：`lib/clean.js` `execute()` 回收站执行段（~106 行）→ 同文件 `executeRecycleBin(type, v, fresh, runner, o)`；`lib/engine-core.js` `--organize` 分支（~106 行）→ 新 `lib/move.js`（`existsP`/`ensureParent`/`movePath`/`runOrganizeMove`；guard 单源与 writeFileAtomic 注入不变）。纯重构，无行为变化。
+- **测试跟随**：`test/cli-and-config.js` v7-7 静态锁改为检查 `lib/move.js` 文本 + `engine-core.js` 仍调用 `runOrganizeMove`；相关套件全绿。
+- **CHANGELOG 门禁评估（结论：保持现状，不改门禁）**：
+  - 机制：`scripts/release-docs.js` `findMissingChangelogCommits` 对 `base..HEAD` 的 feat/fix 提交，要求短 hash 出现在 `[Unreleased]`（或未发布版本的 `[version]`）节文本；提交正文 `Changelog: none` 可豁免。
+  - 结论：保持。理由：① hash 绑定可追溯到具体提交；② `Changelog: none` 已覆盖纯内部重构；③ 改门禁为描述匹配/git notes 更脆弱；④ 两次提交成本可控（记录提交可与整改记录合并）。
+- **验证**：`npm run check` PASS（149 文件）；`node test/all.js` **61/61**；`npm run coverage:check` PASS **86.79% 行 / 88.23% 函数**（1237/1402）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+- **提交**：`refactor(engine): split recycle-bin execute and organize move out of big functions`（`80400a8`）+ 本记录提交。
+
+## 11. B 阶段（2027-01-02）：真机只读验证 + R12 结论（笔记本主机）
+
+- **执行**：SSH 端口 22 / 用户 SQCYQS（Session 0）；22 可达，2222 端口 banner 超时；候选 exe `C:\dsk-sbx-20270102\disk-clean-win-x64.exe`（SHA-256 `6dcc32b6…`、`0.12.0+0349d54` dirty=false）。**全部只读**（不清理/不移动/不删除；脚本经 `-EncodedCommand` 传入，不在主机落脚本）；产品自身报告写 `~/.disk-clean/readonly-20270102.json`（+ .md）。
+- **drives**：C: 186/200 GB，可用 13.9 GB（93%）。
+- **R12（有解释）**：`C:\ProgramData\Microsoft\Windows\Containers` 17.2 GB（94,988 文件）——`Layers` 14.6 GB（12-26 创建）、`ContainerStorages` 2.2 GB（4 个 GUID：12-26 ×2、12-28、01-02）、`Snapshots` 375.6 MB；12-30 沙箱前后 1.5 GB 变化与 Windows Sandbox/Containers 存储增长及系统缓存一致，非产品清理造成。其他：Installer 3.0 GB、WinSxS 12.3 GB、`C:\dsk-sbx-20270102` 274 MB、Temp 17.4 MB。
+- **mftscan C:**：25.9s，153 GB / 966,338 文件 / 315,988 目录 / 1,285,785 记录（exit 0）。
+- **oddities**：`C:\Users --max-ms 3000 --json` → exit 0、timedOut/truncated=true、3.0s / 5,712 文件（12-30：4.1s / 392）。
+- **全盘只读 scan**：`scan C: --no-mft --report ~/.disk-clean/readonly-20270102.json` → exit 0，964.5s，179 GB / 981,230 文件；duplicates 50 组 247.6 MB、stale-large 1 项 513 MB、old-files 28 项 4.7 GB、junk-temp 1.1 GB、empty-dirs 100 项、organize-folders 12 项 20.0 GB、created-old 50 项 8.8 GB、manual-cleanup 1 项 58.8 MB、recycle-bin 1 项 516 B、unused-programs 50 项。未执行任何 clean/dedup/organize。
+- **残留（未删除，待用户决定）**：笔记本 `C:\Users\SQCYQS\.disk-clean\readonly-20270102.json`、`readonly-20270102.md`（及 `reports/` 新增归档、`cache/` 可能新增）；既有 `C:\dsk-sbx-20270102` 与任务 `dsk-sbx-20270102`。本机 `logs/laptop-20270102/`（gitignored）。
+- **文档**：`docs/REAL-ENVIRONMENT-CHECKLIST.md` 新增节（完整数字与结论）。

@@ -122,6 +122,26 @@
 - **残留（按用户规则未删除，待用户决定）**：笔记本 `C:\dsk-sbx-20270102`（共享目录，含候选/安装器/node 等）、计划任务 `dsk-sbx-20270102`；本机 `logs/sandbox-20270102/`（gitignored）。旧候选 `0c3b383` 亦曾复验一次（18 项 PASS，同一环境限制），最终候选 `0349d54` 复验日志为 `logs/sandbox-20270102/result2.remote.txt`。
 - 完整日志：本机 `logs/sandbox-20270102/result2.remote.txt`（已被 `.gitignore` 忽略）。
 
+### 2027-01-02 B 阶段真机只读验证 + R12 结论（笔记本主机，SSH 只读）
+
+- **环境**：笔记本 `wb_duzejun-1`（192.168.3.240，SSH 端口 22，用户 SQCYQS，Session 0；22 可达，2222 端口 banner 超时）。候选 exe：`C:\dsk-sbx-20270102\disk-clean-win-x64.exe`（SHA-256 `6dcc32b6…`，build-info `0.12.0+0349d54` dirty=false，与 v0.12.0 已发布候选一致）。**全部命令只读**（不清理/不移动/不删除）；脚本经 `powershell -EncodedCommand` 传入，不在主机落脚本文件；产品自身报告写入 `~/.disk-clean/readonly-20270102.json`（及 .md，见残留清单）。
+- **drives**：C: 186 GB / 200 GB，可用 13.9 GB（93%）；D/F/G 正常（88.2% / 70.9% / 68.7%）。
+- **R12 对照（有解释）**：
+  - 当前 C 盘可用 13.9 GB（12-30 沙箱后为 14.32 GB、沙箱前 15.86 GB；3 天正常系统活动再降约 0.4 GB）。
+  - `C:\ProgramData\Microsoft\Windows\Containers` 合计 **17.2 GB**（94,988 文件）：`Layers` 14,596.8 MB（94,971 文件，2026-12-26 11:47 创建——首次 Windows Sandbox 实测）、`ContainerStorages` 2,265.0 MB（4 个 GUID 容器目录：12-26 ×2、12-28、2027-01-02 14:38）、`Snapshots` 375.6 MB（12-26 12:11）、`BaseImages` 0。
+  - 其他重点目录：`C:\Windows\Installer` 3,015.0 MB；`C:\Windows\WinSxS` 12,320.7 MB；`C:\Users\SQCYQS\AppData\Local\Packages` 410.1 MB；`C:\Users\SQCYQS\AppData\Local\Temp` 17.4 MB；`C:\Windows\Temp` 0.4 MB；`C:\Windows\SoftwareDistribution\Download` 0；`C:\dsk-sbx-20270102`（既有残留共享目录）274.3 MB；`C:\$Recycle.Bin` 516 B；pagefile/hiberfil/swapfile 不存在。
+  - **结论**：沙箱运行会在 `C:\ProgramData\Microsoft\Windows\Containers` 下创建/增长容器层存储（Layers/ContainerStorages/Snapshots），12-30 沙箱前后 1.5 GB 的可用空间下降与这些容器存储/系统缓存一致，**不是产品清理造成**（产品在 Sandbox 内运行，不写主机这些目录）；验收口径「有解释或确认为系统缓存」满足。
+- **mftscan C:**：25.9s，缓存全量（journal-wrapped），`C: 总大小 153 GB / 文件 966,338 / 目录 315,988 / 记录 1,285,785`（exit 0）；top 目录：`C:\Users` 70.3 GB（wb_duzejun 53.2 GB、SQCYQS 16.5 GB）、`C:\Windows` 21.9 GB、`C:\Program Files` 19.2 GB、`C:\ProgramData` 12.7 GB（Microsoft 8.1 GB）。对照 12-30（972,760 文件 / 267,508 目录 / 1,243,856 记录 / 153 GB）：总大小一致；文件/目录数差异来自系统/应用变更与 MFT 缓存状态（journal-wrapped 全量）。
+- **oddities 性能**：`oddities C:\Users --max-ms 3000 --json` → exit 0、`timedOut=true`、`truncated=true`、`elapsedMs=3000`、`filesChecked=5,712`（12-30 同命令为 4.1s / 392 文件——性能显著改善，时间预算生效）。
+- **全盘只读 scan（suggestions）**：`scan C: --no-mft --report ~/.disk-clean/readonly-20270102.json` → exit 0，964.5s，`179 GB / 981,230 文件 / 234,079 目录 / 43,478 空目录`；报告 264,233 字节（generatedAt 2027-01-02T10:54:44Z）。
+  - `duplicates`：estBytes 259,643,082（247.6 MB），groups=50（报告最多 50 组；样本：Quicker IntelliTools5.09.exe 1.8 MB、壁纸 jpg 1.5 MB/1.1 MB 等）。
+  - `stale-large`：estBytes 538,157,056（513 MB），items=1：`C:\Users\SQCYQS\xwechat_files\...\mysql-installer-community-5.7.34.0.msi`（2021-11-15）。
+  - `old-files`：estBytes 5,032,313,957（4.7 GB），items=28（Top：wb_duzejun `pull_system_process_finance.sql` 1.0 GB 2025-07-17、WXWork message_index 等）。
+  - `junk-temp`：1,211,056,724（1.1 GB，7 个 label 汇总）；`empty-dirs` 100 项；`organize-folders` 12 项 20.0 GB；`created-old` 50 项 8.8 GB；`manual-cleanup` 1 项 58.8 MB；`recycle-bin` 1 项 516 B；`unused-programs` 50 项。
+  - 说明：`scan` 属产品正常行为（写报告/归档/缓存到 `~/.disk-clean`）；本轮未执行任何 clean/dedup/organize。
+- **残留（按用户规则未删除，待用户决定）**：笔记本 `C:\Users\SQCYQS\.disk-clean\readonly-20270102.json`、`readonly-20270102.md`（及 `reports/` 新增归档、`cache/` 可能新增 MFT/程序证据缓存）；既有 `C:\dsk-sbx-20270102`（274 MB）与任务 `dsk-sbx-20270102` 仍保留。本机 `logs/laptop-20270102/`（gitignored，脚本与输出）。
+- 完整日志：本机 `logs/laptop-20270102/`（`r12.out`、`containers.out`、`containers-detail.out`、`oddities-mftscan.out`、`scan.out`、`report-summary.out`）。
+
 ## 三、执行约定
 
 - 写操作一律先在测试目录 / 测试用户 / VM，**不要**对真实文档目录执行。

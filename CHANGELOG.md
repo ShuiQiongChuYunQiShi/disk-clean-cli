@@ -13,6 +13,17 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.37.0 R9 剩余大函数拆分与 CHANGELOG 门禁评估（`80400a8`）
+
+#### Changed
+- **`lib/clean.js`**：`execute()` 的清空回收站执行段（~106 行）拆为同文件独立函数 `executeRecycleBin(type, v, fresh, runner, o)`；`execute` 的 `recycle-bin` 分支只调用它。行为/返回值/错误不变。
+- **`lib/move.js`（新）**：从 `lib/engine-core.js` 的 `--organize` 分支拆出整理移动执行（`existsP`/`ensureParent`/`movePath`/`runOrganizeMove`）；安全闸门仍走 `lib/guard.js` `checkDestructivePath`，映射写仍用调用方传入的 `writeFileAtomic`（engine-core 原子写单源）。`engine-core.js` 的 `--organize` 分支只做参数解析并调用 `runOrganizeMove`（main 减少 ~106 行）。
+- **测试**：`test/cli-and-config.js` v7-7 静态锁跟随实现位置（检查 `lib/move.js` 含「已复制但源未删除」且 `engine-core.js` 仍经 `runOrganizeMove` 调用）。
+- **CHANGELOG 门禁流程债评估（结论：保持现状）**：`scripts/release-docs.js` `findMissingChangelogCommits` 要求 feat/fix 短 hash 出现在 `[Unreleased]`/当前版本节，已有正文 `Changelog: none` 豁免。保持理由：hash 绑定可追溯（可反查提交）、豁免已覆盖纯内部重构、改门禁（描述匹配/notes）复杂度与脆弱性更高；接受"fix + 记录"两次提交为固定成本。评估记录见 `docs/REMEDIATION-2027-01-02.md` §10。
+
+#### Tests
+- 纯重构：无行为变化，无注入组；全量 61/61、覆盖率 86.79% 行 / 88.23% 函数；相关套件（clean-safety/remediation-c/remediation-f/age-clean/organize-plan/organize-safety/remediation-d/task-runner/engine-edge/cli-and-config）均通过。
+
 ### 2027-01-02 v0.36.0 流程改进：双宿主检查 / flaky 登记 / 发布指南同步 / 候选重建规则（`c3b3166`）
 
 #### Added
