@@ -35,6 +35,7 @@
 | 2026-12-29 | `test/statefile.js` | 并发自增子进程偶发 `EPERM`（CI `compat (20)` 再复现） | Windows delete-pending / 共享冲突 / 扫描占用下 `openSync(lock,'wx')` 瞬时 `EPERM/EACCES/EBUSY`；旧实现直接抛出 | `test/statefile.js` 4b（open/unlink/rename 瞬时 EPERM → 成功；持续 EPERM → LOCK_TIMEOUT；原子写失败保留 code） | ✅ 已修复 v0.33.0（`b205349`） |
 | 2027-01-01 | `test/remediation-f.js` | `currentUserSid` 重试测试 Git Bash 通过、CI PowerShell 失败 | 测试依赖 `whoami` 的宿主解析（Git Bash Unix `whoami` vs PowerShell Windows `whoami.exe`） | 改为 `spawnSync` 替身注入（第一次模拟失败、第二次恢复真实执行器）；双宿主通过 | ✅ 已修复 `7f55e94` |
 | 2027-01-02 | `test/task-runner.js` | 全量首跑「TTL 持久化任务应完成」超时失败一次；单独重跑与全量重跑通过 | 未复现；疑为高负载下 worker 子进程超过 15s 等待窗口 / 全局 TMP 扫描干扰（`leftoverTaskFiles` 扫整个 `os.tmpdir()`） | 待补（观察；若再复现需确定性注入） | ⚠ 观察（未复现） |
+| 2027-01-02 | `test/remediation-d.js` | CI `compat (18.15.0)` 超时一次（all.js 300s 上限 `spawnSync ETIMEDOUT`；套件已打印 PASS 但子进程未退出）；同提交重跑与下一提交（`689a12c`）通过（compat 18.15 耗时约 9.7s） | 未复现；疑为 Node 18.15 + CI 负载下子进程残留句柄未退出/收尾慢 | 待补（观察；若再复现需确定性注入） | ⚠ 观察（未复现） |
 
 ## 反馈处理口径
 

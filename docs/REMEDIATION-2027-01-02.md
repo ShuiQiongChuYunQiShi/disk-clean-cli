@@ -132,3 +132,4 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **全盘只读 scan**：`scan C: --no-mft --report ~/.disk-clean/readonly-20270102.json` → exit 0，964.5s，179 GB / 981,230 文件；duplicates 50 组 247.6 MB、stale-large 1 项 513 MB、old-files 28 项 4.7 GB、junk-temp 1.1 GB、empty-dirs 100 项、organize-folders 12 项 20.0 GB、created-old 50 项 8.8 GB、manual-cleanup 1 项 58.8 MB、recycle-bin 1 项 516 B、unused-programs 50 项。未执行任何 clean/dedup/organize。
 - **残留（未删除，待用户决定）**：笔记本 `C:\Users\SQCYQS\.disk-clean\readonly-20270102.json`、`readonly-20270102.md`（及 `reports/` 新增归档、`cache/` 可能新增）；既有 `C:\dsk-sbx-20270102` 与任务 `dsk-sbx-20270102`。本机 `logs/laptop-20270102/`（gitignored）。
 - **文档**：`docs/REAL-ENVIRONMENT-CHECKLIST.md` 新增节（完整数字与结论）。
+- **CI 观察**：v0.36 记录提交 `74a2b65` 的 `compat (18.15.0)` 出现 `remediation-d.js` 超时一次（all.js 300s 上限 `spawnSync ETIMEDOUT`；套件已打印 PASS 但子进程未退出；同提交重跑与下一提交 `689a12c` 通过，compat 18.15 耗时约 9.7s）——已登记到 `docs/MAINTENANCE.md`「已知 flaky 登记」（观察，未复现）。
