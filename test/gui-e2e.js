@@ -60,9 +60,9 @@ async function main() {
         { type: 'empty-dirs', estBytes: 0 },
         { type: 'recycle-bin', estBytes: 4096 },
         { type: 'duplicates', estBytes: 2048, groups: [{ size: 1024, keep: dupKeep, removable: [dupDel], scope: 'user' }] },
-        { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null, items: [
+        { type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'unknown', estBytes: null, items: [
           { name: 'OldApp', version: '1.0', installDate: '2020-01-01', sizeBytes: 123456, lastRun: '2020-06-01', lastRunDays: 2000, evidence: 'userassist', confidence: 'high' },
-        ], note: '只读提示，不自动卸载。' },
+        ], note: '只读提示，不自动卸载；使用情况未知（仅提示，不代表低风险）。' },
         { type: 'manual-cleanup', title: '手动处理清单（只读）', risk: 'low', estBytes: 2900, items: [
           { label: 'Ollama 模型', kind: 'ai-model', hint: '模型文件：用 ollama rm <模型> 管理，不自动清理', bytes: 2000, paths: ['C:\\Users\\Demo\\.ollama\\models'], pathCount: 1 },
           { label: 'WSL/Docker 虚拟磁盘', kind: 'vhd', hint: '不要删除；压缩', bytes: 900, paths: ['C:\\Users\\Demo\\AppData\\Local\\Docker\\wsl\\data\\ext4.vhdx'], pathCount: 1 }
@@ -190,6 +190,11 @@ async function main() {
         if (state.similarError) return { status: 400, body: { ok: false, error: '相似图片模拟失败' } };
         return { status: 200, body: { ok: true, roots: [fixtureRoot], scanned: 0, groupCount: 0, redundantFiles: 0, groups: [], groupsTruncated: false, skipped: { notImage: 1 }, truncated: false, threshold: 5, elapsedMs: 3, note: '只读检查，不删除任何文件。' } };
       }
+      if (p === '/api/schedule' && m === 'POST') {
+        const b = JSON.parse(req.postData || '{}');
+        if (b.action === 'list') return { status: 200, body: { ok: true, items: [] } };
+        return { status: 200, body: { ok: true } };
+      }
       if (p === '/api/reports' && m === 'GET') {
         const file = u.searchParams.get('file');
         if (file) {
@@ -216,6 +221,7 @@ async function main() {
       assert(riskZh.length >= 2 && riskZh.every(function (x) { return ['低', '中', '高（不可逆）', '未知', '—'].indexOf(x) >= 0; }),
         'R5 风险列应本地化为中文标签：' + JSON.stringify(riskZh));
       assert(riskZh.indexOf('低') >= 0, 'R5 中文风险列应包含「低」：' + JSON.stringify(riskZh));
+      assert(riskZh.indexOf('未知') >= 0, 'M5 只读建议（unused-programs）风险列应显示「未知」而非「低」：' + JSON.stringify(riskZh));
     }
     // v0.18：unused-programs 只读卡片 + ageBuckets 图
     assert(await page.exists('#unusedProgramsCard') && (await page.text('#unusedProgramsCard')).indexOf('OldApp') >= 0,
@@ -262,6 +268,7 @@ async function main() {
       const riskEn = await page.evaluate('Array.prototype.map.call(document.querySelectorAll("#execSummaryCard table tr"), function(tr){return tr.children[2] ? tr.children[2].textContent : "";}).slice(1)');
       assert(riskEn.every(function (x) { return ['low', 'medium', 'high (irreversible)', 'unknown', '—'].indexOf(x) >= 0; }) && riskEn.indexOf('low') >= 0,
         'R5 英文风险列应为英文标签：' + JSON.stringify(riskEn));
+      assert(riskEn.indexOf('unknown') >= 0, 'M5 英文风险列应包含 unknown：' + JSON.stringify(riskEn));
     }
     assert(await page.text('#rtabBtn-clean') === 'Clean Center', '语言切换后报告 Tab 应为英文');
     assert(await page.attr('#langBtn', 'aria-label') === 'Switch language', '语言按钮 aria-label 应切换');
@@ -583,6 +590,17 @@ async function main() {
       } finally {
         fs.writeFileSync(audit.reportFile(), savedReport);
       }
+    }
+
+    // ---- 9c. M5（v0.32.0）：计划任务页明示仅扫描+报告与系统任务变更 ----
+    {
+      await page.evaluate('document.querySelector(\'.nav-item[data-view="schedule"]\').click()');
+      await page.waitFor('document.getElementById("view-schedule").classList.contains("active") && !!document.getElementById("schedNotice")', 5000, 'open schedule view');
+      const schedNotice = await page.text('#schedNotice');
+      assert(schedNotice.indexOf('不清理') >= 0 && schedNotice.indexOf('Windows 计划任务') >= 0,
+        'M5 计划任务页应明示仅扫描+报告、不清理与注册/删除系统计划任务：' + schedNotice.slice(0, 140));
+      await page.evaluate('document.querySelector(\'.nav-item[data-view="home"]\').click()');
+      await page.waitFor('document.getElementById("view-home").classList.contains("active")', 3000, 'back home from schedule');
     }
 
     // 全程无未捕获错误；console error 只允许本测试故意触发的 3 条 stub 错误响应

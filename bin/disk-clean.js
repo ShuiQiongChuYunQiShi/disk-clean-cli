@@ -1288,7 +1288,7 @@ function help() {
   console.log(col(C.bold, L('── 健康、配置与定时 ──')));
   console.log(L('  health                     磁盘健康检查 (SMART/SSD Wear/温度)'));
   console.log(L('  config                     查看/设置规则配置 (show|set|reset|path)'));
-  console.log(L('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理; remove 默认预览, --yes 执行)'));
+  console.log(L('  schedule                   定时扫描: add|run|list|remove (仅扫描+报告, 不做清理; add/remove 会注册/删除 Windows 计划任务; remove 默认预览, --yes 执行)'));
   console.log(L('  audit                      查看操作审计日志'));
   console.log(col(C.bold, L('── 服务与诊断 ──')));
   console.log(L('  serve --port <p> --token <t> --web <dir>   GUI 引擎 HTTP 服务'));

@@ -14,6 +14,9 @@
     box.appendChild(loading);
     api('/api/schedule', { action: 'list' }).then(function (j) {
       box.innerHTML = '';
+      var infoBox = el('div', 'notice', t('sched.notice'));
+      infoBox.id = 'schedNotice';
+      box.appendChild(infoBox);
       var errBox = el('div', 'notice hidden');
       errBox.setAttribute('role', 'alert');
       errBox.style.color = 'var(--danger)';

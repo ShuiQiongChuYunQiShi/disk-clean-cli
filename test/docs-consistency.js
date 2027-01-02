@@ -908,6 +908,14 @@ const releaseDocs = require('../scripts/release-docs.js');
   const idx = read('docs/README.md');
   assert(idx.indexOf('SAFETY.md') >= 0 && idx.indexOf('BRANCH-MATRIX.md') >= 0,
     'docs/README.md 必须登记 SAFETY.md 与 BRANCH-MATRIX.md');
+  // M5（v0.32.0）：能力矩阵的只读/建议/系统变更口径——只读建议不能缺席，schedule 不能冒充只读
+  const cap = read('docs/CAPABILITY-MATRIX.md');
+  assert(cap.indexOf('unused-programs') >= 0 && /只读建议/.test(cap),
+    'CAPABILITY-MATRIX 必须登记 unused-programs 只读建议行（M5）');
+  assert(cap.indexOf('定时扫描（仅扫描+报告，不清理；注册/删除 Windows 计划任务）') >= 0,
+    'CAPABILITY-MATRIX schedule 行必须写明仅扫描+报告与计划任务注册（M5）');
+  assert(cap.indexOf('只读/建议/系统变更口径（M5') >= 0,
+    'CAPABILITY-MATRIX 必须写明 M5 只读/建议/系统变更口径');
 }
 
 // ---------------------------------------------------------------- O. 用户反馈闭环（R7 / L5）

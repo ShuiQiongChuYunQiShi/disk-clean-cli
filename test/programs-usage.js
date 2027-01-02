@@ -136,9 +136,9 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
 
   // ---------------- 4) suggestUnusedPrograms ----------------
   const s = programsLib.suggestUnusedPrograms({ programs: programs, prefetch: prefetch, userAssist: new Map(), now: NOW, exeLister: exeLister });
-  assert(s && s.type === 'unused-programs' && s.estBytes === null && s.risk === 'low', '建议形状：' + JSON.stringify(s && { t: s.type, e: s.estBytes }));
+  assert(s && s.type === 'unused-programs' && s.estBytes === null && s.risk === 'unknown', '建议形状（M5：risk=unknown，仅提示不代表低风险）：' + JSON.stringify(s && { t: s.type, e: s.estBytes, risk: s.risk }));
   assert(s.items.length === 2 && s.items[0].name === 'NoMatch App' && s.items[1].name === 'WeChat', '候选按大小降序：' + JSON.stringify(s.items.map(function (x) { return x.name; })));
-  assert(s.note.indexOf('只读') >= 0 && s.note.indexOf('无数据 ≠ 未使用') >= 0, 'note 必须写清只读与无数据语义');
+  assert(s.note.indexOf('只读') >= 0 && s.note.indexOf('无数据 ≠ 未使用') >= 0 && s.note.indexOf('使用情况未知') >= 0, 'note 必须写清只读、使用情况未知与无数据语义');
   assert(s.items[1].evidence === 'prefetch' && s.items[0].evidence === 'no-evidence', 'items 带 evidence');
 
   const sRecent = programsLib.suggestUnusedPrograms({ programs: [programs[0], programs[3]], prefetch: prefetch, userAssist: new Map(), now: NOW, exeLister: exeLister });
@@ -229,7 +229,7 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
     fs.writeFileSync(path.join(tree, 'a.txt'), 'x');
     programsLib.suggestUnusedPrograms = function () {
       return {
-        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null,
+        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'unknown', estBytes: null,
         items: [{ name: 'Fake App', version: '1.0', publisher: 'P', installDate: '2024-01-01', sizeBytes: 1024, lastRun: '2025-01-01', lastRunDays: 400, evidence: 'prefetch', confidence: 'high' }],
         note: 'stub',
       };
@@ -246,12 +246,12 @@ function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch
     if (defaultLangP === 'zh') assert(md.indexOf('智能建议') >= 0, '默认 zh 应输出中文建议标题');
     else assert(md.indexOf('Smart suggestions') >= 0, '默认 en 应输出英文建议标题');
     const es = reportLib.executiveSummary(rep).find(function (x) { return x.type === 'unused-programs'; });
-    assert(es && es.action === 'review' && es.estBytes === null, 'execSummary: review + null 估算');
+    assert(es && es.action === 'review' && es.estBytes === null && es.risk === 'unknown', 'execSummary: review + null 估算 + risk=unknown（M5）');
 
     // v0.18：证据四值渲染（userassist 不得显示为「无记录」；prefetch-unavailable 与 no-evidence 区分）
     programsLib.suggestUnusedPrograms = function () {
       return {
-        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'low', estBytes: null,
+        type: 'unused-programs', title: '久未使用的程序（只读）', risk: 'unknown', estBytes: null,
         items: [
           { name: 'UA App', version: '1', publisher: 'P', installDate: '2024-01-01', sizeBytes: 10, lastRun: '2025-01-01', lastRunDays: 400, evidence: 'userassist', confidence: 'high' },
           { name: 'Unk App', version: '1', publisher: 'P', installDate: '2024-01-01', sizeBytes: 10, lastRun: null, lastRunDays: null, evidence: 'prefetch-unavailable', confidence: null },

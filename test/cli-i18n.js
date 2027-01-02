@@ -117,6 +117,11 @@ assert(unused.length === 0, 'CLI_EN 有未被引用的死条目：' + unused.map
   assert(enHelp.indexOf('Exit codes:') >= 0 && enHelp.indexOf('3  scan cancelled') >= 0, '英文 help 应列退出码');
   assert(zhHelp.indexOf('仅单根') >= 0 && enHelp.indexOf('single root only') >= 0, 'help 应写明 --quick 仅单根');
   assert(zhHelp.indexOf('无报告也可清空回收站') >= 0 && enHelp.indexOf('works without a report') >= 0, 'help 应写明无报告可清空回收站');
+  // M5（v0.32.0）：schedule 不是只读能力——帮助必须写明 add/remove 会注册/删除 Windows 计划任务（仅扫描+报告）
+  assert(zhHelp.indexOf('add/remove 会注册/删除 Windows 计划任务') >= 0 && enHelp.indexOf('registers/removes a Windows scheduled task') >= 0,
+    'M5 help 应写明 schedule add/remove 会注册/删除 Windows 计划任务');
+  assert(zhHelp.indexOf('仅扫描+报告, 不做清理') >= 0 && enHelp.indexOf('scan+report only') >= 0,
+    'M5 help 应写明 schedule 仅扫描+报告、不做清理');
   const enDrives = run(['--lang', 'en', 'drives']);
   assert(/Local drive capacity/.test(enDrives) && /Drive/.test(enDrives), '--lang en drives 应为英文表头');
   const zhDrives = run(['drives']);

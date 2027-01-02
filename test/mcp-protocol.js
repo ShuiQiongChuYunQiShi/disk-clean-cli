@@ -211,6 +211,9 @@ async function main() {
   }
   assert(/决策/.test(byName.disk_scan.description) && /MFT/.test(byName.disk_scan.description),
     'A3 disk_scan 描述应说明 MFT 概览不作清理决策');
+  // M5（v0.32.0）：扫描会写报告/缓存（不改用户文件），且报告含只读建议；不能宣称“不修改任何文件”
+  assert(byName.disk_scan.description.indexOf('不修改用户文件') >= 0 && byName.disk_scan.description.indexOf('久未使用的程序') >= 0,
+    'M5 disk_scan 描述应说明不修改用户文件（会写报告与本地缓存）并列出只读建议');
   assert(byName.disk_clean.annotations.destructiveHint === true, 'A3 disk_clean 破坏性');
   assert(byName.disk_organize.annotations.destructiveHint === true, 'A3 disk_organize 破坏性');
   assert(byName.disk_dedup.annotations.destructiveHint === true, 'A3 disk_dedup 破坏性');
@@ -224,6 +227,11 @@ async function main() {
   assert(byName.disk_safety_check, 'A3 存在 disk_safety_check');
   assert(byName.disk_safety_check.annotations.readOnlyHint === true, 'A3 disk_safety_check 只读');
   assert(byName.disk_safety_check.annotations.destructiveHint === false, 'A3 disk_safety_check 非破坏');
+  // M5（v0.32.0）：只读检测工具必须显式锁定 readOnlyHint/非破坏（此前只靠 tools.js 字面量）
+  assert(byName.disk_similar_images && byName.disk_similar_images.annotations.readOnlyHint === true && byName.disk_similar_images.annotations.destructiveHint === false,
+    'M5 disk_similar_images 必须只读/非破坏');
+  assert(byName.disk_oddities && byName.disk_oddities.annotations.readOnlyHint === true && byName.disk_oddities.annotations.destructiveHint === false,
+    'M5 disk_oddities 必须只读/非破坏');
   assert(byName.disk_job, 'A3 存在 disk_job（T-03 后台只读任务）');
   assert(byName.disk_job.annotations.readOnlyHint === true && byName.disk_job.annotations.destructiveHint === false,
     'A3 disk_job 必须只读/非破坏');

@@ -41,6 +41,7 @@
 | 盘符与真实容量 | `drives` | `disk_drives` | `/api/drives` |
 | 清理（垃圾/空目录/重复/回收站；超过每批 500 项可续跑） | `clean`（--continue 分批续跑） | `disk_clean`（cursor / nextCursor 续跑） | `/api/clean` |
 | 只读手动处理清单（AI 模型缓存 / WSL·Docker vhdx / ProgramData 更新包） | `scan`、`report` | `disk_scan`、`disk_report` | `/api/scan`、`/api/report` |
+| 久未使用的程序（只读建议，仅提示，`risk=unknown`） | `scan`、`report`（unused-programs 建议） | `disk_scan`、`disk_report`（suggestions） | `/api/scan`、`/api/report` |
 | 目录整理（计划/执行/回滚） | `organize` | `disk_organize` | `/api/organize` |
 | 重复文件检测与硬链接合并 | `dedup` | `disk_dedup` | `/api/dedup` |
 | 磁盘健康（SMART / SSD） | `health` | `disk_health` | `/api/health`、`/api/health-check` |
@@ -51,7 +52,7 @@
 | 审计日志 | `audit` | `disk_audit` | `/api/audit` |
 | 回收站恢复（仅本工具项） | `recycle`（list / restore） | `disk_recycle` | `/api/recycle/list`、`/api/recycle/restore` |
 | 规则配置读写 | `config` | `disk_config` | `/api/config` |
-| 定时扫描（注册 Windows 任务） | `schedule` | — | `/api/schedule` |
+| 定时扫描（仅扫描+报告，不清理；注册/删除 Windows 计划任务） | `schedule` | — | `/api/schedule` |
 | 快捷方式修复 | `fix-shortcuts` | — | — |
 | 系统还原点 | `clean`、`organize`（--restore-point） | — | `/api/clean`、`/api/organize` |
 | 构建自述（版本/commit/脏树） | `build-info` | — | — |
@@ -62,12 +63,14 @@
 | GUI 引擎 HTTP 服务 | `serve` | — | 由 C# 壳启动 |
 
 > MFT 派生扫描（mftscan / quota / scan 的概览）默认使用 USN 日志驱动的增量缓存，`--refresh`（MCP `refresh:true`、GUI「忽略缓存」勾选）强制全量重读；缓存不参与 walk 与任何清理决策。
+>
+> **只读/建议/系统变更口径（M5，v0.32.0）**：`similar`、`oddities` 是只读检测（不删除、不移动任何文件）；`unused-programs` 与 `manual-cleanup` 是 `scan` 报告里的只读建议（仅提示、不自动执行，`unused-programs` 的 `risk` 为 `unknown` 而非 `low`）；`schedule` **不是**只读能力——`add` 直接注册 Windows 计划任务、`remove` 默认预览（`--yes` 才删除），任务本身只做扫描+报告、不做清理。
 
 ## 2. 为什么有些格子是空的（有理由的差异，不是欠债）
 
 | 差异 | 理由 |
 |---|---|
-| MCP 没有定时扫描（`schedule`）、快捷方式修复（`fix-shortcuts`）、系统还原点（`--restore-point`） | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。 |
+| MCP 没有定时扫描（`schedule`）、快捷方式修复（`fix-shortcuts`）、系统还原点（`--restore-point`） | 这三个都要求**改变系统状态**（注册计划任务、改快捷方式、建还原点），且需要交互式确认或管理员上下文。MCP 的工具刻意聚焦"AI 可以安全自动化"的范围；把系统级改动暴露给模型没有收益。**M5 口径**：`schedule` 不是只读能力——`add` 直接注册 Windows 计划任务、`remove` 默认预览（`--yes` 才删除）；任务本身只做扫描+报告、不做清理；CLI 帮助与 GUI 计划任务页均已明示。 |
 | MCP 没有交互式扫描范围确认 | MCP 的扫描/任务进度已通过 `notifications/progress`（`disk_scan` 轮询进度文件、只读工具经 `taskOpts` 转发）与 `disk_job` 的 `status.progress` 提供；但**交互式确认**不在协议内：扫描范围由单次调用的 roots 显式给出并在结果中回显，确认弹窗属于客户端职责（P2-10 已更正旧版“无扫描进度”的过时表述）。 |
 | MCP 破坏性工具需要两阶段确认 | `confirm:true` 之外还必须有 dry-run 签发的 `confirmToken`（一次性、10 分钟过期、绑定 type/paths/olderThan/cursor/报告指纹与会话；token 记录还绑定 dry-run 的 `cutoffMs`，confirm 按同一阈值复算展开，避免时间漂移）。它证明“执行的就是预览过的内容”，是有意的调用契约，不是兼容性缺陷。**R2 会话路径约束**：破坏性工具（clean/organize/dedup/recycle restore）还只接受本会话 `disk_scan`/`disk_report`/`disk_organize plan`/`disk_dedup scan`/`disk_recycle list` 实际返回过的路径/键（`lib/mcp/ledger.js`，仅内存、随会话结束），跨会话或自造路径被拒绝；账本校验先于 token 消费（账本拒绝不消耗一次性 token）。 |
 | CLI 的扫描范围确认 | 多根目录扫描（如 `scan C:\ D:\`）会先打印将扫描的范围与各盘容量，必须加 --yes 才执行（bin/disk-clean.js 的多根检查）；单根扫描不需要。GUI 之所以用弹窗，是因为它默认勾选盘符、可能一键全盘。 |

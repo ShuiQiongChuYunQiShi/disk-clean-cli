@@ -18,7 +18,7 @@
 
 - **按年龄清理**：`--older-than <dur>`（24h / 7d / 2w / 1y；mtime 与 birthtime 都旧才算旧、atime 不参与）覆盖 `junk-temp`（子树年龄展开）、`stale-large`、`old-files`；报告与 GUI 新增 `ageBuckets` 5 桶年龄分布。
 - **清理计划与续跑**：`buildPlan` 产出不可变计划（固定 `cutoffMs`）；候选排序、每批仍 ≤500，`nextCursor` 游标续跑；CLI `clean --continue`、MCP `disk_clean cursor`、GUI「继续清理」。MCP confirm 用 token 绑定的 `cutoffMs` 复算展开，会话账本校验先于 `consume`（账本拒绝不耗 token）。
-- **程序使用证据（只读）**：Prefetch / UserAssist 回退 / 注册表卸载项 → `unused-programs` 只读建议（四值 evidence，「无数据 ≠ 未使用」）。
+- **程序使用证据（只读）**：Prefetch / UserAssist 回退 / 注册表卸载项 → `unused-programs` 只读建议（四值 evidence，「无数据 ≠ 未使用」）；风险标为 `unknown`（仅提示，不代表低风险）。
 - **规则包与只读清单**：Playwright / pip / PyTorch 缓存（位置锚定）进入可清理规则；Ollama / HuggingFace / LM Studio 模型缓存、WSL/Docker `.vhdx`、ProgramData 更新包进入只读 `manual-cleanup` 清单（永不进入任何清理类型）。
 - **定向快速垃圾扫描**：`scan <根> --quick` / `disk_scan quick:true` 按规则锚点枚举现存垃圾根并只遍历这些目录（`quick:true` + `quickScope`）；清理仍走白名单/guard/token/回收站。
 - **MFT 正确性、边界与性能**：USA fixup（351GB vs 485GB 与 743 万条 mismatch 根因）、ATTRIBUTE_LIST 扩展 extent、缓存格式 v2、盘符统一 `C:`、`zeroReads` 告警、512 字节簇显式拒绝、属性头/len 越界保护、路径缓存 + 目录逆序聚合（4 万记录 43.2→26.3 ms）。
@@ -308,7 +308,7 @@ disk-clean mcp
 | `fix-shortcuts <pairs.json>` | 重写指向已移动路径的 `.lnk` 文件（桌面 / 开始菜单 / 任务栏）。**默认预览，除非加 `--yes`。** |
 | `audit` | 显示 JSONL 审计日志。 |
 | `config` | 规则配置：白名单/黑名单、阈值、保留策略，以及 `scan.mftPrepass`（默认 true）。 |
-| `schedule` | 通过 Windows 任务计划程序进行定时扫描（`remove` 默认预览，加 `--yes` 才删除）。 |
+| `schedule` | 通过 Windows 任务计划程序进行定时扫描（`add` 会注册计划任务；仅扫描+报告、不清理；`remove` 默认预览，加 `--yes` 才删除）。 |
 | `mftscan <drive>` | **实验性：** raw NTFS MFT 扫描（需管理员）—— 单机实测约快 8 倍；解析分片 $MFT runlist、重建完整路径（`topFiles` 为完整路径），按 alloc/real 规则计算大小；未指定盘符时明确提示并使用默认 `D:`。重复运行默认使用 USN 日志驱动的增量缓存（`%USERPROFILE%\.disk-clean\cache\mft-<D>.cache`），`--refresh` 忽略缓存并重读整个 $MFT。缓存只加速 MFT 派生视图——完整遍历与所有清理/整理/查重决策始终实时执行。任何不确定因素（无管理员、非 NTFS、USN 不可用、日志回绕/重建、校验失败）都会静默回退为全量读取。 |
 | `dedup [roots...]` | 全盘重复文件检测（排除系统/程序目录；头部/尾部 + 全量哈希策略）。`--hardlink --yes` 将重复文件合并为硬链接；`dedup rollback` 还原。 |
 | `similar [roots...]` | 只读相似图片检测（感知哈希；JPEG/PNG；`--threshold 0-7`、`--min-bytes`、`--max-files`、`--max-file-bytes`（默认 64MB）、`--max-pixels`（默认 40MP）、`--json`）。超大文件/像素计入 `skipped.tooLarge`/`tooManyPixels`；已知未支持格式（webp/gif/bmp/tif/heic）计入 `skipped.unsupportedFormat`。相似 ≠ 完全相同，不删除任何文件；GUI 高级页「相似图片」亦可使用。 |
