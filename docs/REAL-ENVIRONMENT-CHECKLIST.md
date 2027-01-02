@@ -113,6 +113,15 @@
 - **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status` 干净。
 - **未做**：新候选的主机/Sandbox 真机复验；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。
 
+### 2027-01-02 最终候选 `0349d54` 发布前 Sandbox 复验（v0.12.0）
+
+- **候选**：引擎 `dist/disk-clean-win-x64.exe` SHA-256 `6dcc32b69db750872a21a146d5e9d8d20fe557ac44841ca175408dfbbae2158e`（`build-info` `0.12.0+0349d54`，dirty=false）；安装器 `2b61f8b410e360285414140bd208b378c4c088784a3bf3c847b4246c903aafc7`；tag `v0.12.0` → `0349d54`；码头审批 `AR-20270102-0001-f851` / job `J-20270102-000212-3383`。
+- **环境**：笔记本 `wb_duzejun-1` 一次性 Windows Sandbox（WDAGUtilityAccount，admin=True；共享目录 `C:\dsk-sbx-20270102`，一次性任务 `dsk-sbx-20270102`）。
+- **结果（18 项 PASS）**：identity hash / build-info / version（`0.12.0+0349d54`）、A1 扫描候选 + 清理保留排除目录 + 真实回收往返、B2 重复文件改写拒绝、B3 空目录漂移拒绝、C 回收站清空 1→0 + 空回收站 noop、hardlink 合并/回滚、organize 快捷方式改写/回滚、schedule 往返、MFT 退出、quota、MCP E2E、hardlink E2E、安装器 0.11.0→0.12.0 升级 + GUI 存活（engine.exe/msedgewebview2.exe）+ 卸载干净（reg=0）。
+- **环境限制/未验证**：`health` 在 Sandbox 无物理盘 WMI（exit 1，已记录）；`D.long-write-window-close` UNVERIFIED（需真人交互）；100k/1M 基准本轮未在沙箱重跑（1M 已在本机记录）。
+- **残留（按用户规则未删除，待用户决定）**：笔记本 `C:\dsk-sbx-20270102`（共享目录，含候选/安装器/node 等）、计划任务 `dsk-sbx-20270102`；本机 `logs/sandbox-20270102/`（gitignored）。旧候选 `0c3b383` 亦曾复验一次（18 项 PASS，同一环境限制），最终候选 `0349d54` 复验日志为 `logs/sandbox-20270102/result2.remote.txt`。
+- 完整日志：本机 `logs/sandbox-20270102/result2.remote.txt`（已被 `.gitignore` 忽略）。
+
 ## 三、执行约定
 
 - 写操作一律先在测试目录 / 测试用户 / VM，**不要**对真实文档目录执行。

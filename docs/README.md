@@ -67,7 +67,7 @@
 
 现有版本快照：
 
-- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)、[v0.10.0](RELEASE_NOTES-v0.10.0.md)、[v0.11.0](RELEASE_NOTES-v0.11.0.md)、[v0.12.0](RELEASE_NOTES-v0.12.0.md)（待发布）
-- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)、[v0.10.0](release-guide-v0.10.0.md)、[v0.11.0](release-guide-v0.11.0.md)、[v0.12.0](release-guide-v0.12.0.md)（待发布）
+- Release Notes：[v0.2.0](RELEASE_NOTES-v0.2.0.md)、[v0.5.0](RELEASE_NOTES-v0.5.0.md)、[v0.6.0](RELEASE_NOTES-v0.6.0.md)、[v0.7.0](RELEASE_NOTES-v0.7.0.md)、[v0.7.1](RELEASE_NOTES-v0.7.1.md)、[v0.7.2](RELEASE_NOTES-v0.7.2.md)、[v0.8.0](RELEASE_NOTES-v0.8.0.md)、[v0.8.1](RELEASE_NOTES-v0.8.1.md)、[v0.9.0](RELEASE_NOTES-v0.9.0.md)、[v0.10.0](RELEASE_NOTES-v0.10.0.md)、[v0.11.0](RELEASE_NOTES-v0.11.0.md)、[v0.12.0](RELEASE_NOTES-v0.12.0.md)（已发布）
+- 发布指南：[v0.7.1](release-guide-v0.7.1.md)、[v0.7.2](release-guide-v0.7.2.md)、[v0.8.0](release-guide-v0.8.0.md)、[v0.8.1](release-guide-v0.8.1.md)、[v0.9.0](release-guide-v0.9.0.md)、[v0.10.0](release-guide-v0.10.0.md)、[v0.11.0](release-guide-v0.11.0.md)、[v0.12.0](release-guide-v0.12.0.md)（已发布）
 
-> v0.8.0 未单独发布（内容并入 v0.8.1）；v0.11.0 已于 2026-12-26 发布 GitHub Release（tag `v0.11.0`），npm 渠道仍为 0.7.1；v0.12.0 已完成本地定版准备，**尚未发布/打 tag**（`docs/RELEASE-STATUS.json` 为 pending）。
+> v0.8.0 未单独发布（内容并入 v0.8.1）；v0.11.0 已于 2026-12-26 发布 GitHub Release（tag `v0.11.0`）；**v0.12.0 已于 2027-01-02 发布 GitHub Release**（tag `v0.12.0` → `0349d54`；码头审批 `AR-20270102-0001-f851`）；npm 渠道仍为 0.7.1；WinGet 0.9.0 待提 PR（分发暂停）。

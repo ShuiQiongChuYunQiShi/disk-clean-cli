@@ -2,8 +2,12 @@
 
 > 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2027-01-02
 
-> 发布状态：**待发布**（2027-01-02 发布准备；仅 GitHub Release，npm/WinGet 暂停；审批走码头审批，尚未打 tag、尚未创建 GitHub Release）
-> 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后，本次不发）；WinGet：0.9.0（pending-pr，分发暂停）
+> ## ✅ 已发布（2027-01-02 回填）
+>
+> - GitHub Release：**v0.12.0**（非 draft / 非 prerelease），tag `v0.12.0` → commit `0349d54ce959b840bdf0127319ea95d4b3bbb273`，6 个资产齐全（引擎 / 安装器 / 两个 `.sha256` / `SHA256SUMS.txt` / `checksums.txt`）：https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases/tag/v0.12.0
+> - 校验：引擎 sha256 `6dcc32b69db750872a21a146d5e9d8d20fe557ac44841ca175408dfbbae2158e`；安装器 sha256 `2b61f8b410e360285414140bd208b378c4c088784a3bf3c847b4246c903aafc7`；`publish-release.ps1` 回下载断言通过。
+> - 审批/执行：**码头审批** `AR-20270102-0001-f851`（看板「通过并执行」）→ job `J-20270102-000212-3383` succeeded（149s）；测试证据 `EV-20270102-002`（commit `0349d54`）；发布前 Sandbox 复验 18 项 PASS（见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`）。
+> - npm：**仍为 0.7.1**（未带 `-PublishNpm`，本次仅 GitHub Release）；WinGet：清单 0.9.0，待提 PR（分发暂停）。
 
 > 由 `node scripts/dev.js release-guide` 生成，**发布前必须人工补齐并勾选**。
 > 通用流程见 `docs/RELEASE-PLAYBOOK.md`；本文件只讲"这一次"。
@@ -158,19 +162,19 @@
 | `node scripts/dev.js verify` | ✅ | 2027-01-02 本机（`a10fc9d`）：**9/9 步通过**（语法 144 文件 / 全量 59/59 / ps1 45 脚本 / 版本 0.12.0 / 发布文档门禁 / 清单 6 资产 / 指纹 commit=a10fc9d / 源码 MCP E2E / exe 形态 MCP E2E）；wharf-TMP 模拟环境全量 59/59 |
 | `docs/RELEASE_NOTES-v0.12.0.md` 已写 | ✅ | 2027-01-02 更新：补 v0.24–v0.34、质量数字（59/59、85.47%/87.01%）与已知限制 |
 | `CHANGELOG.md` 已补本版条目 | ✅ | `## [0.12.0]` 已合并 v0.12.0–v0.34.0 内部迭代、候选重建与发布验证链修复 |
-| CI 最新 run 绿 | ☐ | run 链接（发布准备提交推送后回填） |
+| CI 最新 run 绿 | ✅ | 发布准备提交 `0349d54`：run 53260229454（build + compat 18.15/20/22 全绿）；tag `v0.12.0` 的 CI run 同样全绿 |
 
 ## 三、上线前准备清单
 
-- [ ] `git status` 干净，本地与远端一致（脏树会被指纹断言拒绝）
-- [ ] 版本号已在 `lib/version.js` bump，`test/version-consistency.js` 通过
-- [ ] 已提交并打 tag：`git tag v0.12.0` 且已推送
-- [ ] 引擎已构建：`powershell -File scripts\build-sea.ps1`
-- [ ] GUI 安装器已构建：`powershell -File scripts\build-installer.ps1`
-- [ ] 指纹断言通过：`node scripts\fingerprint.js check`
-- [ ] **人已批准**：`node scripts\approval.js confirm --version 0.12.0 --by "<名字>"`
-- [ ] 环境自检通过：`node scripts/dev.js doctor`（GH_TOKEN / NPM_TOKEN / 代理）
-- [ ] 回滚预案已知悉（见第六节）
+- [x] `git status` 干净，本地与远端一致（脏树会被指纹断言拒绝）
+- [x] 版本号已在 `lib/version.js` bump，`test/version-consistency.js` 通过
+- [x] 已提交并打 tag：`git tag v0.12.0` 且已推送（tag → `0349d54`）
+- [x] 引擎已构建：`powershell -File scripts\build-sea.ps1`（经 `build-installer.ps1` 内嵌）
+- [x] GUI 安装器已构建：`powershell -File scripts\build-installer.ps1`
+- [x] 指纹断言通过：`node scripts\fingerprint.js check`（`0349d54 == HEAD`，dirty=false）
+- [x] **人已批准**：码头审批 `AR-20270102-0001-f851`（看板「通过并执行」；未走本地 `approval.js confirm`）
+- [x] 环境自检通过：`node scripts/dev.js doctor`（GH_TOKEN 可读仓库、git 代理可用；`NPM_TOKEN` 401 仅影响 npm 渠道，本次不发）
+- [x] 回滚预案已知悉（见第六节）
 
 ## 四、上线步骤
 
@@ -186,23 +190,26 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 # 2) 断言制品 == 源码
 node scripts/fingerprint.js check
 
-# 3) 人批准（脚本不能代劳）
-node scripts/approval.js request --version 0.12.0
-node scripts/approval.js confirm --version 0.12.0 --by "你的名字"
+# 3) 码头审批（唯一发布审批路径；agent 不代签）
+#    wharf version start disk-clean --version v0.12.0 --title "..."
+#    wharf test disk-clean                         → 证据 EV-20270102-002（绑定 0349d54）
+#    wharf release disk-clean --version v0.12.0   → 生成待审批 AR-20270102-0001-f851
+#    码头看板「审批」→ 待审批 → 「通过并执行」→ 码头 job 调用：
+#    powershell -File scripts\publish-release.ps1 0.12.0 -ApprovalFile <wharf-approval.json>（不带 -PublishNpm）
 
 # 4) 发布（内部再次校验审批 + 指纹 + 哈希；发布后回下载校验）
 #    GitHub Release 为默认渠道。npm 渠道当前暂停；确实要发 npm 时再加 -PublishNpm。
-powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 0.12.0
+powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 0.12.0 -ApprovalFile <wharf-approval.json>
 ```
 
 ## 五、上线后验证清单
 
-- [ ] GitHub Release 非 draft，6 个资产齐全（引擎 / 安装器 / 两个 .sha256 / SHA256SUMS.txt / checksums.txt）
-- [ ] `checksums.txt` 里的 sha256 与下载下来的 exe 实测一致
-- [ ] 下载 exe 后 `disk-clean.exe build-info` 的 commit 等于本次 tag 指向的 commit
-- [ ] （仅当本次发布 npm）`npm view disk-clean version` 等于 0.12.0
-- [ ] 静默安装安装器成功，GUI 能启动并扫描出结果
-- [ ] CI 在 tag 上的 run 绿（CI 只构建与上传 artifact，不创建 Release）
+- [x] GitHub Release 非 draft，6 个资产齐全（引擎 / 安装器 / 两个 .sha256 / SHA256SUMS.txt / checksums.txt）
+- [x] `checksums.txt` 里的 sha256 与下载下来的 exe 实测一致（`publish-release.ps1` 回下载断言通过）
+- [x] 下载 exe 后 `disk-clean.exe build-info` 的 commit 等于本次 tag 指向的 commit（`0349d54`）
+- [x] （仅当本次发布 npm）`npm view disk-clean version` 等于 0.12.0 —— 本次未发 npm（仍 0.7.1）
+- [x] 静默安装安装器成功，GUI 能启动并扫描出结果（Sandbox：0.11.0→0.12.0 升级 + GUI 存活 + 卸载 reg=0）
+- [x] CI 在 tag 上的 run 绿（CI 只构建与上传 artifact，不创建 Release）
 
 ## 六、风险与回滚
 

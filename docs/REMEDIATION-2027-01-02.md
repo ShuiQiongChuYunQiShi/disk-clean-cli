@@ -75,3 +75,12 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
   `.engine.sha256` == 引擎 SHA-256（内嵌引擎一致）。
 - **验证**：`node scripts/fingerprint.js check --require-clean-worktree` PASS（7/7 项）；`node scripts/mcp-e2e.js --exe dist/disk-clean-win-x64.exe` PASS（22 行响应 / 非协议行 0）；构建后 `git status --porcelain` 为空。
 - **未做**：新候选的主机/Sandbox 真机复验；长写关窗 >60s、GUI 高 DPI/读屏仍待真人。记录本次哈希的 docs 提交会让 HEAD 前进一格，发布前按 `RELEASE-PLAYBOOK.md` 在当前 HEAD 重建即可。
+
+## 6. 发布记录（2027-01-02，v0.12.0）
+
+- **发布前准备**：RELEASE_NOTES 补 v0.24–v0.34；CHANGELOG 合并 `[0.12.0]`（v0.12.0–v0.34.0 + 候选重建 + 发布验证链修复）；release-guide 重生成（基线 `3cd8901`，125 提交）+ 状态头 + verify 结果；修复 `dev.js verify` exe E2E 测试树位置（`2be87a6`）；修复 wharf test 下两处 TMP 环境依赖（`3cd8901`：`engine-smoke` 显式 AppData 子目录、`all.js` T1 探针不依赖真实 HOME 路径形状）。
+- **最终候选（`0349d54`）**：引擎 SHA-256 `6dcc32b69db750872a21a146d5e9d8d20fe557ac44841ca175408dfbbae2158e`（`build-info` `0.12.0+0349d54`，dirty=false）、安装器 `2b61f8b410e360285414140bd208b378c4c088784a3bf3c847b4246c903aafc7`；`fingerprint.js check --require-clean-worktree` PASS；`mcp-e2e --exe` PASS；`dev.js verify` 9/9；CI `0349d54` build+compat 18.15/20/22 全绿。
+- **码头流程**：`wharf version abandon 0.9.0`（历史活动版本 test pending 无法补证据）→ `wharf version start disk-clean --version v0.12.0` → `wharf test disk-clean`（证据 `EV-20270102-002`，绑定 `0349d54`）→ `wharf release disk-clean --version v0.12.0` 生成待审批 `AR-20270102-0001-f851` → 看板「通过并执行」→ job `J-20270102-000212-3383` succeeded（149s）。
+- **发布结果**：GitHub Release v0.12.0（非 draft，2027-01-02T07:00:48Z），tag `v0.12.0` → `0349d54`，6 资产齐全；`RELEASE-STATUS.json` 回写 github released（engine `6dcc32b6…` / installer `2b61f8b4…`）；tag 的 CI run 全绿；未发 npm（仍 0.7.1）/WinGet（0.9.0 pending-pr）。
+- **Sandbox 复验**：最终候选 18 项 PASS（见 `docs/REAL-ENVIRONMENT-CHECKLIST.md`）。
+- **待办**：固化「只走码头审批」（移除本地 approval 人工闸门路径）；B 阶段代码侧后续（MCP 固定对话基准、流程改进、真机只读/R12）。

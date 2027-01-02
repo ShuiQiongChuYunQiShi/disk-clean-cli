@@ -25,7 +25,22 @@
 - **其它性能**：walk 去掉每目录 realpath；`staleFiles` 收集即按阈值过滤；程序证据 24h 落盘缓存（`--refresh` 强刷）。
 - **治理与文档**：CI 兼容矩阵 Node 18.15.0/20/22；docs-consistency O/P 结构化 + `testFiles` 递归；GUI 行为锁迁 e2e；覆盖率阈值扩展与原始汇总留档（`docs/coverage-baseline-2026-12-28.json`）。
 
-> 当前最新已发布版本仍为 **v0.11.0**（2026-12-26）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md)。
+> 当前最新已发布版本为 **v0.12.0**（2027-01-02）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)。
+
+## v0.12.0 更新内容
+
+**执行边界、收据语义、GUI 第一米与只读能力分级。** v0.11.0 之后的内部迭代（v0.12.0–v0.34.0）：
+
+- **HTTP 写通道预览绑定**：`/api/clean`、`/api/organize apply/rollback`、`/api/dedup rollback` 执行必须回传预览签发的一次性 `planId`（10 分钟 TTL、服务端登记计划）；单请求直发/伪造/复用/过期均 400 拒绝，GUI 改为先预览→确认→带 planId 执行。
+- **收据语义**：无逐项行不再假成功；`recycledConfirmedBytes` 只计有 `recoveryKey` 的 moved 项（未确认部分单列 `recycledUnverifiedBytes`）；`currentUserSid` 失败后重试；恢复归属只取成功项。
+- **状态文件锁加固**：`lib/statefile.js` 对 `open('wx')`/unlink/原子写临时文件的瞬时 Windows `EPERM/EACCES/EBUSY` 做有限退避重试，持续错误到 `timeoutMs` 返回 `LOCK_TIMEOUT`；原子写失败保留错误码。
+- **GUI 快扫与无报告清理中心**：首页新增快扫开关（`/api/scan` 透传 `quick:true`，仅单根）；无报告启动展示清理中心（回收站清空仍可用）。
+- **文案诚实化与只读分级**：`unused-programs` 风险改为 `unknown`（仅提示）；计划任务页明示仅扫描+报告并注册/删除 Windows 计划任务；`disk_scan` 描述改为「不修改用户文件（会写报告与本地缓存）」；`disk_similar_images`/`disk_oddities` 只读注解显式断言。
+- **UNC 根与架构收敛**：扫描根保留 `\\server\share` 前缀；审计写入 `escapedWhitelist`；`lib/ps.js` 统一 PowerShell 执行；`clean.resultReceipt`；`guard.normKey`。
+- **测试与证据**：56 套件 + 3 项 T1 自检（59/59），85.47% 行 / 87.01% 函数；33 组注入验证；100 万级合成基准记录（`docs/BENCHMARKS.md` §2.5）。
+- **17 个 MCP 工具**（与 v0.11.0 相同）：`disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`。
+
+> 从 [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) 下载 **v0.12.0**（tag `v0.12.0`，2027-01-02 发布）；npm 渠道仍为 **0.7.1**。详见 [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md)。
 
 ## v0.11.0 更新内容
 
@@ -184,15 +199,14 @@ disk-clean scan D:\
 ```
 
 > npm 渠道停留在 **0.7.1**（最后发布于 2026-09-12），早于 GUI 拆分、MCP 两阶段 token 与相似图片检测。
-> GitHub 最新 Release 为 **v0.11.0**（2026-12-26），含 Windows exe 与安装器；v0.12.0 已完成本地定版
-> 准备但**尚未发布**——可从源码构建试用；`npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
+> GitHub 最新 Release 为 **v0.12.0**（2027-01-02），含 Windows exe 与安装器；`npm install -g disk-clean@latest` 仍只会装到旧的已发布版本。
 
 ### 方式 C —— MCP server（AI 驱动，任意客户端通用）
 
 `disk-clean mcp` 启动一个标准 **MCP（Model Context Protocol）** server，通过 stdio 把 17 个磁盘工具暴露给 AI 客户端（含 `disk_similar_images` 相似图片检测、`disk_oddities` 问题文件检测与 `disk_job` 后台只读任务）。不需要额外的 SDK。
 
 > **npm 提示**：npm 上的包仍是 **0.7.1**，早于两阶段 token 与相似图片工具。
-> 需要当前工具集请用 v0.11.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
+> 需要当前工具集请用 v0.12.0 的 Release exe（`disk-clean-win-x64.exe mcp`）或本仓库
 > （`node bin/disk-clean-mcp.js`）；下面的 `npx` 写法只对应旧的 npm 包。
 
 ```jsonc

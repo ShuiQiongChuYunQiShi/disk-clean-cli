@@ -2,7 +2,7 @@
 
 > 文档状态：版本快照（当时事实，不代表现状） ｜ 最后校验 2027-01-02
 
-> 发布状态：**待发布**（2027-01-02 发布准备完成；尚未打 tag、尚未创建 GitHub Release，发布须经人工批准）
+> 发布状态：**已发布**（2027-01-02 GitHub Release v0.12.0，tag `v0.12.0` → `0349d54`；码头审批 `AR-20270102-0001-f851` / job `J-20270102-000212-3383`）
 > 上一已发布版本：v0.11.0（2026-12-26） ｜ npm 渠道：0.7.1（滞后，本次不发）；WinGet：0.9.0（pending-pr，分发暂停）
 
 ## 一句话
@@ -104,8 +104,7 @@ GUI 快扫与无报告清理中心、文案诚实化与只读能力分级，以�
 
 ## 已知限制 / 未做
 
-- **发布状态**：发布准备完成（2027-01-02）；tag / GitHub Release 须由维护者人工批准并按
-  [release-guide-v0.12.0.md](release-guide-v0.12.0.md) 操作；本次仅 GitHub Release（不带 `-PublishNpm`）。
+- **发布状态**：已于 2027-01-02 通过码头审批发布 GitHub Release **v0.12.0**（tag `v0.12.0` → `0349d54`；本次仅 GitHub Release，不带 `-PublishNpm`）。
 - npm 渠道仍为 0.7.1（`NPM_TOKEN` 当前失效，本次不发）、WinGet 清单仍为 0.9.0（pending-pr，分发暂停）。
 - 新候选（最终 HEAD 构建）真机/Sandbox 复验状态见 [REAL-ENVIRONMENT-CHECKLIST.md](REAL-ENVIRONMENT-CHECKLIST.md)；
   长写关窗 >60s、GUI 高 DPI/200%/读屏仍待真人；真机全盘 `duplicates`/`stale-large`/`old-files` 建议、

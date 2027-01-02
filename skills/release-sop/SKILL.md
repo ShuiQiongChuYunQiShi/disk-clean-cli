@@ -54,7 +54,7 @@ node scripts/approval.js check  # 发布审批是否有效（发布脚本内部�
   有 tag 没 Release = 忘了跑发布脚本。
 - 发布前置文档：`docs/RELEASE_NOTES-v<ver>.md` 与 `docs/release-guide-v<ver>.md` 缺一即拒。
   指南：`node scripts/dev.js release-guide --version <ver>` 生成后人工补齐。
-- 发布状态（2026-12-26）：v0.11.0 已发布 GitHub Release（tag `v0.11.0` → `78ecd9b`，6 资产，本机会话审批 `release-0.11.0.json`）；npm 最新 0.7.1（未发布，分发暂停）。当前状态以 `docs/RELEASE-STATUS.json` 为准。
+- 发布状态（2027-01-02）：v0.12.0 已发布 GitHub Release（tag `v0.12.0` → `0349d54`，6 资产，码头审批 `AR-20270102-0001-f851` / job `J-20270102-000212-3383`）；npm 最新 0.7.1（未发布，分发暂停）。当前状态以 `docs/RELEASE-STATUS.json` 为准。
 - 看板 provider 当前不带 `-PublishNpm`：码头审批发布只发 GitHub Release；npm 渠道需单独决定与执行并回写文档。
 - 发布后收尾：`node scripts/sync-winget.js --version <v> --sha-file gui/dist/disk-clean-setup-<v>.exe.sha256 --date <YYYY-MM-DD>` → `--check` → 临时目录 `winget validate`（目录里只放 YAML）→ 记录 `microsoft/winget-pkgs` PR 状态；npm 发布或明确跳过也必须回写 README/Release Notes/release-sop。
 

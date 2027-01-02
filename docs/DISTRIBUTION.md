@@ -9,8 +9,8 @@
 
 | 渠道 | 本文校验日状态 | 说明 |
 |---|---|---|
-| GitHub Release | v0.11.0 已发布（2026-12-26） | 唯一活跃发布渠道；资产与哈希见状态文件与对应 release guide |
-| npm | 0.7.1（lagging） | 暂停发布；包名 `disk-clean`，当前仓库版本 0.11.0 |
+| GitHub Release | v0.12.0 已发布（2027-01-02） | 唯一活跃发布渠道；资产与哈希见状态文件与对应 release guide |
+| npm | 0.7.1（lagging） | 暂停发布；包名 `disk-clean`，当前仓库版本 0.12.0 |
 | WinGet | 0.9.0（pending-pr） | 清单在 `installer/winget/`，尚未向 `microsoft/winget-pkgs` 提交 PR |
 | 代码签名 | 未采购 | 见 [CODE-SIGNING.md](CODE-SIGNING.md) |
 

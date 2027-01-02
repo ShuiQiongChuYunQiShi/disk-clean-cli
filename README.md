@@ -26,7 +26,22 @@
 - **MFT correctness, boundaries and speed:** USA fixup (root cause of the 351 GB vs 485 GB mismatch), ATTRIBUTE_LIST DATA extents, cache format v2, canonical `C:` drive key, `zeroReads` warnings, explicit rejection of 512-byte clusters, attribute-bound guards, cached ancestor paths + reverse directory aggregation (40k records 43.2 → 26.3 ms).
 - **Governance:** CI compatibility matrix Node 18.15.0/20/22, structured docs gates, recursive test discovery, coverage thresholds for release scripts and raw coverage summary archived in `docs/`.
 
-> The latest published Release is still **v0.11.0** (2026-12-26); the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.11.0.md](docs/RELEASE_NOTES-v0.11.0.md).
+> The latest published Release is **v0.12.0** (2027-01-02); the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md).
+
+## What's new in v0.12.0
+
+**Execution boundaries, receipts, GUI first-mile and read-only grading.** Internal iterations v0.12.0–v0.34.0 after v0.11.0:
+
+- **HTTP write-channel preview binding:** `/api/clean`, `/api/organize apply/rollback` and `/api/dedup rollback` require the one-time `planId` issued by a dry-run preview (10-minute TTL, server-side plan); direct/forged/reused/expired requests are rejected with 400, and the GUI previews before confirming.
+- **Receipt semantics:** no fake success without per-item lines; `recycledConfirmedBytes` counts only moved items with a `recoveryKey` (`recycledUnverifiedBytes` listed separately); `currentUserSid` retries after failure; restore matching only accepts successful items.
+- **State-file lock hardening:** transient Windows `EPERM/EACCES/EBUSY` on `open('wx')`/unlink/temp-file writes are retried with a bounded backoff; persistent errors end as `LOCK_TIMEOUT`; atomic-write failures keep their error code.
+- **GUI quick scan & no-report clean center:** home quick-scan toggle (`/api/scan` passes `quick:true`, single root only); with no report the clean center is shown (recycle-bin empty still available).
+- **Honest copy & read-only grading:** `unused-programs` risk is `unknown` (advisory only); the schedule page states it scans/reports only and registers/removes a Windows scheduled task; `disk_scan` description says it does not modify user files (writes report/cache); `disk_similar_images`/`disk_oddities` read-only hints asserted.
+- **UNC roots & architecture:** `\\server\share` prefix preserved in scan-root paths; `escapedWhitelist` recorded in audit; `lib/ps.js` unified PowerShell runner; `clean.resultReceipt`; `guard.normKey`.
+- **Tests & evidence:** 56 suites (+ 3 T1 checks, 59/59), 85.47% lines / 87.01% functions; 33 injection verifications; 1M synthetic benchmark recorded (`docs/BENCHMARKS.md` §2.5).
+- **17 MCP tools** (unchanged set): `disk_scan` / `disk_report` / `disk_explain_usage` / `disk_safety_check` / `disk_drives` / `disk_clean` / `disk_organize` / `disk_dedup` / `disk_health` / `disk_quota` / `disk_mftscan` / `disk_similar_images` / `disk_oddities` / `disk_audit` / `disk_recycle` / `disk_config` / `disk_job`.
+
+> Download **v0.12.0** (tag `v0.12.0`, released 2027-01-02) from the [Releases](https://github.com/ShuiQiongChuYunQiShi/disk-clean-cli/releases) page; the npm channel is still **0.7.1**. See [docs/RELEASE_NOTES-v0.12.0.md](docs/RELEASE_NOTES-v0.12.0.md).
 
 ## What's new in v0.11.0
 
@@ -180,9 +195,8 @@ disk-clean scan D:\
 ```
 
 > The npm channel is at **0.7.1** (last published 2026-09-12) and predates the GUI split, the
-> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.11.0**
-> (released 2026-12-26) with the Windows exe and installer; v0.12.0 is prepared locally but
-> **not released yet** — build from source to try it (`npm install -g disk-clean@latest`
+> two-phase MCP tokens and similar-image detection. The latest GitHub Release is **v0.12.0**
+> (released 2027-01-02) with the Windows exe and installer (`npm install -g disk-clean@latest`
 > still gives the older published build).
 
 ### Option C — MCP server (AI-driven, works with any client)
@@ -190,7 +204,7 @@ disk-clean scan D:\
 `disk-clean mcp` starts a standard **MCP (Model Context Protocol)** server that exposes 17 disk tools over stdio (including `disk_similar_images` for perceptual image matching and `disk_job` for background read-only tasks). No SDK, no build step.
 
 > **npm caveat:** the npm package is still **0.7.1**, which predates the two-phase token and similar-image tool.
-> For the current tool set use the v0.11.0 Release exe (`disk-clean-win-x64.exe mcp`)
+> For the current tool set use the v0.12.0 Release exe (`disk-clean-win-x64.exe mcp`)
 > or this repository (`node bin/disk-clean-mcp.js`); the `npx` snippet below only gives the legacy npm build.
 
 ```jsonc
