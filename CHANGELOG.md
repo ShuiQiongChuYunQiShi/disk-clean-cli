@@ -13,7 +13,7 @@
 
 > 下一版本的工作区（尚未发布）。
 
-### 2027-01-02 v0.39.0 reclaim 分层回灌：reclaimBuckets 单源 / manual-cleanup risk=unknown / 摘要改「估算大小」
+### 2027-01-02 v0.39.0 reclaim 分层回灌：reclaimBuckets 单源 / manual-cleanup risk=unknown / 摘要改「估算大小」（`177c955`）
 
 #### Changed
 - **可释放量分层单源**（`lib/report.js`）：新增 `reclaimBuckets(rep)`（`clean` / `irreversible` / `organize` / `review` 与各桶合计 `cleanTotal`/`irreversibleTotal`/`organizeTotal`/`reviewTotal`，内部复用 `executiveSummary()`/`actionForType()`）；`lib/mcp/tools.js` 的 `disk_explain_usage` `reclaimOf` 改调它，输出字段保持兼容（分桶、`*Total`/`*TotalText`、`note`、逐项 `text`/`pct`）。

@@ -142,3 +142,12 @@ GUI 高 DPI / 200% 缩放 / 读屏（#9）；真实交互式关窗长写 >60s；
 - **注入验证（3 组，均红→恢复绿）**：① 恢复重复 v0.12.0 段 + not released yet；② 删中文 `drives` 行；③ WizTree quota 改回 `✅`。
 - **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.78% 行 / 88.23% 函数（1237/1402）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
 - **提交**：`docs(readme): merge duplicate v0.12.0 sections and align release facts`（`341ca59`）+ 本记录提交。
+
+## 13. 综合复盘整改（2027-01-02）：v0.39.0 reclaim 分层回灌（P1 口径一致性）
+
+- **背景**：综合复盘 P1「可释放量口径只修到 MCP」：GUI 摘要表头写「可释放 / Reclaimable」但值取建议级 `estBytes`（混入 organize/recycle/manual-cleanup）；`manual-cleanup` risk 仍为 `low`；分层逻辑只写在 MCP 工具内。
+- **改动**：`lib/report.js` 新增 `reclaimBuckets(rep)` 单源（复用 `executiveSummary()`/`actionForType()`）；`disk_explain_usage` `reclaimOf` 改调它并保持输出兼容；`manual-cleanup` risk `low`→`unknown`；GUI/CLI/Markdown/HTML 摘要表头与说明统一为「估算大小（非实际可释放）」并加注。
+- **测试**：`test/exec-summary.js`（reclaimBuckets 分层）、`test/mcp-dialog-bench.js`（单源静态锁）、`test/app-cache-rules.js`（manual-cleanup risk + Markdown/HTML 表头）、`test/gui-e2e.js`（中英表头与加注）。
+- **注入验证（4 组，均红→恢复绿）**：① review 计入 cleanTotal；② GUI 表头改回「可释放」；③ manual-cleanup risk 回 low；④ Markdown 表头改回「可释放」。
+- **验证**：`npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 86.89% 行 / 88.33% 函数（1241/1405）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。
+- **提交**：`fix(report): single-source reclaim buckets and label estimates honestly`（`177c955`）+ 本记录提交。
