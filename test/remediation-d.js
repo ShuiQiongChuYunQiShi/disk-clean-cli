@@ -113,6 +113,29 @@ async function jsonFetch(url, token, method, body) {
       assert(lastApplyAudit && lastApplyAudit.type === 'organize' && lastApplyAudit.action === 'apply' && lastApplyAudit.result === 'partial', '审计应标 partial');
     }
 
+    // v0.41.0：回滚复制中途失败留下半成品时，必须删半成品并还原备份（旧实现只在目标缺失时还原）
+    {
+      const victim = path.join(base, 'rb-victim.bin');
+      const keep = path.join(base, 'rb-keep.bin');
+      fs.writeFileSync(victim, 'ORIGINAL-VICTIM');
+      fs.writeFileSync(keep, 'KEEP-CONTENT');
+      const origCopy = fs.copyFileSync;
+      fs.copyFileSync = function (from, to) {
+        try { fs.writeFileSync(to, 'PARTIAL'); } catch (e) { /* ignore */ }
+        const err = new Error('simulated copy failure'); err.code = 'EIO'; throw err;
+      };
+      let rr;
+      try {
+        rr = dedupLib.rollbackHardlinks([{ victim: victim, keep: keep }]);
+      } finally {
+        fs.copyFileSync = origCopy;
+      }
+      assert(rr.length === 1 && rr[0].action === 'fail', '复制失败应返回 fail：' + JSON.stringify(rr));
+      assert(fs.existsSync(victim) && fs.readFileSync(victim, 'utf8') === 'ORIGINAL-VICTIM',
+        '回滚复制失败必须还原原内容（不得留下半成品）：' + (fs.existsSync(victim) ? fs.readFileSync(victim, 'utf8') : '<missing>'));
+      assert(!fs.existsSync(victim + '.dsk-unlink-bak'), '还原后不应残留 .dsk-unlink-bak 备份');
+    }
+
     // ============ D-a3：硬链接回滚映射告警（worker → HTTP 消费者）============
     {
       const origHel = dedupLib.hardlinkGroupsPersisting;

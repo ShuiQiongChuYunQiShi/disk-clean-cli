@@ -313,6 +313,34 @@ function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
     }
     n++;
 
+    // ============ v0.41.0：pathIdentity 流式哈希（不整文件 readFileSync） ============
+    {
+      const safety = require('../lib/safety.js');
+      const crypto = require('crypto');
+      const fp = path.join(tmp, 'digest-stream.bin');
+      const content = Buffer.from('digest-streaming-payload-'.repeat(200), 'utf8');
+      fs.writeFileSync(fp, content);
+      const expected = crypto.createHash('sha256').update(content).digest('hex');
+      const origRead = fs.readFileSync;
+      fs.readFileSync = function (p) {
+        if (String(p) === fp) {
+          const e = new Error('ERR_FS_FILE_TOO_LARGE'); e.code = 'ERR_FS_FILE_TOO_LARGE'; throw e;
+        }
+        return origRead.apply(fs, arguments);
+      };
+      let id;
+      try {
+        id = safety.pathIdentity(fp, { digest: true });
+      } finally {
+        fs.readFileSync = origRead;
+      }
+      assert(id && id.ok === true && id.digest === expected,
+        'pathIdentity 必须流式哈希（不得 readFileSync 整个文件）：' + JSON.stringify(id));
+      const id2 = safety.pathIdentity(fp, { digest: true });
+      assert(id2.ok === true && id2.digest === expected, '流式哈希结果应与 sha256 一致');
+    }
+    n++;
+
     // ============ B4：部分成功必须显式标记 partial（P2-8 行为断言） ============
     {
       const clean = require('../lib/clean.js');

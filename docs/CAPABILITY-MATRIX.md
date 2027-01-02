@@ -101,6 +101,11 @@ dry-run 预览签发一次性 `planId`（`dedup-hardlink` 登记 roots + 组签�
 `dryRun:false` 必须带 `planId` 并只按登记内容执行（拒绝直发/伪造/复用/过期）；GUI 去重页/主页逐组硬链接与
 回收站恢复改为先预览 → 确认 → 带 `planId` 执行。能力集合未变。
 
+**2027-01-02 v0.41.0 口径**：`disk_safety_check` 除受保护/云同步外，还判只读保留对象/扫描排除项/扫描根归属/备份树
+（`lib/safety.js` `checkPath`，与执行侧同一实现）；可选 `roots`/`excludes` 参数，省略时回退最近报告
+`summary.roots`/`summary.excludes`。`disk_clean` 部分失败（`ok:false + partial:true`）走结构化错误与收据字段；
+`disk_organize apply` / `disk_dedup hardlink` 的账本校验先于 token 消费。
+
 **2026-12-31 R4（v0.26.0）**：GUI 首页扫描区新增快扫开关（`/api/scan` 透传 `quick:true` → `--quick`，仅单根，
 多根 400）；无报告启动时 GUI 展示清理中心（回收站清空不需要报告，其余清理类型禁用并提示先扫描）。
 能力集合未变（入口补齐）。

@@ -14,7 +14,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 function assert(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); }
 
@@ -26,6 +26,15 @@ function runCli(args, home) {
     encoding: 'utf8', timeout: 120000, windowsHide: true,
     env: Object.assign({}, process.env, { USERPROFILE: home, HOME: home }),
   });
+}
+
+// v0.41.0：需要断言退出码时用 spawnSync（execFileSync 在非 0 时会抛异常）
+function runCliCode(args, home) {
+  const r = spawnSync('node', [cli].concat(args), {
+    encoding: 'utf8', timeout: 120000, windowsHide: true,
+    env: Object.assign({}, process.env, { USERPROFILE: home, HOME: home }),
+  });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 }
 
 (async () => {
@@ -335,6 +344,42 @@ function runCli(args, home) {
     assert(fs.statSync(b).nlink === 1, 'v7-3 加 --yes 后应真的还原为独立副本，输出：' + realOut.slice(0, 160));
     n++;
 
+    // ============ v0.41.0：dedup / organize rollback 部分失败退出码 2 ============
+    {
+      const okA = path.join(tree, 'rb-ok-a.bin'), okB = path.join(tree, 'rb-ok-b.bin');
+      fs.writeFileSync(okA, Buffer.alloc(2048, 5));
+      fs.linkSync(okA, okB);
+      const dirV = path.join(tree, 'rb-dir-victim');
+      fs.mkdirSync(dirV, { recursive: true });
+      fs.writeFileSync(path.join(dirV, 'inner.txt'), 'x');
+      dedupLib.writeDedupMap([
+        { victim: okB, keep: okA, size: 2048, at: new Date().toISOString() },
+        { victim: dirV, keep: null, size: 1, at: new Date().toISOString() },
+      ]);
+      const rr = runCliCode(['dedup', 'rollback', '--yes'], home);
+      assert(rr.code === 2, 'dedup rollback 部分失败应退出 2，实际 ' + rr.code + '：' + rr.out.slice(0, 200));
+      assert(fs.statSync(okB).nlink === 1, '成功的项应已还原为独立副本');
+    }
+    {
+      const orgHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-v07-org-'));
+      try {
+        const origA = path.join(tree, 'org-orig-a'), movedA = path.join(tree, 'org-moved-a');
+        const origB = path.join(tree, 'org-orig-b'), movedB = path.join(tree, 'org-moved-b');
+        fs.mkdirSync(movedA, { recursive: true }); fs.writeFileSync(path.join(movedA, 'a.txt'), 'a');
+        const mapF = path.join(orgHome, '.disk-clean', 'organize-map.json');
+        fs.mkdirSync(path.dirname(mapF), { recursive: true });
+        fs.writeFileSync(mapF, JSON.stringify([{ at: new Date().toISOString(), items: [
+          { src: origA, dst: movedA }, { src: origB, dst: movedB }
+        ], shortcuts: [] }]), 'utf8');
+        const rr = runCliCode(['organize', 'rollback', '--yes'], orgHome);
+        assert(rr.code === 2, 'organize rollback 部分失败应退出 2，实际 ' + rr.code + '：' + rr.out.slice(0, 240));
+        assert(fs.existsSync(origA) && !fs.existsSync(movedA), '成功项应已回滚到原路径');
+      } finally {
+        fs.rmSync(orgHome, { recursive: true, force: true });
+      }
+    }
+    n++;
+
     // ============ v7-2：硬链接创建必须走 fs.linkSync（而非每次 spawn PowerShell） ============
     const c = path.join(tree, 'hl-c.bin'), d = path.join(tree, 'hl-d.bin');
     fs.writeFileSync(c, Buffer.alloc(8192, 3));
@@ -517,6 +562,24 @@ function runCli(args, home) {
       });
       assert(rrFail.ok === false && /删除计划任务失败/.test(rrFail.error || '') && fs.existsSync(task3),
         'T17 schedule.remove 删除失败且任务仍在时应保留配置并报错：' + JSON.stringify(rrFail));
+      // v0.41.0：/delete 失败且 /query 也失败时，只有明确的“任务不存在”才清理配置；
+      // 权限/查询失败（无法确认任务不存在）必须保留配置并报错（旧实现仅凭 /query 非 0 就删配置）。
+      const task4 = path.join(schedDir, 'injtperm.json');
+      fs.writeFileSync(task4, JSON.stringify({ name: 'injtperm', when: 'daily', time: '03:00', roots: ['D:\\'] }), 'utf8');
+      const rrPerm = scheduleLib.remove('injtperm', false, function (args) {
+        if (args[0] === '/delete') return { ok: false, out: '', err: 'ERROR: Access is denied.' };
+        return { ok: false, out: '', err: 'ERROR: Access is denied.' };
+      });
+      assert(rrPerm.ok === false && fs.existsSync(task4) && /无法确认任务状态|保留/.test(rrPerm.error || ''),
+        'v0.41.0 schedule.remove 权限/查询失败时必须保留配置并报错：' + JSON.stringify(rrPerm));
+      const task5 = path.join(schedDir, 'injtmissing.json');
+      fs.writeFileSync(task5, JSON.stringify({ name: 'injtmissing', when: 'daily', time: '03:00', roots: ['D:\\'] }), 'utf8');
+      const rrMissing = scheduleLib.remove('injtmissing', false, function (args) {
+        if (args[0] === '/delete') return { ok: false, out: '', err: 'ERROR: The system cannot find the file specified.' };
+        return { ok: false, out: '', err: 'ERROR: The system cannot find the file specified.' };
+      });
+      assert(rrMissing.ok === true && !fs.existsSync(task5),
+        'v0.41.0 schedule.remove 明确任务不存在时应清理本地配置：' + JSON.stringify(rrMissing));
 
       // schedule.run 必须显式传 --report（否则引擎不写报告/归档，沙箱真实验证 #10 发现）
       const taskRunF = path.join(schedDir, 'runtask.json');

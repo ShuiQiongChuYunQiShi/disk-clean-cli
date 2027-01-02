@@ -162,6 +162,22 @@ let n = 0;
     const rs4 = recyclebin.restore([path.join(base, 'plain-not-a-key.txt')]);
     assert(rs4.length === 1 && rs4[0].ok === false && /必须是回收站 \$I/.test(rs4[0].error || ''),
       '非 $I 前缀的任意路径 key 必须被拒绝：' + JSON.stringify(rs4));
+
+    // 6e. v0.41.0：小写 $i key 必须按 $R 解析恢复，不得把 $I 元数据当文件恢复
+    const i5 = path.join(base, '$iDDD444.txt');
+    const r5 = path.join(base, '$RDDD444.txt');
+    const target5 = path.join(base, 'restored', 'lower.txt');
+    fs.writeFileSync(i5, makeIFile(target5));
+    fs.writeFileSync(r5, 'payload-lower');
+    const rs5 = recyclebin.restore([i5]);
+    assert(rs5.length === 1 && rs5[0].ok === true, '小写 $i key 应正常恢复：' + JSON.stringify(rs5));
+    assert(fs.existsSync(target5) && fs.readFileSync(target5, 'utf8') === 'payload-lower',
+      '小写 $i key 恢复的应是 $R 的内容（不是 $I 元数据）：' + JSON.stringify({
+        exists: fs.existsSync(target5),
+        content: fs.existsSync(target5) ? fs.readFileSync(target5, 'utf8').slice(0, 24) : null,
+      }));
+    assert(!fs.existsSync(r5), '小写 $i key 恢复后 $R 应被移走');
+    assert(!fs.existsSync(i5), '小写 $i key 恢复后 $I 元数据应被清理');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

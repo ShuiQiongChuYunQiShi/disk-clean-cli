@@ -501,6 +501,8 @@ async function cmdOrganize(o) {
     }
     console.log(col(C.green, '✔ ' + r.note));
     if (r.failed && r.failed.length) for (const f of r.failed) console.log(col(C.red, '  ✗ ' + f.src + ' (' + f.reason + ')'));
+    // v0.41.0：部分失败退出码 2（与 clean/organize apply/契约一致，不再返回 0 假成功）
+    if (r.failed && r.failed.length) return 2;
     return 0;
   }
   return fail(L('organize 子命令: plan | apply | rollback'));
@@ -901,7 +903,9 @@ async function cmdDedupRollback(o) {
     result: ok ? (bad ? 'partial' : 'ok') : 'error'
   });
   console.log(col(C.green, '✔ ' + L('已还原 {n} 个文件为独立副本，回滚完成。', { n: ok })) + (bad ? col(C.yellow, L('（{n} 个失败，已保留记录供重试）', { n: bad })) : ''));
-  return bad && !ok ? 1 : 0;
+  // v0.41.0：部分失败退出码 2（全失败 1，全部成功 0）
+  if (!bad) return 0;
+  return ok ? 2 : 1;
 }
 
 // ---------- 命令: drives（盘符与真实容量） ----------

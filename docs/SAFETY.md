@@ -99,6 +99,15 @@
     未确认部分单列 `recycledUnverifiedBytes`；`currentUserSid` 失败不缓存（下次重试，whoami 用 System32
     绝对路径优先）；恢复归属 `cleanedPathSet/cleanedKeySet` 只认 `status==='moved'` 的项，排除失败项、
     error 条目与清空回收站通配符。`test/remediation-c.js`、`test/remediation-f.js` 守门。
+18. **边界修复（v0.41.0）**：回收站恢复 `$I` 前缀判定大小写统一（小写 `$i` key 按 `$R` 解析，不得把 `$I`
+    元数据当文件恢复）；硬链接回滚复制失败时先删半成品再还原备份；MCP 排队中被取消的调用轮到时跳过执行；
+    `disk_organize apply` / `disk_dedup hardlink` 的会话账本校验先于 token 消费（账本拒绝不消耗 token）；
+    `disk_clean` 部分失败（`ok:false + partial:true`）走结构化错误/收据；`disk_safety_check` 与执行侧
+    `safety.checkPath` 对齐（只读保留对象/扫描排除项/扫描根归属/备份树，可选 `roots`/`excludes`，省略回退
+    报告 summary）；`schedule remove` 仅在明确“任务不存在”时清理本地配置；CLI `organize rollback` /
+    `dedup rollback` 部分失败退出 2；0 字节清单条目用 `hasOwnProperty` 判定；状态文件锁自校验失败清理自有锁；
+    `pathIdentity` 改流式哈希（>2GiB）。`test/recyclebin.js`、`test/remediation-d.js`、`test/mcp-protocol.js`、
+    `test/cli-and-config.js`、`test/age-clean.js`、`test/statefile.js`、`test/safety-gates.js` 守门。
 
 ---
 

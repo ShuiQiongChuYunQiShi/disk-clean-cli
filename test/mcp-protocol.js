@@ -808,7 +808,7 @@ async function main() {
   // "删之前先问闸门会不会拦"，如果这里的结果和实际执行时不一致，比没有这个工具更危险。
   const safety = toolOk(await h.rpc('tools/call', {
     name: 'disk_safety_check',
-    arguments: { paths: ['C:\\Windows\\System32', 'C:\\Users\\x\\AppData\\Local\\Temp', 'C:\\Users\\x\\Desktop'] },
+    arguments: { paths: ['C:\\Windows\\System32', 'C:\\Users\\x\\AppData\\Local\\Temp', 'C:\\Users\\x\\Desktop'], roots: ['C:\\Users\\x', 'C:\\Windows'], excludes: [] },
   }));
   assert(safety.ok === true && safety.checked === 3, 'A11b safety_check 检查 3 条');
   assert(safety.allSafe === false, 'A11b 含受保护路径时 allSafe 应为 false');
@@ -823,6 +823,55 @@ async function main() {
     'A11b 判定必须与 lib/guard.js 一致（这是本工具的全部价值）');
   const safetyEmpty = toolError(await h.rpc('tools/call', { name: 'disk_safety_check', arguments: { paths: [] } }));
   assert(/paths/.test(safetyEmpty.error), 'A11b 空 paths 明确报错');
+
+  // v0.41.0：disk_safety_check 补齐只读保留对象 / 扫描排除项 / 扫描范围外 / 备份树
+  //（与 clean/organize/dedup 实际闸门一致；旧实现只判受保护/云同步）
+  {
+    const g = toolOk(await h.rpc('tools/call', {
+      name: 'disk_safety_check',
+      arguments: {
+        paths: [
+          'C:\\Users\\x\\.ollama\\models\\m.gguf',
+          'C:\\Users\\x\\Keep\\a.txt',
+          'D:\\outside\\b.txt',
+          'C:\\Users\\x\\backup\\Users\\y\\AppData\\Local\\Temp',
+        ],
+        roots: ['C:\\Users\\x', 'D:\\'],
+        excludes: ['C:\\Users\\x\\Keep'],
+      },
+    }));
+    assert(g.ok === true && g.checked === 4 && g.allSafe === false, 'v0.41.0 safety_check 闸门检查 4 条');
+    const gr = g.results;
+    assert(gr[0].safe === false && gr[0].readonly === true && gr[0].gate === 'readonly' && gr[0].verdict === 'blocked-gate' && /只读保留/.test(gr[0].reason || ''),
+      '只读保留对象（Ollama 模型）应被拒绝：' + JSON.stringify(gr[0]));
+    assert(gr[1].safe === false && gr[1].excluded === true && gr[1].gate === 'excluded',
+      '扫描排除项应被拒绝：' + JSON.stringify(gr[1]));
+    assert(gr[2].safe === true, 'D:\\outside 在 roots 内且无其它规则命中应放行：' + JSON.stringify(gr[2]));
+    assert(gr[3].safe === false && gr[3].backup === true && gr[3].gate === 'backup',
+      '备份树路径应被拒绝：' + JSON.stringify(gr[3]));
+    const g2 = toolOk(await h.rpc('tools/call', {
+      name: 'disk_safety_check',
+      arguments: { paths: ['D:\\outside\\b.txt'], roots: ['C:\\Users\\x'], excludes: [] },
+    }));
+    assert(g2.results[0].safe === false && g2.results[0].outsideRoots === true && g2.results[0].gate === 'outside-roots',
+      '扫描范围外应被拒绝：' + JSON.stringify(g2.results[0]));
+    // 未传 roots/excludes 时回退最近报告的 summary.roots / summary.excludes
+    const savedRep = audit.readJson(audit.reportFile());
+    try {
+      audit.writeJson(audit.reportFile(), { summary: { excludes: ['C:\\ZoneQ\\keep'], roots: ['C:\\ZoneQ'] }, suggestions: [] });
+      const g3 = toolOk(await h.rpc('tools/call', {
+        name: 'disk_safety_check',
+        arguments: { paths: ['C:\\ZoneQ\\ok.txt', 'C:\\ZoneQ\\keep\\x.txt', 'C:\\Other\\y.txt'] },
+      }));
+      assert(g3.gates && g3.gates.rootsFrom === 'report' && g3.gates.roots === 1 && g3.gates.excludes === 1,
+        '未传 roots/excludes 时应回退最近报告的 summary：' + JSON.stringify(g3.gates));
+      assert(g3.results[0].safe === true && g3.results[1].excluded === true && g3.results[2].outsideRoots === true,
+        '报告 roots/excludes 应参与判定：' + JSON.stringify(g3.results));
+    } finally {
+      if (savedRep) audit.writeJson(audit.reportFile(), savedRep);
+      else { try { require('fs').unlinkSync(audit.reportFile()); } catch (e) { /* ignore */ } }
+    }
+  }
 
   // A11c. disk_explain_usage 依赖报告：无报告时必须给"下一步"而不是空结果
   const explainNoRep = await h.rpc('tools/call', { name: 'disk_explain_usage', arguments: {} });
@@ -860,6 +909,91 @@ async function main() {
     // 自造路径（不在报告候选）仍按白名单拒绝（保持既有 guard/白名单错误）
     const selfMade = toolError(await hL.rpc('tools/call', { name: 'disk_clean', arguments: { type: 'empty-dirs', paths: ['C:\\TempZone\\made-up'] } }));
     assert(/不在空文件夹清单/.test(selfMade.error || ''), 'A9d 自造路径仍按白名单拒绝：' + JSON.stringify(selfMade).slice(0, 160));
+  }
+
+  // A9e. v0.41.0：账本校验先于 token.consume（账本拒绝不消耗一次性 token）
+  {
+    const toolsMod = require('../lib/mcp/tools.js');
+    const ledger = require('../lib/mcp/ledger.js');
+    const orgTool = toolsMod.tools().find(function (t) { return t.name === 'disk_organize'; });
+    const dedupTool = toolsMod.tools().find(function (t) { return t.name === 'disk_dedup'; });
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-ledger-order-'));
+    const savedRep = audit.readJson(audit.reportFile());
+    try {
+      // organize apply：dry-run 拿 token → 把 token 复制到空账本会话 → confirm 被账本拒绝且 token 仍在
+      const src = path.join(base, 'loose'); fs.mkdirSync(src);
+      fs.writeFileSync(path.join(src, 'a.txt'), 'x');
+      const dst = 'C:\\整理区\\其他\\loose-order-test';
+      const items = [{ src: src, dst: dst, bytes: 1, cat: '其他', kind: 'dir' }];
+      audit.writeJson(audit.reportFile(), { summary: { excludes: [], roots: [base] }, suggestions: [{ type: 'organize-folders', items: items }] });
+      const s1 = { id: 'lo-1', tokens: new Map(), seenPaths: new Map() };
+      ledger.add(s1, [src, dst]);
+      const pv = await orgTool.handler({ cmd: 'apply', items: items }, { session: s1 });
+      assert(pv.ok === true && pv.dryRun === true && pv.confirmToken, 'organize apply dry-run 应签发 token：' + JSON.stringify(pv).slice(0, 200));
+      const rec = s1.tokens.get(pv.confirmToken);
+      const s2 = { id: 'lo-2', tokens: new Map([[pv.confirmToken, rec]]), seenPaths: new Map() };
+      const bad = await orgTool.handler({ cmd: 'apply', items: items, confirm: true, confirmToken: pv.confirmToken }, { session: s2 });
+      assert(bad.ok === false && /本会话/.test(bad.error || ''), '空账本会话 confirm 应被账本拒绝：' + JSON.stringify(bad).slice(0, 200));
+      assert(s2.tokens.has(pv.confirmToken) === true, '账本拒绝不得消耗 organize token（旧实现先 consume）');
+      // dedup hardlink：同样先账本后 consume
+      const f1 = path.join(base, 'dup1.bin'), f2 = path.join(base, 'dup2.bin');
+      fs.writeFileSync(f1, Buffer.alloc(64, 7)); fs.writeFileSync(f2, Buffer.alloc(64, 7));
+      const groups = [{ size: 64, files: [{ path: f1, size: 64 }, { path: f2, size: 64 }] }];
+      const sd1 = { id: 'lo-d1', tokens: new Map(), seenPaths: new Map() };
+      ledger.add(sd1, [f1, f2]);
+      const dpv = await dedupTool.handler({ cmd: 'hardlink', groups: groups }, { session: sd1 });
+      assert(dpv.ok === true && dpv.dryRun === true && dpv.confirmToken, 'dedup hardlink dry-run 应签发 token：' + JSON.stringify(dpv).slice(0, 200));
+      const drec = sd1.tokens.get(dpv.confirmToken);
+      const sd2 = { id: 'lo-d2', tokens: new Map([[dpv.confirmToken, drec]]), seenPaths: new Map() };
+      const dbad = await dedupTool.handler({ cmd: 'hardlink', groups: groups, confirm: true, confirmToken: dpv.confirmToken }, { session: sd2 });
+      assert(dbad.ok === false && /本会话/.test(dbad.error || ''), '空账本会话 dedup hardlink confirm 应被账本拒绝：' + JSON.stringify(dbad).slice(0, 200));
+      assert(sd2.tokens.has(dpv.confirmToken) === true, '账本拒绝不得消耗 dedup hardlink token（旧实现先 consume）');
+    } finally {
+      if (savedRep) audit.writeJson(audit.reportFile(), savedRep);
+      else { try { fs.unlinkSync(audit.reportFile()); } catch (e) { /* ignore */ } }
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  }
+
+  // A9f. v0.41.0：disk_clean 部分失败（ok:false + partial:true）必须走结构化结果（error/rollbackHint/收据字段）
+  {
+    const toolsMod = require('../lib/mcp/tools.js');
+    const ledger = require('../lib/mcp/ledger.js');
+    const taskRunner = require('../lib/task-runner.js');
+    const cleanTool = toolsMod.tools().find(function (t) { return t.name === 'disk_clean'; });
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dsk-partial-mcp-'));
+    const savedRep = audit.readJson(audit.reportFile());
+    const origRun = taskRunner.runTask;
+    try {
+      fs.writeFileSync(path.join(base, 'pa.tmp'), 'aa');
+      fs.writeFileSync(path.join(base, 'pb.tmp'), 'bb');
+      audit.writeJson(audit.reportFile(), {
+        summary: { excludes: [], roots: [base] },
+        suggestions: [{ type: 'junk-temp', estBytes: 4, items: [], paths: [base], pathItems: [{ path: base, bytes: 4 }] }],
+        emptyDirSample: [],
+      });
+      taskRunner.runTask = async function (name, args) {
+        if (args && args.dryRun) return { ok: true, dryRun: true, paths: args.paths, estBytes: 4, itemCount: 1 };
+        return { ok: false, partial: true, type: 'junk-temp', executed: 1, total: 2, freedBytes: 2,
+          failedPaths: [path.join(base, 'pb.tmp')], retryPaths: [path.join(base, 'pb.tmp')],
+          error: 'worker boom', note: '1/2 成功' };
+      };
+      const session = { id: 'lo-partial', tokens: new Map(), seenPaths: new Map() };
+      ledger.add(session, [base]);
+      const pv = await cleanTool.handler({ type: 'junk-temp', paths: [base] }, { session: session });
+      assert(pv.ok === true && pv.dryRun === true && pv.confirmToken, 'disk_clean dry-run 应签发 token：' + JSON.stringify(pv).slice(0, 200));
+      const ex = await cleanTool.handler({ type: 'junk-temp', paths: [base], confirm: true, confirmToken: pv.confirmToken }, { session: session });
+      assert(ex.ok === false && ex.partial === true, '部分失败应返回 ok:false + partial:true：' + JSON.stringify(ex).slice(0, 240));
+      assert(/^部分完成：/.test(ex.error || '') && /failedPaths/.test(ex.error || ''),
+        '部分失败必须走结构化错误消息（旧实现直接 return r）：' + ex.error);
+      assert(typeof ex.rollbackHint === 'string' && ex.type === 'junk-temp' && Array.isArray(ex.failedPaths) && ex.failedPaths.length === 1,
+        '部分失败结果应带 rollbackHint/type/resultFields：' + JSON.stringify(ex).slice(0, 300));
+    } finally {
+      taskRunner.runTask = origRun;
+      if (savedRep) audit.writeJson(audit.reportFile(), savedRep);
+      else { try { fs.unlinkSync(audit.reportFile()); } catch (e) { /* ignore */ } }
+      fs.rmSync(base, { recursive: true, force: true });
+    }
   }
 
   // A12. 非法枚举值
@@ -1007,6 +1141,7 @@ async function main() {
   {
     const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     let cancelledSeen = false;
+    let queuedRuns = 0;
     const stubTools = [
       {
         name: 'disk_stub_progress',
@@ -1040,6 +1175,16 @@ async function main() {
           });
         },
       },
+      {
+        name: 'disk_stub_queued',
+        description: 'stub tool that records whether it ran (not a product tool)',
+        inputSchema: { type: 'object', properties: {}, required: [] },
+        annotations: { destructiveHint: true },
+        handler: async function () {
+          queuedRuns++;
+          return { ok: true, ran: true };
+        },
+      },
     ];
     const h2 = makeHarness({ tools: stubTools });
     const progressMsgs = function () {
@@ -1070,6 +1215,24 @@ async function main() {
     assert(replied50 === false, 'A15 被取消的请求不应再发送响应');
     const ping2 = await h2.rpc('ping', {});
     assert(ping2.result && typeof ping2.result === 'object', 'A15 取消后队列应继续可用');
+
+    // v0.41.0：排队期间被取消的调用，轮到时必须跳过（不得真实执行），且不回复
+    {
+      const beforeQ = queuedRuns;
+      h2.rpcWithId(51, 'tools/call', { name: 'disk_stub_slow', arguments: {} }).catch(function () { /* 被取消时不回复 */ });
+      await sleep(80);
+      h2.rpcWithId(52, 'tools/call', { name: 'disk_stub_queued', arguments: {} }).catch(function () { /* 被取消时不回复 */ });
+      await sleep(80);
+      h2.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 52 } }));
+      await sleep(40);
+      h2.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 51 } }));
+      await sleep(300);
+      assert(queuedRuns === beforeQ, '排队期间被取消的调用轮到时不得执行（v0.41.0）：queuedRuns=' + queuedRuns);
+      const replied52 = h2.rawLines.some(function (l) { try { return JSON.parse(l).id === 52; } catch (e) { return false; } });
+      assert(replied52 === false, '被取消的排队请求不应发送响应');
+      const ping3 = await h2.rpc('ping', {});
+      assert(ping3.result && typeof ping3.result === 'object', '取消排队请求后队列应继续可用');
+    }
   }
 
   // A15b. R2：真实长工具的进度流（带 progressToken 时至少收到起始进度通知；无 token 不发）

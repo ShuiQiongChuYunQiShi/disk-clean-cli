@@ -13,6 +13,27 @@
 
 > 下一版本的工作区（尚未发布）。
 
+### 2027-01-02 v0.41.0 边界 bug 修复：$I 大小写 / 回滚半成品 / MCP 取消与账本顺序 / 闸门对齐 / CLI 退出码 / schedule / 0 字节 / 锁 / 流式哈希
+
+#### Fixed
+- **回收站恢复 `$I` 大小写统一**（`lib/recyclebin.js`）：`$R` 路径推导改用与入口校验一致的 `/^\$i/i`；小写 `$i` key 正确解析为 `$R`，不再把 `$I` 元数据当原文件恢复。
+- **硬链接回滚复制失败留半成品**（`lib/dedup.js`）：`rollbackHardlinks` catch 在备份存在时先 unlink 可能写了一半的 `p` 再 rename 还原；不再让损坏文件留在原路径。
+- **MCP 排队取消仍执行**（`lib/mcp/server.js`）：队列轮到时若 `entry.cancelled` 直接清理 `activeCalls` 并跳过 `callTool`（不再只跳过回复）。
+- **MCP 账本先于 token 消费**（`lib/mcp/tools.js`）：`disk_organize apply` 与 `disk_dedup hardlink` 改为 peek（不消费）→ `ledger.missing` → `consume`；账本拒绝不再烧掉一次性 token。
+- **`disk_clean` partial 走结构化结果**（`lib/mcp/tools.js`）：`ok:false + partial/unknown` 不再提前原样返回，统一进入结构化分支（`部分完成：…` error、`rollbackHint`、`resultFields`、`moreMeta`）；同时删除重复的 `!cv.ok` 判断。
+- **`disk_safety_check` 与执行闸门对齐**（`lib/mcp/tools.js`）：改用 `lib/safety.js` `checkPath`，补只读保留对象/扫描排除项/扫描根归属/备份树判定（`readonly`/`excluded`/`outsideRoots`/`backup`/`gate` 字段，`verdict: blocked-gate`）；新增可选 `roots`/`excludes` 参数，省略回退最近报告 `summary.roots`/`summary.excludes`。
+- **CLI 回滚部分失败退出码**（`bin/disk-clean.js`）：`organize rollback` 与 `dedup rollback` 部分失败退出 2（全部失败 1，全部成功 0），不再返回 0 假成功。
+- **`schedule remove` 权限误判**（`lib/schedule.js`）：`/delete` 失败且 `/query` 非 0 时，只有明确“任务不存在”证据（本地化消息匹配）才清理本地配置；权限拒绝/查询失败保留配置并报错。
+- **0 字节清单条目误拒**（`lib/clean.js`）：`stale-large`/`old-files` 清单判定改用 `hasOwnProperty`（`estBytes=0` 合法候选不再被当作不在清单）。
+- **状态锁自校验失败残留自有锁**（`lib/statefile.js`）：读回内容无法解析时清理自己刚创建的锁文件再重试（读到他人 nonce 时仍不删）。
+- **`pathIdentity` 大文件哈希**（`lib/safety.js`）：`digest` 改为 1MB 缓冲 `readSync` 流式 sha256（不再 `readFileSync` 整个文件；>2GiB 不再 `ERR_FS_FILE_TOO_LARGE`）。
+
+#### Tests / Injections
+- 测试：`test/recyclebin.js` 6e（小写 `$i` key）；`test/remediation-d.js`（回滚复制失败还原）；`test/mcp-protocol.js` A9e（账本先于 token×2）、A9f（partial 结构化）、A11b（safety_check 只读/排除/根/备份 + 报告回退）、A15（排队取消跳过执行）；`test/cli-and-config.js`（organize/dedup rollback 退出码 2；schedule remove 权限保留 vs 任务不存在清理）；`test/age-clean.js`（0 字节条目）；`test/statefile.js` 4c（自校验清理自有锁）；`test/safety-gates.js`（流式哈希）。
+- 注入验证（13 组，均红→恢复绿）：`$i` 大小写 / 回滚半成品 / 队列取消 / 账本顺序（organize、dedup）/ partial 提前返回 / safety_check 闸门 / CLI 退出码（organize、dedup）/ schedule 权限 / 0 字节 / 锁自校验 / pathIdentity 流式。
+- `npm run check` PASS（149 文件）；`node test/all.js` 61/61；`npm run coverage:check` PASS 87.30% 行 / 88.55% 函数（1245/1406）；`docs-consistency`/`capability-matrix`/`repo-refs` PASS。首次 `coverage:check` 中 `gui-e2e` 9b 导航超时一次，重跑与全量通过（已登记 MAINTENANCE flaky 观察）。
+- **未含**：`apiDedup` dryRun 在主进程同步做全量哈希（`lib/serve.js`）按计划并入 v0.43.0 阻塞/互斥项。
+
 ### 2027-01-02 v0.40.0 HTTP 写通道预览绑定补齐：dedup 硬链接与回收站恢复接 planId（`1b0f071`）
 
 #### Changed

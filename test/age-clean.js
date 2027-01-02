@@ -226,6 +226,22 @@ function runCliFail(args, home) {
     const s3 = clean.validate('old-files', [oldF, newF], jrep);
     assert(s3.ok && s3.paths.length === 2 && s3.estBytes === 1500, 'old-files 不带 olderThan 保持清单内两项');
 
+    // v0.41.0：0 字节条目不得因 estBytes=0 被误判为“不在清单中”
+    {
+      const zeroF = path.join(jroot, 'zero.dat');
+      fs.writeFileSync(zeroF, '');
+      const zrep = {
+        summary: { excludes: [], roots: [tmp] },
+        suggestions: [{ type: 'stale-large', estBytes: 0, items: [{ path: zeroF, bytes: 0 }] }],
+        emptyDirSample: [],
+      };
+      const z = clean.validate('stale-large', [zeroF], zrep);
+      assert(z.ok && z.paths.length === 1 && low(z.paths[0]) === low(zeroF),
+        '0 字节条目应通过清单校验（hasOwnProperty 而非真值判断）：' + JSON.stringify(z));
+      const zBad = clean.validate('stale-large', [path.join(jroot, 'not-listed.dat')], zrep);
+      assert(!zBad.ok && /不在陈旧大文件清单中/.test(zBad.error), '不在清单中的路径仍必须拒绝：' + JSON.stringify(zBad));
+    }
+
     const pfr = clean.pathsFromReport('old-files', jrep);
     assert(pfr.length === 2, 'pathsFromReport 支持 old-files，实际 ' + JSON.stringify(pfr));
 

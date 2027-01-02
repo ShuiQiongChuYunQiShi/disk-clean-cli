@@ -254,6 +254,30 @@ async function main() {
       assert(r3 && r3.ok && r3.value.v === 3 && renameEperm === 0, 'rename 瞬时 EPERM 应重试成功：' + JSON.stringify(r3));
       n++;
 
+      // 4c. v0.41.0：锁自校验失败（读回内容无法解析）时必须清理自己刚创建的锁，重试可成功
+      {
+        const fsc = path.join(tmp, 'selfcheck.json');
+        const lockFileSc = fsc + '.lock';
+        const origRead = fs.readFileSync;
+        let badReads = 1;
+        fs.readFileSync = function (p) {
+          if (String(p) === lockFileSc && badReads > 0) {
+            badReads--;
+            return 'not-a-json';
+          }
+          return origRead.apply(fs, arguments);
+        };
+        let rv = null;
+        try {
+          rv = statefile.withLockSync(fsc, function () { return 'ok'; }, { timeoutMs: 2000, retryMs: 30, staleMs: 30000 });
+        } finally {
+          fs.readFileSync = origRead;
+        }
+        assert(rv === 'ok', '锁自校验失败应清理自有锁并在重试后成功：' + JSON.stringify(rv));
+        assert(!fs.existsSync(lockFileSc), '自校验失败后不应残留锁文件');
+        n++;
+      }
+
       // 持续 EPERM（每次 open 都失败）：受 timeoutMs 约束最终 LOCK_TIMEOUT，而非立刻抛 EPERM
       const f4 = path.join(tmp, 'eperm-always.json');
       const origOpen2 = fs.openSync;
