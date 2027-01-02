@@ -30,10 +30,20 @@ function runWorker(args, opts) {
     const p = spawn(process.execPath, [WORKER].concat(args), {
       cwd: ROOT, env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    let out = '', err = '';
+    let out = '', err = '', timedOut = false, settled = false, timer = null;
+    function finish(code, signal) {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve({ code: code, signal: signal || null, out: out.trim(), err: err.trim(), timedOut: timedOut });
+    }
+    // v0.33.0：真正使用 opts.timeoutMs（旧实现忽略超时，worker 卡死会挂住整套）；
+    // 超时 kill 后仍 resolve，由调用方断言 timedOut/code 失败。
+    if (o.timeoutMs) timer = setTimeout(function () { timedOut = true; try { p.kill(); } catch (e) { /* ignore */ } }, o.timeoutMs);
     p.stdout.on('data', function (d) { out += d.toString('utf8'); });
     p.stderr.on('data', function (d) { err += d.toString('utf8'); });
-    p.on('close', function (code) { resolve({ code: code, out: out.trim(), err: err.trim() }); });
+    p.on('error', function (e) { err += String(e && e.message ? e.message : e); finish(-1, null); });
+    p.on('close', function (code, signal) { finish(code, signal); });
   });
 }
 function spawnNode(args) {
@@ -46,7 +56,7 @@ function spawnNode(args) {
   });
 }
 function tmpName(prefix) { return path.join(os.tmpdir(), 'dsk-statefile-' + prefix + '-' + process.pid + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)); }
-function rmQuiet(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+function rmQuiet(p) { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch (e) { /* ignore */ } }
 
 async function main() {
   let n = 0;
@@ -181,6 +191,98 @@ async function main() {
       const val = statefile.readJsonState(f).value;
       assert(val && val.count === 60, '并发 4×15 次自增后计数应为 60，实际 ' + (val && val.count));
       assert(!fs.existsSync(f + '.lock'), '并发事务后不应残留锁文件');
+      n++;
+    }
+
+    // 4b. v0.33.0：瞬时 EPERM 重试（Windows delete-pending / 杀毒扫描占用）——确定性注入
+    {
+      // open(.lock, 'wx') 第一次 EPERM → 视为瞬时锁竞争，重试成功
+      const f = path.join(tmp, 'eperm-open.json');
+      const origOpen = fs.openSync;
+      let lockEperm = 1;
+      fs.openSync = function (p, flags) {
+        if (String(p).endsWith('.lock') && flags === 'wx' && lockEperm > 0) {
+          lockEperm--;
+          const e = new Error('simulated EPERM open lock'); e.code = 'EPERM'; throw e;
+        }
+        return origOpen.apply(fs, arguments);
+      };
+      let r;
+      try {
+        r = statefile.mutateJsonSync(f, function () { return { value: { v: 1 } }; }, { retryMs: 5, timeoutMs: 2000 });
+      } finally { fs.openSync = origOpen; }
+      assert(r && r.ok && r.value.v === 1 && lockEperm === 0,
+        'open(.lock, wx) 瞬时 EPERM 应重试成功（v0.33.0）：' + JSON.stringify(r));
+      assert(!fs.existsSync(f + '.lock'), 'EPERM 重试成功后不应残留锁文件');
+      n++;
+
+      // unlink(.lock) 瞬时 EPERM → releaseLock 短重试成功、无锁残留
+      const f2 = path.join(tmp, 'eperm-unlink.json');
+      const origUnlink = fs.unlinkSync;
+      let lockUnlinkEperm = 1;
+      fs.unlinkSync = function (p) {
+        if (String(p).endsWith('.lock') && lockUnlinkEperm > 0) {
+          lockUnlinkEperm--;
+          const e = new Error('simulated EPERM unlink lock'); e.code = 'EPERM'; throw e;
+        }
+        return origUnlink.apply(fs, arguments);
+      };
+      let r2;
+      try {
+        r2 = statefile.mutateJsonSync(f2, function () { return { value: { v: 2 } }; }, { retryMs: 5, timeoutMs: 2000 });
+      } finally { fs.unlinkSync = origUnlink; }
+      assert(r2 && r2.ok && r2.value.v === 2 && lockUnlinkEperm === 0,
+        'releaseLock unlink 瞬时 EPERM 应重试成功（v0.33.0）：' + JSON.stringify(r2));
+      assert(!fs.existsSync(f2 + '.lock'), 'unlink 重试后不应残留锁文件');
+      n++;
+
+      // rename(tmp → target) 瞬时 EPERM → 既有 rename 重试仍生效
+      const f3 = path.join(tmp, 'eperm-rename.json');
+      const origRename = fs.renameSync;
+      let renameEperm = 1;
+      fs.renameSync = function (a, b) {
+        if (String(a).indexOf('.eperm-rename.json.tmp-') >= 0 && String(b) === f3 && renameEperm > 0) {
+          renameEperm--;
+          const e = new Error('simulated EPERM rename'); e.code = 'EPERM'; throw e;
+        }
+        return origRename.apply(fs, arguments);
+      };
+      let r3;
+      try {
+        r3 = statefile.mutateJsonSync(f3, function () { return { value: { v: 3 } }; }, { retryMs: 5, timeoutMs: 2000 });
+      } finally { fs.renameSync = origRename; }
+      assert(r3 && r3.ok && r3.value.v === 3 && renameEperm === 0, 'rename 瞬时 EPERM 应重试成功：' + JSON.stringify(r3));
+      n++;
+
+      // 持续 EPERM（每次 open 都失败）：受 timeoutMs 约束最终 LOCK_TIMEOUT，而非立刻抛 EPERM
+      const f4 = path.join(tmp, 'eperm-always.json');
+      const origOpen2 = fs.openSync;
+      let openCalls = 0;
+      fs.openSync = function (p, flags) {
+        if (String(p).endsWith('.lock') && flags === 'wx') {
+          openCalls++;
+          const e = new Error('simulated persistent EPERM'); e.code = 'EPERM'; throw e;
+        }
+        return origOpen2.apply(fs, arguments);
+      };
+      let r4;
+      try {
+        r4 = statefile.mutateJsonSync(f4, function () { return { value: { v: 4 } }; }, { retryMs: 10, timeoutMs: 120 });
+      } finally { fs.openSync = origOpen2; }
+      assert(r4 && !r4.ok && r4.code === 'LOCK_TIMEOUT' && openCalls > 1,
+        '持续 EPERM 应重试到超时并返回 LOCK_TIMEOUT（不是立刻 EPERM）：' + JSON.stringify({ r: r4, openCalls: openCalls }));
+      n++;
+
+      // 原子写失败保留错误码（旧实现丢 code）
+      const f5 = path.join(tmp, 'write-code.json');
+      const origRename2 = fs.renameSync;
+      fs.renameSync = function (a, b) {
+        if (String(b) === f5) { const e = new Error('simulated EACCES rename'); e.code = 'EACCES'; throw e; }
+        return origRename2.apply(fs, arguments);
+      };
+      let w5;
+      try { w5 = statefile.atomicWriteJson(f5, { v: 5 }); } finally { fs.renameSync = origRename2; }
+      assert(w5 && w5.ok === false && w5.code === 'EACCES', '原子写失败必须保留错误码（v0.33.0）：' + JSON.stringify(w5));
       n++;
     }
 

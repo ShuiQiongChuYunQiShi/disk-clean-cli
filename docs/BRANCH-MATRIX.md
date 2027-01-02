@@ -65,8 +65,8 @@
 
 | 模块 | 关键分支 / 决策 | 触发测试 | 注入验证 / 备注 |
 |---|---|---|---|
-| `lib/statefile.js` | 跨进程锁（`wx`）、过期/死进程破锁、代际校验、可重入、心跳不改他人锁、超时 | `test/statefile.js`（并发/锁/嵌套）、`test/organize-plan.js` | **D2 注入**：嵌套 withLock 超时、防删他人锁均变红 |
-| `lib/statefile.js` | 原子写（临时文件+rename 重试）、CAS 冲突、损坏 JSON 拒绝覆盖 | `test/statefile.js` | 行为断言 |
+| `lib/statefile.js` | 跨进程锁（`wx`）、过期/死进程破锁、代际校验、可重入、心跳不改他人锁、超时；v0.33.0：`open('wx')`/`unlink` 瞬时 `EPERM/EACCES/EBUSY` 视为占用并重试（持续错误到 `timeoutMs` → `LOCK_TIMEOUT`） | `test/statefile.js`（并发/锁/嵌套 + 4b 确定性 EPERM 注入）、`test/organize-plan.js` | **D2 注入**：嵌套 withLock 超时、防删他人锁均变红；**v0.33.0 注入**：EPERM 分支改回 throw → 重试断言红；releaseLock 去重试 → 锁残留断言红 |
+| `lib/statefile.js` | 原子写（临时文件+rename 重试；v0.33.0：open/write/close 瞬时重试、失败保留错误码）、CAS 冲突、损坏 JSON 拒绝覆盖 | `test/statefile.js` | 行为断言；**v0.33.0 注入**：原子写失败丢 `code` → 断言红 |
 | `lib/audit.js` | 锁内追加 + 阈值轮转 + 原子替换；连续追加 stat 缓存 | `test/statefile.js`（§12/§13）、`test/mcp-protocol.js`（A14） | **D5 注入**：禁用快路径 → 20 次 stat 变红 |
 | `lib/mftcache.js` | 快照解码校验和/版本/meta/记录数/严格递增；压缩炸弹按 recordCount 限长 | `test/mft-cache.js`（§1/§6） | **D4 注入**：恢复 4GB 上限 → 压缩炸弹断言变红 |
 | `lib/mftcache.js` | 失效矩阵：卷序列号/几何/日志 ID/日志回绕/检查点超前/规则变化/脏记录越界/record mismatch | `test/mft-cache.js`（§2/§6） | 行为断言（合成 NTFS 镜像） |

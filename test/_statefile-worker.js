@@ -25,7 +25,7 @@ async function main() {
         const prev = cur && typeof cur.count === 'number' ? cur.count : 0;
         return { value: { count: prev + 1 } };
       }, { timeoutMs: 30000 });
-      if (!r.ok) { console.error(r.code || 'ERR'); process.exitCode = 2; return; }
+      if (!r.ok) { console.error(JSON.stringify({ code: r.code || 'ERR', error: r.error || null })); process.exitCode = 2; return; }
     }
     console.log('increments=' + iters);
     return;
